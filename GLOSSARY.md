@@ -29,3 +29,4 @@
 - **Reeds**: a nuisance that makes steering sluggish while the launch is inside.
 - **Eddy**: a nuisance that shoves the launch sideways.
 - **Slapstick beat**: a single comic animation an obstacle performs; purely visual, never changes play.
+- **Palette**: the single locked set of about 32 colours that every piece of art in the game uses. Zones use subsets or tints of it, never new colours.

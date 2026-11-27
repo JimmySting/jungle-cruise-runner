@@ -90,3 +90,21 @@ Decided in [What obstacles are in the river and how do they behave?](https://git
 - **Rejected:** damaging banks, untelegraphed hazards, sprite-sized hitboxes, obstacle-to-obstacle physics, zone-exclusive catalogs.
 
 Gag content, slapstick beats, and *Cause* wording are a starting set and may be rewritten during the build. Speeds, sizes, tell durations, and spawn rates are tuned during the build, not here.
+
+## Art direction
+
+Decided in [What is the art direction?](https://github.com/JimmySting/jungle-cruise-runner/issues/10), building on the [AI pixel-art research](https://github.com/JimmySting/jungle-cruise-runner/blob/research/ai-pixel-art/research/ai-pixel-art.md).
+
+- **Native resolution: 180 px wide, 320–400 px tall.** Rendered at native size and scaled up by whole numbers only. Taller phones show more river ahead (more reaction time); no screen ever shows a wider river. Desktop shows a centred portrait column with side bars.
+- **One locked palette of about 32 colours** for the whole game, taken from a free Lospec palette. Every asset uses only palette colours. Zones get their look from a subset or tint of the palette, never from new colours. The exact palette is picked during the build.
+- **View: top-down 3/4.** Water and banks are flat; objects (animals, rocks, trees, gags) show a little of their front face so they read as what they are.
+- **Scale:** 16 px tile grid. About 128 px of water between the banks, with each bank at least 16 px. The launch is about 16×24. Obstacles are 1–2 tiles in size; gag obstacles like the piano and rubber duck are about launch-sized. HUD text uses a small pixel font (5–8 px).
+- **The *Probably Fine*:** a stubby wooden steam launch with a cream-and-red hull, striped canopy, tall brass smokestack putting out steam puffs, and a small pennant. Lovable but a little shabby (a patch, a dent, a slight lean). Bow points up-screen. No crew visible.
+- **River and banks:** flat water in 2–3 colour bands with scrolling ripple marks (the ripples scroll and the water itself doesn't animate). Banks are autotiles with overhanging jungle foliage, and their edges can bend so the river winds. Zones reskin these through palette subset and tile swaps. No parallax.
+- **Animation budget:** kept small. Launch: 2-frame bob; steam puffs are particles; hit flash and wobble are code effects. Obstacle loops 2–4 frames, tells 2–3 frames, slapstick beats 4–6 frames, water ripples 3 frames. **Rule: anything code can do (flash, shake, tint, bob, particles) is done in code, not drawn.**
+- **Asset pipeline:** generate with the palette locked → snap to the pixel grid and match the palette if the generator's output drifts → **hand cleanup, required for every asset** → export a sprite sheet plus JSON atlas for Phaser. The required hand cleanup also strengthens the copyright claim to the art.
+- **Budget: $0.** The game ships only art made at no cost.
+- **Still open:** which generator to use (Claude writing sprites as code, PixelLab free trial, or Retro Diffusion free balance) and which free pixel editor to use for cleanup. Each has its own ticket.
+- **Rejected:** fixed 16:9 with bars and larger native resolutions (more art, less chunky), a palette per zone and no fixed palette (inconsistent AI output), straight-down view (animals read as blobs), parallax, paid tools (Aseprite included).
+
+Exact palette, sprite sizes, and frame counts may be tuned during the build.
