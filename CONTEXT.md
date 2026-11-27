@@ -34,3 +34,12 @@ Decided in [What is the game's tone, identity, and how does wit show up?](https:
 - **Rejected:** a visible skipper with quip bubbles and an unseen narrator (deferred, not ruled out forever; a skipper could return after the MVP), second-person copy, newspaper-headline and tombstone game-over formats, pure-random line selection.
 
 Actual line content, rank names, and thresholds are written during the build, not here.
+
+## Tech stack
+
+Decided in [Which tech stack do we build on?](https://github.com/JimmySting/jungle-cruise-runner/issues/7). Rationale and rejected alternatives live in [ADR 0001](docs/adr/0001-tech-stack.md).
+
+- **Engine:** Phaser 4, pinned to `~4.2.x`, Arcade physics only (no Matter.js).
+- **Build:** Vite + strict TypeScript, from the official Phaser Vite + TS template.
+- **Tooling:** pnpm; Node v24.22.3 pinned in `.nvmrc`.
+- **Hosting:** GitHub Pages from this repo, deployed by a GitHub Actions workflow. No itch.io mirror for now.
