@@ -9,7 +9,7 @@ Decided in [How should the boat move and feel?](https://github.com/JimmySting/ju
 - **Free 2D steering inside the banks.** No lanes. The boat can sit anywhere on the water between the two banks.
 - **Momentum and drift.** Steering accelerates the boat; drag bleeds speed off when input stops. The boat feels like a heavy steam launch, not a cursor: it overshoots a little and needs steering ahead of time.
 - **The current pushes the boat down-screen.** With no input the boat drifts toward the bottom of the screen. Holding up fights the current to move higher on screen (more time to react to what's coming); down lets the current carry it.
-- **Up/down moves the boat on screen; it is not a throttle.** Scroll speed is set by the game, not the player. Difficulty raises it over a run (see zones + difficulty ramp, still to be decided).
+- **Up/down moves the boat on screen; it is not a throttle.** Scroll speed is set by the game, not the player. Difficulty raises it over a run (see [Zones and difficulty](#zones-and-difficulty)).
 - **Banks are soft walls.** Hitting a bank stops the boat and bounces it back a little. Whether bank contact also costs hull health is left to the obstacle catalog.
 - **Rejected:** lanes (too stiff for a steamboat on a winding river), steering with no momentum (feels like a cursor), throttle (makes scroll speed a player choice, which tangles the score and difficulty model).
 
@@ -144,3 +144,37 @@ Decided in [What is the audio direction?](https://github.com/JimmySting/jungle-c
 - **Rejected:** paid AI music/SFX tiers, shipping free-tier AI output, lo-fi or tense-action music, a track per zone (deferred to the MVP cut), music that speeds up with difficulty, Furnace (desktop GPL tracker, heavier than needed), ZzFXM for music (too limiting to compose in), self-hosting Stable Audio Open (setup cost), an ambient jungle bed, volume sliders, sound-only tells.
 
 Melodies, the exact SFX list, ZzFX parameters, and loop lengths are made during the build, not here.
+
+## Zones and difficulty
+
+Decided in [Which zones does the river pass through, and how does difficulty ramp?](https://github.com/JimmySting/jungle-cruise-runner/issues/12).
+
+- **Difficulty and zones are separate.** A single global **difficulty curve**, driven by distance, decides *how much and how fast*. Zones decide only *what*: the look, which obstacles they lean on, and their set pieces. A zone seen for the second time in a run is harder than the first time.
+- **What ramps, in order, each up to a cap:**
+  1. **Scroll speed**, capped at the fastest speed where every tell stays readable.
+  2. **Density**: more obstacles on screen at once.
+  3. **Mix**: moving and reactive types, gag obstacles, and harder set pieces become more common. The catalog unlocks over distance: the early river is mostly static obstacles, and reactive ones like the hippo arrive later.
+
+  Runs end because the player makes mistakes, never because the game becomes impossible.
+- **Rotation.** Every run starts in the **opener**. After that, the remaining zones are dealt from a shuffle-bag, so none repeats until all have been seen. Every zone lasts the same fixed distance, so bank signs can count down to the next one.
+- **Placement: set pieces plus filler.** Each zone has a pool of hand-made **set pieces**, short arrangements such as a whirlpool beside a rock, or a gap between snags with a log coming down. The difficulty curve sets how often they appear. Lone **filler** obstacles go between them. Hard rules for both:
+  - **There is always a way through.** At all times at least one gap is wide enough for the launch to pass, allowing for its drift.
+  - **Nuisances may push the launch toward a hazard, never so the hit can't be avoided.** The player can always steer out before contact.
+  - **Nuisances never overlap each other.**
+- **No zone-only obstacle types.** Zones **reskin** catalog obstacles. A reskin keeps its obstacle's behaviour and hitbox rules and may get its own *Cause* wording (e.g. *Antiquity, Collapsed*). Gag obstacles can turn up rarely in any zone.
+- **Transitions.** Each zone entry has a **breather** (a stretch with no obstacles, where the player feels the speed step up), a zone-entry bank sign with the zone-entry jingle, and banks and palette that blend over a few tiles instead of cutting hard.
+- **River width is the same in every zone.** Snags and set pieces do the narrowing.
+- **Zones are invented rivers that only draw on real regions.** Signature elements of Disney's Jungle Cruise are banned: no hippo pool, no "backside of water", no tiger-guarded temple, no trading-post gags, no safari camp.
+- **Starting zones:**
+
+  | Zone | Name | Leans on | Look and reskins |
+  |---|---|---|---|
+  | Opener | *Brochure Waters* | rocks, logs, a few snags | wide, lazy river |
+  | Amazon-flavoured | *The Amazingly Damp* | hippos; also snags, reeds, logs | deep jungle; strangler-fig snags, giant lily pads as reeds. A River Authority sign admits the hippos are "NOT NATIVE. PRESENT ANYWAY." |
+  | Nile-flavoured | *The Nil* ("not to be confused with") | crocodiles; also reeds, rocks | Egyptian references; papyrus reeds, sunken obelisk (snag), sandstone blocks (rock) |
+  | Mekong-flavoured ruins | *Ruins of Somewhere Important (Unverified)* | whirlpools; also rocks, snags, eddies | mysterious; broken columns (rock), toppled stone heads (snag) |
+  | Night | *After Hours* | an even mix of everything | an exotica lagoon: tiki torches on the banks (scenery only), fireflies as particles, stars reflected in the water. **Cosmetic only**: a darker palette subset, hazards stay at full contrast, and nothing limits how far ahead the player can see. |
+
+- **Rejected:** zones as difficulty steps, a fixed zone loop, fully random rotation, zones that grow longer or vary in length, a fully random spawner for each obstacle type, zone-only obstacle types, limited vision at night (lantern cone), zones that narrow the river, Night as an overlay on other zones, naming the real rivers outright.
+
+Zone names, set-piece designs, reskin details and sign copy are a starting set, written during the build. Zone length, curve shape, caps and spawn rates are tuned during the build, not here.

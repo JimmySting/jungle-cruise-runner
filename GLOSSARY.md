@@ -30,3 +30,10 @@
 - **Eddy**: a nuisance that shoves the launch sideways.
 - **Slapstick beat**: a single comic animation an obstacle performs; purely visual, never changes play.
 - **Palette**: the single locked set of about 32 colours that every piece of art in the game uses. Zones use subsets or tints of it, never new colours.
+- **Zone**: a stretch of river of fixed distance with its own look, obstacle mix, and set pieces. Zones never set difficulty.
+- **Opener**: the zone every run starts in. Calm and wide; always first.
+- **Difficulty curve**: the single global ramp, driven by distance, that raises scroll speed, then obstacle density, then obstacle mix, each to a cap.
+- **Set piece**: a short hand-authored arrangement of obstacles, drawn from a zone's pool, that always leaves a way through.
+- **Filler**: lone obstacles placed between set pieces.
+- **Breather**: the obstacle-free stretch at each zone entry.
+- **Reskin**: a zone-specific look for a catalog obstacle; same behavior and hitbox rules, optionally its own Cause wording.
