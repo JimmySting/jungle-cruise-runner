@@ -12,3 +12,4 @@
 - **Rank**: the title awarded at game over for distance travelled.
 - **Bank sign**: a sign posted on a bank that scrolls past with the river. Flavor only.
 - **Tagline**: the rotating line under the title on the title screen.
+- **Drag steering**: the touch control scheme. The launch steers toward where it was when the thumb went down, plus however far the thumb has moved since.

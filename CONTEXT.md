@@ -35,6 +35,19 @@ Decided in [What is the game's tone, identity, and how does wit show up?](https:
 
 Actual line content, rank names, and thresholds are written during the build, not here.
 
+## Touch controls
+
+Decided in [How do touch controls work on mobile?](https://github.com/JimmySting/jungle-cruise-runner/issues/8) after play-testing a [throwaway prototype](https://github.com/JimmySting/jungle-cruise-runner/blob/prototype/touch-controls/prototypes/touch-controls.PROTOTYPE.html) of five schemes.
+
+- **Drag steering.** One thumb, put down anywhere on the screen. The launch steers toward where it was at touch-down plus the thumb's movement since, scaled by a gain. Movement is relative: the launch never jumps to the finger.
+- **Both axes from one thumb.** Moving the thumb up fights the current; holding the thumb still holds the launch's position against the current. Lifting the thumb removes all input, so the current carries the launch down-screen.
+- **Momentum still applies.** Drag steering sets where the launch is heading, not where it is. The drifty movement model (acceleration, drag, current) stays the same as with the keyboard.
+- **Thumb stays clear of what's coming.** The thumb can rest anywhere, usually low on the screen below the launch, so it doesn't cover obstacles ahead.
+- **Desktop keyboard is unchanged:** arrows/WASD steer, as in the Movement section.
+- **Rejected:** floating virtual joystick, left/right tap zones (can't steer sideways while fighting the current), on-screen buttons, tilt (needs permission and HTTPS on iOS, and portrait auto-rotation gets in the way).
+
+The gain and how far the launch must be from its target before full steering applies are tuned during the build, not here.
+
 ## Tech stack
 
 Decided in [Which tech stack do we build on?](https://github.com/JimmySting/jungle-cruise-runner/issues/7). Rationale and rejected alternatives live in [ADR 0001](docs/adr/0001-tech-stack.md).
