@@ -1,0 +1,204 @@
+<!doctype html>
+<!--
+  PROTOTYPE — throwaway. Answers wayfinder ticket "How should the boat move and feel?"
+  Double-click to open. No build. Not game code.
+  Variants: ?v=lanes | tight | drifty | throttle   (or keys 1-4, or bottom bar)
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>PROTOTYPE · boat movement</title>
+<style>
+  html,body{margin:0;height:100%;background:#1b1b1b;color:#eee;font:12px/1.3 monospace;overflow:hidden;touch-action:none}
+  #wrap{display:flex;height:100%;gap:10px;justify-content:center;align-items:flex-start;padding:8px;box-sizing:border-box}
+  canvas{image-rendering:pixelated;background:#2d5a27;height:calc(100vh - 70px);aspect-ratio:9/16;max-width:100%}
+  #side{width:250px;max-height:calc(100vh - 70px);overflow:auto}
+  #side h3{margin:8px 0 4px;color:#ffd24a}
+  label{display:block;margin:4px 0}
+  input[type=range]{width:100%}
+  pre{background:#000;padding:6px;margin:0;white-space:pre-wrap}
+  #bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:4px;justify-content:center;padding:6px;background:#000c}
+  #bar button{font:inherit;padding:8px 10px;background:#333;color:#eee;border:1px solid #555;border-radius:4px}
+  #bar button.on{background:#ffd24a;color:#000}
+  #banner{color:#f66;font-weight:bold}
+  @media (max-width:700px){#side{display:none}canvas{height:calc(100vh - 60px)}}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="c" width="180" height="320"></canvas>
+  <div id="side">
+    <div id="banner">PROTOTYPE — throwaway</div>
+    <div id="desc"></div>
+    <h3>Tuning (live)</h3>
+    <div id="sliders"></div>
+    <h3>Touch scheme</h3>
+    <label><input type="radio" name="touch" value="drag" checked> drag (boat follows finger offset)</label>
+    <label><input type="radio" name="touch" value="halves"> hold left/right half</label>
+    <h3>State</h3>
+    <pre id="state"></pre>
+    <p>Keys: ←/→ or A/D steer · ↑/↓ or W/S (meaning depends on variant) · 1-4 switch · R restart</p>
+  </div>
+</div>
+<div id="bar"></div>
+<script>
+const VARIANTS = {
+  lanes:    {name:'1 Lanes',    desc:'3 fixed lanes. ←/→ snaps one lane (tweened). ↑/↓ unused. Scroll speed constant.'},
+  tight:    {name:'2 Free tight', desc:'Free 2D inside banks, near-zero momentum. ↑/↓ moves boat on screen. Scroll constant.'},
+  drifty:   {name:'3 Free drifty', desc:'Free 2D with momentum + drag. River current pushes boat down-screen; ↑ fights it. Scroll constant.'},
+  throttle: {name:'4 Throttle',  desc:'Boat fixed near bottom. ←/→ with momentum. ↑/↓ = throttle (scroll speed). Faster = more distance + more risk.'},
+};
+const DEFAULTS = {
+  lanes:    {scroll:70, laneTween:10},
+  tight:    {scroll:70, accel:900, drag:14, maxV:90},
+  drifty:   {scroll:70, accel:220, drag:2.2, maxV:110, current:35},
+  throttle: {scroll:70, accel:260, drag:3, maxV:110, minScroll:35, maxScroll:150, throttleRate:60},
+};
+const SLIDER_RANGES = {
+  scroll:[20,200,1], laneTween:[2,30,1], accel:[50,1500,10], drag:[0.2,20,0.1],
+  maxV:[30,250,1], current:[0,100,1], minScroll:[10,100,1], maxScroll:[60,300,1], throttleRate:[10,200,1],
+};
+const W=180,H=320, cv=document.getElementById('c'), g=cv.getContext('2d');
+let vKey = new URLSearchParams(location.search).get('v'); if(!VARIANTS[vKey]) vKey='drifty';
+let P, S, keys={}, touch=null, touchScheme='drag';
+
+// --- river: banks as function of world y ---
+function bankAt(wy){ // returns [left,right] in screen x
+  const c = W/2 + Math.sin(wy*0.004)*28 + Math.sin(wy*0.011+1.3)*12;
+  const half = 62 + Math.sin(wy*0.0023+0.7)*14;
+  return [c-half, c+half];
+}
+function reset(){
+  P = Object.assign({}, DEFAULTS[vKey]);
+  S = {x:W/2, y:H*0.78, vx:0, vy:0, lane:1, scroll:P.scroll, dist:0, hits:0, invuln:0, rocks:[], nextRock:0, flash:0, bankHits:0};
+  buildSliders();
+  document.getElementById('desc').textContent = VARIANTS[vKey].desc;
+  [...document.querySelectorAll('#bar button')].forEach(b=>b.classList.toggle('on', b.dataset.v===vKey));
+  try{history.replaceState(null,'','?v='+vKey);}catch(e){}
+}
+function buildSliders(){
+  const box=document.getElementById('sliders'); box.innerHTML='';
+  for(const k in P){ const [mn,mx,st]=SLIDER_RANGES[k];
+    const l=document.createElement('label'); l.innerHTML=`${k}: <b>${P[k]}</b><input type=range min=${mn} max=${mx} step=${st} value=${P[k]}>`;
+    l.querySelector('input').oninput=e=>{P[k]=+e.target.value; l.querySelector('b').textContent=P[k]; if(k==='scroll')S.scroll=P[k];};
+    box.appendChild(l);
+  }
+}
+const bar=document.getElementById('bar');
+for(const k in VARIANTS){const b=document.createElement('button');b.textContent=VARIANTS[k].name;b.dataset.v=k;b.onclick=()=>{vKey=k;reset();};bar.appendChild(b);}
+document.querySelectorAll('input[name=touch]').forEach(r=>r.onchange=e=>touchScheme=e.target.value);
+
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;
+  const ks=Object.keys(VARIANTS); if('1234'.includes(e.key)){vKey=ks[+e.key-1];reset();}
+  if(e.key.toLowerCase()==='r')reset();
+  if(vKey==='lanes'){ if(['arrowleft','a'].includes(e.key.toLowerCase()))S.lane=Math.max(0,S.lane-1);
+                      if(['arrowright','d'].includes(e.key.toLowerCase()))S.lane=Math.min(2,S.lane+1); }
+  if(e.key.startsWith('Arrow'))e.preventDefault();
+});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+
+// --- touch ---
+function toCanvas(t){const r=cv.getBoundingClientRect();return {x:(t.clientX-r.left)/r.width*W, y:(t.clientY-r.top)/r.height*H};}
+cv.addEventListener('pointerdown',e=>{const p=toCanvas(e);touch={sx:p.x,sy:p.y,bx:S.x,by:S.y,x:p.x,y:p.y};
+  if(vKey==='lanes'){ if(touchScheme==='halves') S.lane=Math.max(0,Math.min(2,S.lane+(p.x<W/2?-1:1))); } cv.setPointerCapture(e.pointerId);});
+cv.addEventListener('pointermove',e=>{if(!touch)return;const p=toCanvas(e);touch.x=p.x;touch.y=p.y;
+  if(vKey==='lanes'&&touchScheme==='drag'){const dx=p.x-touch.sx; if(Math.abs(dx)>18){S.lane=Math.max(0,Math.min(2,S.lane+Math.sign(dx)));touch.sx=p.x;}}});
+cv.addEventListener('pointerup',()=>touch=null); cv.addEventListener('pointercancel',()=>touch=null);
+
+function input(){ // returns {ix,iy} in -1..1, or target for drag
+  let ix=(keys.arrowright||keys.d?1:0)-(keys.arrowleft||keys.a?1:0);
+  let iy=(keys.arrowdown||keys.s?1:0)-(keys.arrowup||keys.w?1:0);
+  let target=null;
+  if(touch){
+    if(touchScheme==='halves'){ ix = touch.x<W/2?-1:1; }
+    else target={x:touch.bx+(touch.x-touch.sx)*1.2, y:touch.by+(touch.y-touch.sy)*1.2};
+  }
+  return {ix,iy,target};
+}
+
+function step(dt){
+  const {ix,iy,target}=input();
+  const [bl,br]=bankAt(S.y-S.dist); const margin=7;
+  if(vKey==='lanes'){
+    const lw=(br-bl)/3, tx=bl+lw*(S.lane+0.5);
+    S.x += (tx-S.x)*Math.min(1,P.laneTween*dt); S.vx=0;
+  } else {
+    let ax=ix, ay=(vKey==='throttle')?0:iy;
+    if(target){ // steer toward finger: convert to desired input
+      ax=Math.max(-1,Math.min(1,(target.x-S.x)/20));
+      if(vKey!=='throttle') ay=Math.max(-1,Math.min(1,(target.y-S.y)/20));
+    }
+    S.vx += ax*P.accel*dt; S.vx -= S.vx*Math.min(1,P.drag*dt);
+    if(vKey!=='throttle'){
+      S.vy += ay*P.accel*dt + (P.current||0)*dt*(vKey==='drifty'?1:0)*2;
+      S.vy -= S.vy*Math.min(1,P.drag*dt);
+    }
+    S.vx=Math.max(-P.maxV,Math.min(P.maxV,S.vx)); S.vy=Math.max(-P.maxV,Math.min(P.maxV,S.vy));
+    S.x+=S.vx*dt; S.y+=S.vy*dt;
+    if(vKey==='throttle'){ S.scroll += (-iy)*P.throttleRate*dt; S.scroll=Math.max(P.minScroll,Math.min(P.maxScroll,S.scroll)); }
+  }
+  S.y=Math.max(40,Math.min(H-14,S.y));
+  if(S.x<bl+margin){S.x=bl+margin;S.vx=Math.abs(S.vx)*0.3;S.bankHits++;}
+  if(S.x>br-margin){S.x=br-margin;S.vx=-Math.abs(S.vx)*0.3;S.bankHits++;}
+  // scroll: river moves down-screen, world advances
+  const sp = vKey==='throttle'?S.scroll:P.scroll;
+  S.dist += sp*dt;
+  // rocks (world-y anchored, spawn above screen)
+  if(S.dist>S.nextRock){ const wy=-20-S.dist; const [l,r]=bankAt(wy);
+    S.rocks.push({wy, x:l+10+Math.random()*(r-l-20), r:5+Math.random()*4}); S.nextRock=S.dist+40+Math.random()*60; }
+  S.rocks=S.rocks.filter(k=> k.wy+S.dist < H+30);
+  S.invuln=Math.max(0,S.invuln-dt); S.flash=Math.max(0,S.flash-dt);
+}
+// screen y for world y: rocks spawned at dist-20 appear at top (-20) and travel down as dist grows
+function rockScreenY(k){ return k.wy+S.dist; }
+
+function draw(){
+  g.fillStyle='#2d5a27'; g.fillRect(0,0,W,H);
+  // river by rows
+  for(let y=0;y<H;y+=2){ const [l,r]=bankAt(y-S.dist);
+    g.fillStyle='#3f8fa8'; g.fillRect(l|0,y,(r-l)|0,2);
+    g.fillStyle='#c9b27a'; g.fillRect((l-3)|0,y,3,2); g.fillRect(r|0,y,3,2);
+  }
+  // ripple lines to show scroll
+  g.fillStyle='#6fc3d8';
+  for(let i=0;i<14;i++){ const y=((i*37+S.dist*1.0)%H); const [l,r]=bankAt(y-S.dist); g.fillRect((l+(i*29%((r-l)|1)))|0,y|0,6,1); }
+  // rocks
+  for(const k of S.rocks){ const y=rockScreenY(k); if(y<-15||y>H+15)continue;
+    g.fillStyle='#777'; g.beginPath(); g.arc(k.x,y,k.r,0,7); g.fill();
+    if(S.invuln<=0 && Math.hypot(k.x-S.x,y-S.y)<k.r+5){S.hits++;S.invuln=1;S.flash=0.15;}
+  }
+  // boat
+  const tilt = vKey==='lanes'?0:Math.max(-0.4,Math.min(0.4,S.vx/150));
+  g.save(); g.translate(S.x|0,S.y|0); g.rotate(tilt);
+  if(!(S.invuln>0 && (performance.now()/80|0)%2)){
+    g.fillStyle='#8b4a2b'; g.fillRect(-5,-9,10,18); g.fillStyle='#f0e0b0'; g.fillRect(-4,-3,8,7);
+    g.fillStyle='#222'; g.fillRect(-1,-8,3,4); // stack
+  }
+  g.restore();
+  // wake
+  g.fillStyle='#ffffff88'; g.fillRect((S.x-4)|0,(S.y+10)|0,2,3); g.fillRect((S.x+2)|0,(S.y+10)|0,2,3);
+  if(S.flash>0){g.fillStyle='#f008';g.fillRect(0,0,W,H);}
+  // HUD
+  g.fillStyle='#000a'; g.fillRect(0,0,W,12); g.fillStyle='#fff'; g.font='8px monospace';
+  g.fillText(`${VARIANTS[vKey].name}  ${(S.dist/10|0)}m  hits ${S.hits}`,3,9);
+  if(vKey==='throttle'){ g.fillStyle='#000a'; g.fillRect(W-8,20,6,100); g.fillStyle='#ffd24a';
+    const f=(S.scroll-P.minScroll)/(P.maxScroll-P.minScroll); g.fillRect(W-7,20+100*(1-f),4,100*f); }
+  // touch drag marker
+  if(touch&&touchScheme==='drag'){g.strokeStyle='#fff6';g.beginPath();g.arc(touch.x,touch.y,6,0,7);g.stroke();}
+  document.getElementById('state').textContent =
+`variant  ${vKey}
+x,y      ${S.x.toFixed(1)}, ${S.y.toFixed(1)}
+vx,vy    ${S.vx.toFixed(1)}, ${S.vy.toFixed(1)}
+lane     ${vKey==='lanes'?S.lane:'-'}
+scroll   ${(vKey==='throttle'?S.scroll:P.scroll).toFixed(0)} px/s
+distance ${(S.dist/10).toFixed(0)} m
+hits     ${S.hits}   bank bumps ${S.bankHits}
+input    ${JSON.stringify(input())}`;
+}
+let last=performance.now();
+function loop(t){ const dt=Math.min(0.05,(t-last)/1000); last=t; step(dt); draw(); requestAnimationFrame(loop); }
+reset(); requestAnimationFrame(loop);
+</script>
+</body>
+</html>
