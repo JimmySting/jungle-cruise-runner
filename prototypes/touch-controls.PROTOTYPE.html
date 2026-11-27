@@ -1,0 +1,212 @@
+<!doctype html>
+<!--
+  PROTOTYPE — throwaway. Answers wayfinder ticket "How do touch controls work on mobile?"
+  Movement is the settled "free drifty" model (momentum + drag, current pushes boat down-screen).
+  Open on a phone in portrait. Desktop: mouse acts as one finger (zones/buttons need multi-touch).
+  Schemes: ?v=drag | stick | zones | buttons | tilt   (or the top bar)
+  The faint circle under each finger is a ~thumb-sized footprint; "occl" counts how often
+  it covered a rock that was still ahead of the boat.
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>PROTOTYPE · touch controls</title>
+<style>
+  html,body{margin:0;height:100%;background:#1b1b1b;color:#eee;font:12px/1.3 monospace;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  #bar{display:flex;gap:3px;justify-content:center;padding:4px;padding-top:max(4px,env(safe-area-inset-top));background:#000}
+  #bar button{font:inherit;padding:7px 6px;background:#333;color:#eee;border:1px solid #555;border-radius:4px;flex:1;max-width:110px}
+  #bar button.on{background:#ffd24a;color:#000}
+  #wrap{display:flex;gap:10px;justify-content:center;align-items:flex-start;height:calc(100% - 44px)}
+  #stage{position:relative;height:100%;aspect-ratio:9/16;max-width:100vw}
+  canvas{image-rendering:pixelated;background:#2d5a27;width:100%;height:100%;display:block}
+  #overlay{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:8px;background:#000a;text-align:center;padding:20px}
+  #overlay button{font:inherit;font-size:16px;padding:12px 18px;background:#ffd24a;color:#000;border:0;border-radius:6px}
+  #side{width:260px;max-height:100%;overflow:auto;padding-top:6px}
+  #side h3{margin:8px 0 4px;color:#ffd24a}
+  label{display:block;margin:4px 0}
+  input[type=range]{width:100%}
+  pre{background:#000;padding:6px;margin:0;white-space:pre-wrap}
+  #banner{color:#f66;font-weight:bold}
+  @media (max-width:700px){#side{display:none}}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="c" width="180" height="320"></canvas>
+    <div id="overlay"><div id="ovmsg"></div><button id="ovbtn">Enable tilt</button></div>
+  </div>
+  <div id="side">
+    <div id="banner">PROTOTYPE — throwaway</div>
+    <div id="desc"></div>
+    <h3>Tuning (live)</h3>
+    <div id="sliders"></div>
+    <h3>Scorecard (all schemes, this page load)</h3>
+    <pre id="score"></pre>
+    <h3>State</h3>
+    <pre id="state"></pre>
+    <p>Tap HUD (top strip of the river) to restart. R also restarts.</p>
+  </div>
+</div>
+<script>
+const VARIANTS = {
+  drag:    {name:'Drag',  desc:'Put a thumb down anywhere; boat follows the finger\'s movement (relative offset × gain). Holding still holds position against the current. Lift = current takes over.'},
+  stick:   {name:'Stick', desc:'Floating virtual joystick: appears where the thumb lands. Deflection = analog steer on both axes; up fights the current. Lift = no input.'},
+  zones:   {name:'Zones', desc:'Hold left half = steer left, right half = steer right, hold BOTH = push up against the current. Nothing held = current carries you down.'},
+  buttons: {name:'Btns',  desc:'Three on-screen buttons along the bottom: ◀ ▲ ▶. Multi-touch, so ▲ + ◀ works. Digital, like the keyboard.'},
+  tilt:    {name:'Tilt',  desc:'Tilt phone left/right to steer, tilt top away/toward you for up/down. Neutral = pose when you tapped Calibrate. Tap anywhere to re-calibrate.'},
+};
+// Physics = "free drifty" defaults from the movement prototype; per-scheme input params on top.
+const P = {scroll:70, accel:220, drag:2.2, maxV:110, current:35,
+           dragGain:1.2, stickRadius:28, stickDead:0.15, tiltMax:20, tiltDead:3, thumbR:38};
+const SLIDER_RANGES = {scroll:[20,200,1], accel:[50,800,10], drag:[0.2,10,0.1], maxV:[30,250,1], current:[0,100,1],
+  dragGain:[0.5,3,0.1], stickRadius:[10,60,1], stickDead:[0,0.5,0.01], tiltMax:[5,45,1], tiltDead:[0,10,0.5], thumbR:[15,60,1]};
+const W=180,H=320, cv=document.getElementById('c'), g=cv.getContext('2d');
+let vKey=new URLSearchParams(location.search).get('v'); if(!VARIANTS[vKey]) vKey='drag';
+let S, pointers=new Map(), tilt={ok:false,g:0,b:0,g0:0,b0:0};
+const SCORE={}; for(const k in VARIANTS) SCORE[k]={runs:0,best:0,dist:0,hits:0,occl:0,frames:0,upper:0};
+
+function bankAt(wy){ const c=W/2+Math.sin(wy*0.004)*28+Math.sin(wy*0.011+1.3)*12; const half=62+Math.sin(wy*0.0023+0.7)*14; return [c-half,c+half]; }
+function reset(){
+  if(S && S.dist>0){ const sc=SCORE[S.v]; sc.runs++; sc.best=Math.max(sc.best,S.dist/10|0); }
+  S={v:vKey,x:W/2,y:H*0.7,vx:0,vy:0,dist:0,hits:0,invuln:0,rocks:[],nextRock:0,flash:0,bankHits:0,frames:0,occl:0,upper:0,input:{ix:0,iy:0}};
+  pointers.clear();
+  document.getElementById('desc').textContent=VARIANTS[vKey].desc;
+  [...document.querySelectorAll('#bar button')].forEach(b=>b.classList.toggle('on',b.dataset.v===vKey));
+  try{history.replaceState(null,'','?v='+vKey);}catch(e){}
+  showOverlay();
+}
+function buildSliders(){
+  const box=document.getElementById('sliders'); box.innerHTML='';
+  for(const k in P){ const [mn,mx,st]=SLIDER_RANGES[k]; const l=document.createElement('label');
+    l.innerHTML=`${k}: <b>${P[k]}</b><input type=range min=${mn} max=${mx} step=${st} value=${P[k]}>`;
+    l.querySelector('input').oninput=e=>{P[k]=+e.target.value;l.querySelector('b').textContent=P[k];}; box.appendChild(l); }
+}
+const bar=document.getElementById('bar');
+for(const k in VARIANTS){const b=document.createElement('button');b.textContent=VARIANTS[k].name;b.dataset.v=k;b.onclick=()=>{vKey=k;reset();};bar.appendChild(b);}
+
+// --- tilt ---
+const ov=document.getElementById('overlay'), ovmsg=document.getElementById('ovmsg'), ovbtn=document.getElementById('ovbtn');
+function showOverlay(){
+  if(vKey!=='tilt'||tilt.ok){ov.style.display='none';return;}
+  ov.style.display='flex';
+  ovmsg.innerHTML=window.DeviceOrientationEvent?'Tilt needs motion-sensor permission.<br>Hold the phone how you\'d play, then tap.':'No orientation sensor here (desktop?). Tilt can\'t be tested.';
+}
+ovbtn.onclick=async()=>{
+  try{ if(typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission){
+      const r=await DeviceOrientationEvent.requestPermission(); if(r!=='granted'){ovmsg.textContent='Permission denied: '+r;return;} } }catch(e){ovmsg.textContent='Error: '+e.message+' (iOS needs https)';return;}
+  addEventListener('deviceorientation',e=>{ if(e.gamma==null)return; tilt.g=e.gamma; tilt.b=e.beta;
+    if(!tilt.ok){tilt.ok=true;calibrate();showOverlay();} });
+  setTimeout(()=>{ if(!tilt.ok) ovmsg.textContent='No orientation events arrived (insecure http? desktop?).'; },1500);
+};
+function calibrate(){tilt.g0=tilt.g;tilt.b0=tilt.b;}
+
+// --- pointers (multi-touch) ---
+function toCanvas(e){const r=cv.getBoundingClientRect();return {x:(e.clientX-r.left)/r.width*W,y:(e.clientY-r.top)/r.height*H,scale:W/r.width};}
+cv.addEventListener('pointerdown',e=>{ e.preventDefault(); const p=toCanvas(e);
+  if(p.y<12){reset();return;}
+  if(vKey==='tilt'){calibrate();}
+  pointers.set(e.pointerId,{sx:p.x,sy:p.y,x:p.x,y:p.y,bx:S.x,by:S.y,scale:p.scale}); cv.setPointerCapture(e.pointerId);});
+cv.addEventListener('pointermove',e=>{const t=pointers.get(e.pointerId); if(!t)return; const p=toCanvas(e); t.x=p.x; t.y=p.y;});
+const up=e=>pointers.delete(e.pointerId); cv.addEventListener('pointerup',up); cv.addEventListener('pointercancel',up);
+addEventListener('keydown',e=>{if(e.key.toLowerCase()==='r')reset();});
+const clamp=(v,a=-1,b=1)=>Math.max(a,Math.min(b,v));
+const BTN_H=44; // button strip height (canvas px)
+function buttonAt(t){ if(t.y<H-BTN_H) return null; return t.x<W/3?'L':t.x<2*W/3?'U':'R'; }
+
+function readInput(){
+  const ps=[...pointers.values()];
+  let ix=0,iy=0;
+  if(vKey==='drag' && ps[0]){ const t=ps[0];
+    const tx=t.bx+(t.x-t.sx)*P.dragGain, ty=t.by+(t.y-t.sy)*P.dragGain;
+    ix=clamp((tx-S.x)/20); iy=clamp((ty-S.y)/20);
+  } else if(vKey==='stick' && ps[0]){ const t=ps[0];
+    let dx=(t.x-t.sx)/P.stickRadius, dy=(t.y-t.sy)/P.stickRadius; const m=Math.hypot(dx,dy);
+    if(m>1){dx/=m;dy/=m;} if(m<P.stickDead){dx=0;dy=0;} ix=dx; iy=dy;
+  } else if(vKey==='zones'){ const L=ps.some(t=>t.x<W/2), R=ps.some(t=>t.x>=W/2);
+    if(L&&R) iy=-1; else if(L) ix=-1; else if(R) ix=1;
+  } else if(vKey==='buttons'){ const b=new Set(ps.map(buttonAt));
+    ix=(b.has('R')?1:0)-(b.has('L')?1:0); iy=b.has('U')?-1:0;
+  } else if(vKey==='tilt' && tilt.ok){
+    const dz=v=>Math.abs(v)<P.tiltDead?0:v-Math.sign(v)*P.tiltDead;
+    ix=clamp(dz(tilt.g-tilt.g0)/P.tiltMax); iy=clamp(dz(tilt.b-tilt.b0)/P.tiltMax);
+  }
+  return {ix,iy};
+}
+
+function step(dt){
+  const {ix,iy}=S.input=readInput();
+  const [bl,br]=bankAt(S.y-S.dist), margin=7;
+  S.vx+=ix*P.accel*dt; S.vx-=S.vx*Math.min(1,P.drag*dt);
+  S.vy+=iy*P.accel*dt+P.current*dt*2; S.vy-=S.vy*Math.min(1,P.drag*dt);
+  S.vx=clamp(S.vx,-P.maxV,P.maxV); S.vy=clamp(S.vy,-P.maxV,P.maxV);
+  S.x+=S.vx*dt; S.y+=S.vy*dt;
+  const floor = vKey==='buttons'?H-BTN_H-12:H-14;
+  if(S.y>floor){S.y=floor;S.vy=Math.min(0,S.vy);} if(S.y<40){S.y=40;S.vy=Math.max(0,S.vy);}
+  if(S.x<bl+margin){S.x=bl+margin;S.vx=Math.abs(S.vx)*0.3;S.bankHits++;}
+  if(S.x>br-margin){S.x=br-margin;S.vx=-Math.abs(S.vx)*0.3;S.bankHits++;}
+  S.dist+=P.scroll*dt;
+  if(S.dist>S.nextRock){const wy=-20-S.dist,[l,r]=bankAt(wy); S.rocks.push({wy,x:l+10+Math.random()*(r-l-20),r:5+Math.random()*4}); S.nextRock=S.dist+40+Math.random()*60;}
+  S.rocks=S.rocks.filter(k=>k.wy+S.dist<H+30);
+  // collisions + thumb occlusion of rocks still ahead (above) of the boat
+  let occluded=false; const thumbs=[...pointers.values()].filter(()=>vKey!=='tilt');
+  for(const k of S.rocks){ const y=k.wy+S.dist;
+    if(S.invuln<=0&&Math.hypot(k.x-S.x,y-S.y)<k.r+5){S.hits++;S.invuln=1;S.flash=0.15;}
+    if(y>0&&y<S.y-8) for(const t of thumbs){ if(Math.hypot(k.x-t.x,y-t.y)<P.thumbR*t.scale+k.r) occluded=true; }
+  }
+  S.frames++; if(occluded)S.occl++; if(S.y<H/2)S.upper++;
+  const sc=SCORE[vKey]; sc.frames++; if(occluded)sc.occl++; if(S.y<H/2)sc.upper++;
+  if(S.invuln===1){sc.hits++;} sc.dist+=P.scroll*dt/10;
+  S.invuln=Math.max(0,S.invuln-dt); S.flash=Math.max(0,S.flash-dt);
+}
+
+function draw(){
+  g.fillStyle='#2d5a27'; g.fillRect(0,0,W,H);
+  for(let y=0;y<H;y+=2){const [l,r]=bankAt(y-S.dist); g.fillStyle='#3f8fa8'; g.fillRect(l|0,y,(r-l)|0,2); g.fillStyle='#c9b27a'; g.fillRect((l-3)|0,y,3,2); g.fillRect(r|0,y,3,2);}
+  g.fillStyle='#6fc3d8'; for(let i=0;i<14;i++){const y=(i*37+S.dist)%H,[l,r]=bankAt(y-S.dist); g.fillRect((l+(i*29%((r-l)|1)))|0,y|0,6,1);}
+  for(const k of S.rocks){const y=k.wy+S.dist; if(y<-15||y>H+15)continue; g.fillStyle='#777'; g.beginPath(); g.arc(k.x,y,k.r,0,7); g.fill();}
+  // boat
+  g.save(); g.translate(S.x|0,S.y|0); g.rotate(clamp(S.vx/150,-0.4,0.4));
+  if(!(S.invuln>0&&(performance.now()/80|0)%2)){g.fillStyle='#8b4a2b';g.fillRect(-5,-9,10,18);g.fillStyle='#f0e0b0';g.fillRect(-4,-3,8,7);g.fillStyle='#222';g.fillRect(-1,-8,3,4);}
+  g.restore(); g.fillStyle='#ffffff88'; g.fillRect((S.x-4)|0,(S.y+10)|0,2,3); g.fillRect((S.x+2)|0,(S.y+10)|0,2,3);
+  // scheme-specific UI
+  const ps=[...pointers.values()];
+  if(vKey==='zones'){ g.fillStyle='#ffffff10'; g.fillRect(W/2,12,1,H); const L=ps.some(t=>t.x<W/2),R=ps.some(t=>t.x>=W/2);
+    g.fillStyle='#ffd24a33'; if(L)g.fillRect(0,12,W/2,H); if(R)g.fillRect(W/2,12,W/2,H); }
+  if(vKey==='buttons'){ const held=new Set(ps.map(buttonAt)); g.fillStyle='#0008'; g.fillRect(0,H-BTN_H,W,BTN_H);
+    [['L','◀',0],['U','▲',1],['R','▶',2]].forEach(([id,ch,i])=>{ g.fillStyle=held.has(id)?'#ffd24a':'#555'; g.fillRect(i*W/3+3,H-BTN_H+4,W/3-6,BTN_H-8);
+      g.fillStyle=held.has(id)?'#000':'#eee'; g.font='14px monospace'; g.fillText(ch,i*W/3+W/6-6,H-BTN_H/2+5); }); }
+  if(vKey==='stick'&&ps[0]){const t=ps[0]; g.strokeStyle='#fff8'; g.beginPath(); g.arc(t.sx,t.sy,P.stickRadius,0,7); g.stroke();
+    let dx=t.x-t.sx,dy=t.y-t.sy,m=Math.hypot(dx,dy); if(m>P.stickRadius){dx*=P.stickRadius/m;dy*=P.stickRadius/m;}
+    g.fillStyle='#fff8'; g.beginPath(); g.arc(t.sx+dx,t.sy+dy,7,0,7); g.fill();}
+  if(vKey==='tilt'&&tilt.ok){ const {ix,iy}=S.input; g.strokeStyle='#fff6'; g.strokeRect(W-30,H-30,24,24); g.fillStyle='#ffd24a'; g.fillRect(W-18+ix*10-2,H-18+iy*10-2,4,4); }
+  // thumb footprints
+  if(vKey!=='tilt') for(const t of ps){ g.fillStyle='#ffffff22'; g.beginPath(); g.arc(t.x,t.y,P.thumbR*t.scale,0,7); g.fill(); }
+  if(S.flash>0){g.fillStyle='#f008';g.fillRect(0,0,W,H);}
+  // HUD (tap to restart)
+  const pct=v=>S.frames?(100*v/S.frames|0):0;
+  g.fillStyle='#000a'; g.fillRect(0,0,W,12); g.fillStyle='#fff'; g.font='8px monospace';
+  g.fillText(`${VARIANTS[vKey].name} ${(S.dist/10|0)}m hit${S.hits} occl${pct(S.occl)}% up${pct(S.upper)}% ⟲`,3,9);
+  // side panel
+  let s='scheme  best  hits/100m  occl%  upper%\n';
+  for(const k in SCORE){const c=SCORE[k]; if(!c.frames)continue; s+=`${k.padEnd(7)} ${String(Math.max(c.best,k===vKey?S.dist/10|0:0)).padStart(5)}  ${(c.dist?100*c.hits/c.dist:0).toFixed(1).padStart(9)}  ${String(100*c.occl/c.frames|0).padStart(5)}  ${String(100*c.upper/c.frames|0).padStart(6)}\n`;}
+  document.getElementById('score').textContent=s;
+  document.getElementById('state').textContent=
+`scheme   ${vKey}
+x,y      ${S.x.toFixed(1)}, ${S.y.toFixed(1)}
+vx,vy    ${S.vx.toFixed(1)}, ${S.vy.toFixed(1)}
+input    ix ${S.input.ix.toFixed(2)}  iy ${S.input.iy.toFixed(2)}
+pointers ${pointers.size}
+tilt     ${tilt.ok?`γ ${(tilt.g-tilt.g0).toFixed(1)}  β ${(tilt.b-tilt.b0).toFixed(1)}`:'off'}
+hits     ${S.hits}   bank bumps ${S.bankHits}
+occluded ${pct(S.occl)}% of frames (thumb over a rock ahead)
+upper    ${pct(S.upper)}% of frames boat in top half`;
+}
+let last=performance.now();
+function loop(t){const dt=Math.min(0.05,(t-last)/1000); last=t; step(dt); draw(); requestAnimationFrame(loop);}
+buildSliders(); reset(); requestAnimationFrame(loop);
+</script>
+</body>
+</html>
