@@ -108,3 +108,39 @@ Decided in [What is the art direction?](https://github.com/JimmySting/jungle-cru
 - **Rejected:** fixed 16:9 with bars and larger native resolutions (more art, less chunky), a palette per zone and no fixed palette (inconsistent AI output), straight-down view (animals read as blobs), parallax, paid tools (Aseprite included).
 
 Exact palette, sprite sizes, and frame counts may be tuned during the build.
+
+## Audio direction
+
+Decided in [What is the audio direction?](https://github.com/JimmySting/jungle-cruise-runner/issues/11), building on the [AI 8-bit audio research](https://github.com/JimmySting/jungle-cruise-runner/blob/research/ai-8bit-audio/research/ai-8bit-audio.md).
+
+- **Budget: $0, same as the art.** Nothing from Suno or ElevenLabs ships. Their free tiers are non-commercial and a public portfolio game is a grey area, so their output may be used only for sketches and reference.
+- **Music style: real chip voices playing jaunty 1950s-adventure tunes.** Only NES-like voices: two square waves, one triangle, one noise. The tunes are bouncy and slightly pompous, a steam calliope crossed with exotica, with marching bass, marimba-like arpeggios and brass-band fanfares played straight. The deadpan joke is music that is very sure of itself while the boat is merely *Probably Fine*. Not lo-fi chill, not tense action music.
+- **Track plan:**
+  - **Title theme**, looping.
+  - **Run loop**: one track of about 60–90 s, long enough that repeats don't grate.
+  - **Incident-report sting**: short, ending in a deflating "wah-wah", then silence or a quiet loop.
+  - **Zone-entry jingle**: a 2–3 s flourish over the run loop.
+  - Fixed tempo; the music never speeds up or intensifies with difficulty.
+- **SFX scope (categories; the exact list is written during the build):**
+  - **Launch:** engine chug loop, steam whistle, hit crunch, bank bump, sinking.
+  - **Hazards:** an optional sound on the tell (hippo bubbles, croc splash) and a sound on hit.
+  - **Nuisances:** subtle sounds while in a whirlpool or reeds.
+  - **Gags:** as in the obstacle catalog (sour piano chord, duck squeak).
+  - **World:** zone entry, passing a bank sign, reaching a rank threshold or new high score.
+  - **UI:** menu blip, the incident report's rubber stamp.
+  - No ambient jungle bed for now.
+- **Hard rule: audio only reinforces.** No sound carries information needed to survive; everything audible is also visible. A muted player loses nothing.
+- **Intended pipeline** (to be proven by [Can Claude-drafted ZzFX + BeepBox audio be polished by a beginner into something good enough?](https://github.com/JimmySting/jungle-cruise-runner/issues/16)):
+  - **SFX:** Claude drafts ZzFX parameter arrays; a human tweaks them in the ZzFX designer. Sounds render at runtime, so there are no SFX audio files.
+  - **Music:** Claude drafts songs as BeepBox JSON; a human polishes them in BeepBox and exports WAV. The build encodes Opus/WebM with an MP3 fallback. Loops play from the decoded buffer with explicit loop points, so they have no seam.
+  - **Sounds the synth can't do** (steam whistle, hippo grunt): try ZzFX first, then fall back to free CC0 samples (e.g. Freesound), bit-crushed to fit.
+  - **Hand polish is required for every sound.** That human-authored layer is what makes the audio ownable.
+- **Mute and volume:**
+  - The first tap or key press on the title screen unlocks audio (browsers block it before a gesture).
+  - Separate **Music** and **SFX** on/off toggles, saved in localStorage, both on by default. No volume sliders.
+  - `M` toggles mute on desktop.
+  - On iOS, the audio session is set to "ambient", so the ringer switch mutes the game and the game doesn't stop the player's own music or podcast.
+  - Audio pauses while the tab is hidden.
+- **Rejected:** paid AI music/SFX tiers, shipping free-tier AI output, lo-fi or tense-action music, a track per zone (deferred to the MVP cut), music that speeds up with difficulty, Furnace (desktop GPL tracker, heavier than needed), ZzFXM for music (too limiting to compose in), self-hosting Stable Audio Open (setup cost), an ambient jungle bed, volume sliders, sound-only tells.
+
+Melodies, the exact SFX list, ZzFX parameters, and loop lengths are made during the build, not here.
