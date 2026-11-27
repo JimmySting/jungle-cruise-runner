@@ -1,0 +1,291 @@
+<!doctype html>
+<!-- PROTOTYPE — throwaway. Answers wayfinder ticket "Which free pixel-art generator looks good enough?". Never merged. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE · pixel-art generator shoot-out</title>
+<style>
+  body { background:#181425; color:#ead4aa; font:14px/1.4 ui-monospace,Menlo,monospace; margin:0; padding:16px; }
+  h1 { font-size:16px; margin:0 0 4px; } h2 { font-size:14px; margin:0 0 8px; color:#feae34; }
+  .note { color:#8b9bb4; max-width:900px; margin:0 0 16px; }
+  .cols { display:flex; gap:16px; flex-wrap:wrap; align-items:flex-start; }
+  .col { background:#262b44; padding:12px; border-radius:6px; width:600px; }
+  .row { display:flex; gap:12px; align-items:flex-end; margin-bottom:10px; flex-wrap:wrap; }
+  .slot { display:flex; flex-direction:column; align-items:center; gap:4px; }
+  .slot .lbl { font-size:11px; color:#8b9bb4; }
+  .slot .stats { font-size:10px; color:#c0cbdc; min-height:12px; }
+  canvas { image-rendering:pixelated; image-rendering:crisp-edges; background:#3a4466; display:block; }
+  .drop { outline:2px dashed #5a6988; cursor:pointer; }
+  .drop.over { outline-color:#feae34; }
+  .scene { margin-top:8px; }
+  .palette { display:flex; flex-wrap:wrap; width:256px; margin-bottom:16px; }
+  .palette div { width:16px; height:16px; }
+  label { font-size:12px; color:#c0cbdc; }
+</style>
+</head>
+<body>
+<h1>PROTOTYPE · Which free pixel-art generator looks good enough?</h1>
+<p class="note">
+  Three columns, same three assets: the <i>Probably Fine</i> (16×24), the hippo with its surfacing tell (3 frames, 24×16 each), and one bank-edge tile (16×16). Every slot is drawn at <b>game size</b>, then blown up ×4 nearest-neighbour. Below each column is a 180×320 river scene using that column's assets, at ×2. Ripples scroll and the launch bobs in code, not as drawn frames.<br>
+  <b>Claude</b> is filled in already. For <b>PixelLab</b> and <b>Retro Diffusion</b>, drop a PNG on a dashed slot or click it to pick a file. A big image gets squashed to game size, which shows the truth. You can also save files into <code>prototypes/pixel-art-generator/</code> with the names in each slot's tooltip, and they load on refresh (serve the folder for the stats line to work). <b>Hippo:</b> drop a horizontal strip of 3 frames, or a single frame.<br>
+  The stats line shows the colours used and how many are <b>off-palette</b> (not in Endesga 32, the stand-in palette).
+</p>
+<div class="palette" id="pal"></div>
+<label><input type="checkbox" id="snap"> snap dropped images to palette (shows what a grid/palette snap would do)</label>
+<div class="cols" id="cols" style="margin-top:12px"></div>
+
+<script>
+// ---- Endesga 32 (stand-in Lospec palette; real one is picked during the build)
+const HEX = {
+  k:'181425', n:'262b44', w:'ffffff', c:'ead4aa', t:'e4a672', b:'b86f50', d:'733e39', D:'3e2731',
+  r:'e43b44', R:'a22633', y:'feae34', o:'f77622', Y:'fee761', g:'63c74d', G:'3e8948', h:'265c42',
+  H:'193c3e', B:'124e89', u:'0099db', U:'2ce8f5', s:'c0cbdc', S:'8b9bb4', m:'5a6988', M:'3a4466',
+  p:'68386c', P:'b55088', f:'f6757a', e:'e8b796', E:'c28569', x:'be4a2f', X:'d77643', z:'ff0044',
+};
+const PAL = Object.values(HEX).map(h => [parseInt(h.slice(0,2),16), parseInt(h.slice(2,4),16), parseInt(h.slice(4,6),16)]);
+const PALSET = new Set(Object.values(HEX));
+document.getElementById('pal').innerHTML = Object.values(HEX).map(h => `<div style="background:#${h}" title="#${h}"></div>`).join('');
+
+// ---- Claude's sprites: palette-indexed character grids ('.' = transparent)
+const LAUNCH = [
+  '.......kk.......',
+  '......kRRk......',
+  '.....kRrrRk.....',
+  '.....kcttck.....',
+  '....kcttttck....',
+  '....kctbbtck....',
+  '...kcttyyttck...',
+  '...kctykkytck...',
+  '...kcttyyttck...',
+  '..kkkkkkkkkkkk..',
+  '..krcrcrcrcrck..',
+  '..krcrcrcrcrck..',
+  '..krcrcrcrcrck..',
+  '..krcrcrcecrck..',
+  '..krcrcrcrcrck..',
+  '..kRtRtRtRtRtk..',
+  '..kkkkkkkkkkkkk.',
+  '...kcttttttckff.',
+  '...kctbttbtckf..',
+  '...kcttdttttck..',
+  '....kcttttck....',
+  '....kRrrrrRk....',
+  '.....kkkkkk.....',
+  '................',
+];
+const HIPPO = [
+  [ // frame 1: bubbles
+    '','','',
+    '......sw',
+    '.....s..s.......w',
+    '......ss.......s.s',
+    '................s',
+    '','',
+    '.........w',
+    '....ss...........sw',
+    '...s..s.........s..s',
+    '....ss...........ss',
+    '','','',
+  ],
+  [ // frame 2: ears, eyes, nostrils break the surface
+    '','',
+    '......kk........kk',
+    '.....kmfk......kfmk',
+    '....kmmmk......kmmmk',
+    '...kmwkmk......kmkwmk',
+    '...UkkkkU......UkkkkU',
+    '','','',
+    '....kmmk........kmmk',
+    '....kfkk........kkfk',
+    '...UUUUUU......UUUUUU',
+    '','','',
+  ],
+  [ // frame 3: full head up, facing down-river at the player
+    '......kk........kk',
+    '.....kmfk......kfmk',
+    '....kkmmkkkkkkkkmmkk',
+    '...kmmmmmmmmmmmmmmmmk',
+    '..kmmSmmmmmmmmmmmmSmmk',
+    '..kmwkmmmmmmmmmmmmkwmk',
+    '..kmkkmmmmmmmmmmmmkkmk',
+    '..kMmmmmmmmmmmmmmmmmMk',
+    '.kMmmmmmmmmmmmmmmmmmmMk',
+    '.kmmSSmmmmmmmmmmmmSSmmk',
+    '.kmmmmmmmmmmmmmmmmmmmmk',
+    '.kmmkkmmmmmmmmmmmmkkmmk',
+    '.kmmkfmmmmmmmmmmmmfkmmk',
+    '..kMmmmmmmmmmmmmmmmmMk',
+    '...kkMMMMMMMMMMMMMMkk',
+    '.....UUkkkkkkkkkkUU',
+  ],
+];
+const BANK = [ // left bank edge; mirrored for the right bank
+  'HhGGhhGgGhdBuuuu',
+  'hGgGhGGhGGhdBuuu',
+  'GGhhGgGhGgGhdBuu',
+  'hGGhGGhGGhGdBuuu',
+  'HhGgGhhGhhdBuuuu',
+  'hGhGGhGgGhdBuUUu',
+  'GhhGgGhGGhdBuuuu',
+  'hGGhGGhGhdBuuuuu',
+  'HhGhGgGhhdBuuuuu',
+  'hGgGhGhGGhdBuuuu',
+  'GGhhGGhgGGhdBuuu',
+  'hGhGgGhGhGgGhdBu',
+  'HhGGhGGhGGhdBuuu',
+  'hGgGhhGhGhdBuuuu',
+  'GhhGgGhGGhdBuuUU',
+  'hGGhGhGhGhdBuuuu',
+];
+const WATER = Array.from({length:16}, (_, i) => ({3:'uuuUUuuuuuuuuuuu',4:'uuuuuUUuuuuuuuuu',10:'uuuuuuuuuuUUuuuu',11:'uuuuuuuuuuuuUUuu'})[i] || 'u'.repeat(16));
+
+function gridToCanvas(rows, w, h) {
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const x = cv.getContext('2d');
+  rows.forEach((row, j) => {
+    if (row.length > w) console.warn('row too wide', j, row);
+    [...row.padEnd(w, '.')].slice(0, w).forEach((ch, i) => {
+      if (ch === '.') return;
+      if (!HEX[ch]) { console.warn('bad char', ch); return; }
+      x.fillStyle = '#' + HEX[ch]; x.fillRect(i, j, 1, 1);
+    });
+  });
+  return cv;
+}
+const strip = (frames, w, h) => {
+  const cv = document.createElement('canvas'); cv.width = w * frames.length; cv.height = h;
+  frames.forEach((f, i) => cv.getContext('2d').drawImage(gridToCanvas(f, w, h), i * w, 0));
+  return cv;
+};
+
+// ---- asset specs
+const ASSETS = [
+  { key:'launch', label:'launch 16×24', w:16, h:24, frames:1 },
+  { key:'hippo',  label:'hippo tell 3×(24×16)', w:24, h:16, frames:3 },
+  { key:'tile',   label:'bank tile 16×16', w:16, h:16, frames:1 },
+];
+const COLS = [
+  { key:'claude', name:'1 · Claude (char grid → PNG)', fixed:true },
+  { key:'pixellab', name:'2 · PixelLab free trial' },
+  { key:'retrodiffusion', name:'3 · Retro Diffusion free balance' },
+];
+const state = {}; // state[col][asset] = canvas at game size (frames laid out horizontally)
+state.claude = { launch: gridToCanvas(LAUNCH, 16, 24), hippo: strip(HIPPO, 24, 16), tile: gridToCanvas(BANK, 16, 16) };
+const waterTile = gridToCanvas(WATER, 16, 16);
+
+function snapToPalette(cv) {
+  const x = cv.getContext('2d'); const d = x.getImageData(0, 0, cv.width, cv.height);
+  for (let i = 0; i < d.data.length; i += 4) {
+    if (d.data[i+3] < 128) { d.data[i+3] = 0; continue; }
+    let best = 0, bd = 1e9;
+    PAL.forEach((p, k) => { const dd = (p[0]-d.data[i])**2 + (p[1]-d.data[i+1])**2 + (p[2]-d.data[i+2])**2; if (dd < bd) { bd = dd; best = k; } });
+    [d.data[i], d.data[i+1], d.data[i+2], d.data[i+3]] = [...PAL[best], 255];
+  }
+  x.putImageData(d, 0, 0); return cv;
+}
+function stats(cv) {
+  try {
+    const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; const seen = new Set();
+    for (let i = 0; i < d.length; i += 4) if (d[i+3] > 0) seen.add([d[i],d[i+1],d[i+2]].map(v => v.toString(16).padStart(2,'0')).join(''));
+    const off = [...seen].filter(h => !PALSET.has(h)).length;
+    return `${seen.size} colours · ${off} off-palette`;
+  } catch { return '(serve the folder for stats)'; }
+}
+// squash any image to game size (frames × w by h) with nearest neighbour
+function toGameSize(img, a) {
+  const cv = document.createElement('canvas'); cv.width = a.w * a.frames; cv.height = a.h;
+  const x = cv.getContext('2d'); x.imageSmoothingEnabled = false;
+  const isStrip = a.frames > 1 && img.width >= img.height * 2;
+  if (isStrip) x.drawImage(img, 0, 0, cv.width, cv.height);
+  else for (let i = 0; i < a.frames; i++) x.drawImage(img, i * a.w, 0, a.w, a.h); // single frame: repeat it
+  return document.getElementById('snap').checked ? snapToPalette(cv) : cv;
+}
+
+function blowUp(src, scale) {
+  const cv = document.createElement('canvas'); cv.width = src.width * scale; cv.height = src.height * scale;
+  const x = cv.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(src, 0, 0, cv.width, cv.height); return cv;
+}
+
+const scenes = [];
+function render() {
+  const root = document.getElementById('cols'); root.innerHTML = ''; scenes.length = 0;
+  COLS.forEach(col => {
+    state[col.key] ??= {};
+    const box = document.createElement('div'); box.className = 'col';
+    box.innerHTML = `<h2>${col.name}</h2>`;
+    const row = document.createElement('div'); row.className = 'row'; box.appendChild(row);
+    ASSETS.forEach(a => {
+      const slot = document.createElement('div'); slot.className = 'slot';
+      const src = state[col.key][a.key];
+      let cv;
+      if (src) cv = blowUp(src, 4);
+      else { cv = document.createElement('canvas'); cv.width = a.w * a.frames * 4; cv.height = a.h * 4; }
+      if (!col.fixed) {
+        cv.classList.add('drop'); cv.title = `drop PNG, or save as ${col.key}-${a.key}.png`;
+        cv.ondragover = e => { e.preventDefault(); cv.classList.add('over'); };
+        cv.ondragleave = () => cv.classList.remove('over');
+        cv.ondrop = e => { e.preventDefault(); loadFile(e.dataTransfer.files[0], col.key, a); };
+        cv.onclick = () => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.onchange = () => loadFile(i.files[0], col.key, a); i.click(); };
+      }
+      slot.innerHTML = `<span class="lbl">${a.label}</span>`;
+      slot.appendChild(cv);
+      const st = document.createElement('span'); st.className = 'stats'; st.textContent = src ? stats(src) : 'empty'; slot.appendChild(st);
+      row.appendChild(slot);
+    });
+    const sc = document.createElement('canvas'); sc.width = 180; sc.height = 320; sc.className = 'scene';
+    sc.style.width = '360px'; sc.style.height = '640px';
+    box.appendChild(sc); scenes.push({ cv: sc, col: col.key });
+    root.appendChild(box);
+  });
+}
+function loadFile(file, colKey, a) {
+  if (!file) return; const img = new Image();
+  img.onload = () => { state[colKey][a.key] = toGameSize(img, a); render(); };
+  img.src = URL.createObjectURL(file);
+}
+// auto-load committed files, e.g. prototypes/pixel-art-generator/pixellab-launch.png
+COLS.filter(c => !c.fixed).forEach(c => ASSETS.forEach(a => {
+  const img = new Image();
+  img.onload = () => { state[c.key] ??= {}; state[c.key][a.key] = toGameSize(img, a); render(); };
+  img.src = `pixel-art-generator/${c.key}-${a.key}.png`;
+}));
+
+// ---- scene loop: 180×320 native, river 128 px between 26 px banks
+function mirror(cv) { const m = document.createElement('canvas'); m.width = cv.width; m.height = cv.height; const x = m.getContext('2d'); x.scale(-1, 1); x.drawImage(cv, -cv.width, 0); return m; }
+let t0 = performance.now();
+function frame(now) {
+  const t = (now - t0) / 1000;
+  scenes.forEach(({ cv, col }) => {
+    const x = cv.getContext('2d'); x.imageSmoothingEnabled = false;
+    const S = state[col]; const C = state.claude;
+    const tile = S.tile || C.tile;
+    const scroll = Math.floor(t * 30) % 16;
+    x.fillStyle = '#' + HEX.u; x.fillRect(0, 0, 180, 320);
+    for (let yy = -16; yy < 336; yy += 16) for (let xx = 26; xx < 154; xx += 16) x.drawImage(waterTile, xx, yy + scroll);
+    // banks: solid foliage behind, edge tile on top
+    x.fillStyle = '#' + HEX.h; x.fillRect(0, 0, 16, 320); x.fillRect(164, 0, 16, 320);
+    const mt = mirror(tile);
+    for (let yy = -16; yy < 336; yy += 16) { x.drawImage(tile, 16, yy + scroll); x.drawImage(mt, 148, yy + scroll); }
+    // hippo: cycles bubbles → peek → up → hold, scrolling down with the river
+    const hip = S.hippo || C.hippo;
+    const cyc = t % 4; const f = cyc < 1 ? 0 : cyc < 1.8 ? 1 : 2;
+    const hy = ((t * 30) % 420) - 60;
+    x.drawImage(hip, f * 24, 0, 24, 16, 100, Math.floor(hy), 24, 16);
+    // launch: bob in code
+    const L = S.launch || C.launch;
+    const bob = Math.round(Math.sin(t * 5)) ;
+    x.drawImage(L, 70, 270 + bob);
+    // steam puff particles (code)
+    x.fillStyle = '#' + HEX.s;
+    for (let i = 0; i < 3; i++) { const p = (t * 1.5 + i / 3) % 1; x.globalAlpha = 1 - p; x.fillRect(77 + Math.round(Math.sin(p * 6) * 1), 276 + bob + Math.round(p * 12), 2, 2); }
+    x.globalAlpha = 1;
+    x.fillStyle = '#' + HEX.c; x.font = '8px monospace'; x.fillText(col, 4, 10);
+  });
+  requestAnimationFrame(frame);
+}
+document.getElementById('snap').onchange = () => alert('Snap applies to images dropped after this point.');
+render(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>
