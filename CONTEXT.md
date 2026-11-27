@@ -56,3 +56,37 @@ Decided in [Which tech stack do we build on?](https://github.com/JimmySting/jung
 - **Build:** Vite + strict TypeScript, from the official Phaser Vite + TS template.
 - **Tooling:** pnpm; Node v24.22.3 pinned in `.nvmrc`.
 - **Hosting:** GitHub Pages from this repo, deployed by a GitHub Actions workflow. No itch.io mirror for now.
+
+## Obstacles
+
+Decided in [What obstacles are in the river and how do they behave?](https://github.com/JimmySting/jungle-cruise-runner/issues/9).
+
+- **Two kinds.** A **hazard** costs one hull on contact and is the only thing that can be named as the *Cause*. A **nuisance** deals no damage; it disrupts the drift model, which matters because it pushes the launch into hazards.
+- **Read at a glance.** Nuisances are always part of the water surface (swirls, ripples, plants growing from the water). Hazards are always solid things on or above the water. Gag obstacles are solid, so always hazards.
+- **Four behavior classes.** Every obstacle has exactly one:
+  - **Static**: fixed to the riverbed, scrolls with the river.
+  - **Drifting**: carried by the current, so comes down-screen faster than the scroll.
+  - **Patrolling**: follows its own path regardless of the launch.
+  - **Reactive**: responds to the launch's nearness or position. Most slapstick lives here.
+- **Core hazards:**
+
+  | Hazard | Class | Tell | *Cause* |
+  |---|---|---|---|
+  | Rock | static | visible from the top of the screen | *Unscheduled Geological Contact* |
+  | Snag (dead tree leaning off a bank) | static | visible from the top of the screen | *Arboreal Obstruction* |
+  | Log | drifting (slow spin, slight sideways slide) | visible upstream | *Floating Timber (Unlicensed)* |
+  | Crocodile | patrolling (crosses the river from a bank) | eyes + V-ripple leaving the bank | *Reptile, Crossing* |
+  | Hippo | reactive (submerged; surfaces when the launch lines up) | bubbles where it will rise | *Hippopotamus (Disgruntled)* |
+
+- **Nuisances:** **whirlpool** (pulls toward its center), **reeds** (heavy drag, sluggish steering inside), **eddy** (shoves sideways).
+- **Gag obstacles:** rare and absurd, but each behaves like an ordinary class so it reads instantly as a hazard. Starting set: upright piano (drifting, sour chord on hit, *Musical Instrument, Upright*), River Authority regulation buoy labelled "DO NOT STRIKE" (static, *Regulation Buoy (Struck)*), giant rubber duck about the size of the launch (drifting, squeaks on hit, *Waterfowl, Inflatable*).
+- **Slapstick beats.** Each core hazard has one comic animation (e.g. hippo yawns, croc snaps at nothing, clipped log spins like a propeller, turtle slides off a rock, monkey dangles from a snag). Purely visual: never changes hitbox or timing.
+- **Hard rules:**
+  - **No damage without a tell.** Every moving or reactive obstacle warns before it can hurt, and the tell must stay readable at top scroll speed. Anything entering from the side tells on the water first. Static obstacles are their own tell.
+  - **Forgiving hitboxes.** Obstacle hitboxes are smaller than their sprites; the launch's hitbox is its hull only (not plume, wake, or flag). A sprite overlap that misses the hitbox is a **close shave**, a feature.
+  - **Banks never cost hull.** They stay soft walls; bank danger comes from hazards placed on them (snag).
+  - **Obstacles ignore each other.** No physical interaction between obstacles; scripted slapstick beats are the only exception and have no gameplay effect.
+- **One global catalog.** Zones choose which types appear and how often, and may reskin them; any zone-specific obstacles are decided in the zones work.
+- **Rejected:** damaging banks, untelegraphed hazards, sprite-sized hitboxes, obstacle-to-obstacle physics, zone-exclusive catalogs.
+
+Gag content, slapstick beats, and *Cause* wording are a starting set and may be rewritten during the build. Speeds, sizes, tell durations, and spawn rates are tuned during the build, not here.

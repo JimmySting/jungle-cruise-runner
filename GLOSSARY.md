@@ -13,3 +13,19 @@
 - **Bank sign**: a sign posted on a bank that scrolls past with the river. Flavor only.
 - **Tagline**: the rotating line under the title on the title screen.
 - **Drag steering**: the touch control scheme. The launch steers toward where it was when the thumb went down, plus however far the thumb has moved since.
+- **Obstacle**: anything in or on the river the launch must avoid. Every obstacle is either a hazard or a nuisance.
+- **Hazard**: an obstacle that costs the launch one point of hull health on contact. Only a hazard can be a Cause.
+- **Nuisance**: an obstacle that deals no damage but disrupts the launch's movement (pulls, slows, shoves). Never a Cause.
+- **Behavior class**: how an obstacle moves — static, drifting, patrolling, or reactive.
+- **Static**: fixed to the riverbed; scrolls with the river.
+- **Drifting**: carried by the current, moving down-screen faster than the river scrolls.
+- **Patrolling**: moves on its own path regardless of the launch.
+- **Reactive**: responds to the launch's nearness or position.
+- **Tell**: the visible warning an obstacle gives before it can deal damage.
+- **Gag obstacle**: a rare, absurd obstacle that behaves like an ordinary behavior class so it still reads as a hazard.
+- **Close shave**: a pass where the launch's sprite overlaps an obstacle's sprite but not its hitbox.
+- **Snag**: a dead tree leaning off a bank over the water; a static hazard that narrows the channel.
+- **Whirlpool**: a nuisance that pulls the launch toward its center.
+- **Reeds**: a nuisance that makes steering sluggish while the launch is inside.
+- **Eddy**: a nuisance that shoves the launch sideways.
+- **Slapstick beat**: a single comic animation an obstacle performs; purely visual, never changes play.
