@@ -180,3 +180,25 @@ Decided in [Which zones does the river pass through, and how does difficulty ram
 - **Rejected:** zones as difficulty steps, a fixed zone loop, fully random rotation, zones that grow longer or vary in length, a fully random spawner for each obstacle type, zone-only obstacle types, limited vision at night (lantern cone), zones that narrow the river, Night as an overlay on other zones, naming the real rivers outright.
 
 Zone names, set-piece designs, reskin details and sign copy are a starting set, written during the build. Zone length, curve shape, caps and spawn rates are tuned during the build, not here.
+
+## Game flow and HUD
+
+Decided in [What are the game flow screens and HUD?](https://github.com/JimmySting/jungle-cruise-runner/issues/15).
+
+- **Three screens: Title, Run, Incident report.** No pause, no settings screen, no how-to-play screen.
+- **Title screen:** *Full Steam Astray*, the rotating tagline, the high score (if one exists), the Music and SFX toggles, and the *Probably Fine* idling on calm water.
+- **One gesture starts everything.** The first tap or key press on the title unlocks audio and starts the run. A tap on a toggle only changes the toggle.
+- **Title → Run in place.** The title fades out, the launch is already on the water, and the scroll ramps up through the opener's breather. No countdown; the breather is the warm-up.
+- **First-run hint.** On the first run only (remembered in localStorage), a one-line control hint fades in during the breather: "DRAG TO STEER" on touch, "ARROWS / WASD" on keyboard. It sits on a bank or the bottom edge, never over the water.
+- **Hold, not pause.** There is no player pause. When the tab is hidden or the window loses focus, the run **holds**: the world freezes and shows "TAP TO CONTINUE" (any key on desktop). It never resumes by itself; the first input after return resumes play. A phone turned to landscape holds the same way behind a River Authority "TURN ME UPRIGHT" overlay, until it is back in portrait. Desktop has no orientation check.
+- **Run → Incident report.** After the third hit, a short sinking beat plays: the *Probably Fine* tilts and sinks with bubbles (code effects), the scroll slows to a stop, and the incident-report sting plays. Input is locked during the beat. Then the report slides up and gets its rubber stamp.
+- **Incident report contents:** the *Cause*, the deadpan remark, distance, rank, high score with a "NEW RECORD" stamp when beaten, the Music and SFX toggles, and two actions: **Again** and **Title**. Nothing else (no close shaves, zones reached or time survived).
+- **Tight restart loop.** After a short input lockout so the report can't be skipped by accident, one tap or Space/Enter on **Again** starts a new run in place, the same way Title → Run does. Players never go back through the title screen to retry.
+- **Mute:** `M` toggles mute on desktop at any time, mid-run included. Otherwise the toggles live on the Title and Incident report.
+- **HUD:** a thin top strip that sits only over the bank columns, never over the 128 px of water.
+  - **Left bank:** hull as 3 small lifebuoy pips.
+  - **Right bank:** current distance in metres ("1240 m").
+  - No high score during the run; a one-time "NEW RECORD" flash shows when it is passed. The bottom of the screen stays clear for the thumb.
+- **Rejected:** a pause feature (with its overlay, countdown resume and pause button), resuming instantly after the tab returns, ending the run when the tab is hidden, playing letterboxed in landscape, a separate tap-to-enable-sound step, a countdown before each run, a high score in the in-run HUD, a bottom HUD strip, extra stats on the report, joke distance units.
+
+Lockout and beat durations, HUD sizes and hint wording are tuned during the build, not here.

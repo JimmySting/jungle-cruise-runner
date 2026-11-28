@@ -38,3 +38,7 @@
 - **Filler**: lone obstacles placed between set pieces.
 - **Breather**: the obstacle-free stretch at each zone entry.
 - **Reskin**: a zone-specific look for a catalog obstacle; same behavior and hitbox rules, optionally its own Cause wording.
+- **Run**: one trip down the river, from the start in the opener until the launch sinks.
+- **Hull**: the launch's health. Three points per run; each hazard hit costs one. Shown in the HUD as lifebuoy pips.
+- **HUD**: the in-run display of hull and distance, kept over the banks and never over the water.
+- **Hold**: the run freezing because the player looked away (tab hidden, focus lost, phone turned to landscape). Not a pause; the player can't choose it, and it ends on the next input.
