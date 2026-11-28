@@ -34,5 +34,5 @@ CI (`.github/workflows/ci.yml`) runs lint, format check, typecheck and tests on 
 ## Code layout
 
 - `src/core/`: the pure game core. Core never imports Phaser (ADR 0002).
-- `src/game/`: Phaser scenes that feed input to the core and render its state.
+- `src/game/`: Phaser scenes that feed input to the core and render its state. Phaser 4 only; check `phaser-v3-to-v4-migration` when unsure an API still exists.
 - `scripts/`: Node dev scripts, run directly by Node (type stripping).
