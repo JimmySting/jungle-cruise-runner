@@ -19,12 +19,12 @@ Tuning values (acceleration, drag, current strength, top speed) are decided duri
 
 Decided in [What is the game's tone, identity, and how does wit show up?](https://github.com/JimmySting/jungle-cruise-runner/issues/6).
 
-- **Title: *Full Steam Astray*.** The launch is named the ***Probably Fine***. Both are original; nothing borrowed from existing jungle-river properties.
-- **No skipper (for early iterations).** There is no on-screen character delivering lines. The *Probably Fine* is the hero; the world comments on it.
-- **Voice: the River Authority.** A fussy, official, unseen bureaucracy that posts the bank signs and files the incident reports. Copy refers to the boat in the third person ("The *Probably Fine* was, in the end, not."), never "you".
+- **Title: _Full Steam Astray_.** The launch is named the _**Probably Fine**_. Both are original; nothing borrowed from existing jungle-river properties.
+- **No skipper (for early iterations).** There is no on-screen character delivering lines. The _Probably Fine_ is the hero; the world comments on it.
+- **Voice: the River Authority.** A fussy, official, unseen bureaucracy that posts the bank signs and files the incident reports. Copy refers to the boat in the third person ("The _Probably Fine_ was, in the end, not."), never "you".
 - **Humor priority: deadpan, then puns, then slapstick.** Deadpan understatement leads; puns live mostly in names (signs, zones, ranks); slapstick is carried by obstacle behavior and animation, not text.
 - **Wit vehicles:**
-  - **Incident reports** (game over): a stamped River Authority form with a *Cause:* line naming the obstacle that dealt the final hit, a deadpan remark drawn from a pool for that obstacle type (generic fallback), and the run's distance rank.
+  - **Incident reports** (game over): a stamped River Authority form with a _Cause:_ line naming the obstacle that dealt the final hit, a deadpan remark drawn from a pool for that obstacle type (generic fallback), and the run's distance rank.
   - **Bank signs**: rare ambient signs, plus signs at zone entries and distance milestones. Flavor only.
   - **Distance ranks**: an absurd naval ladder (e.g. "Bilge Apprentice" → "Admiral of Damp") awarded by distance thresholds, shown on the incident report.
   - **Title tagline**: a rotating deadpan line under the title on the title screen. No loading-screen jokes.
@@ -61,7 +61,7 @@ Decided in [Which tech stack do we build on?](https://github.com/JimmySting/jung
 
 Decided in [What obstacles are in the river and how do they behave?](https://github.com/JimmySting/jungle-cruise-runner/issues/9).
 
-- **Two kinds.** A **hazard** costs one hull on contact and is the only thing that can be named as the *Cause*. A **nuisance** deals no damage; it disrupts the drift model, which matters because it pushes the launch into hazards.
+- **Two kinds.** A **hazard** costs one hull on contact and is the only thing that can be named as the _Cause_. A **nuisance** deals no damage; it disrupts the drift model, which matters because it pushes the launch into hazards.
 - **Read at a glance.** Nuisances are always part of the water surface (swirls, ripples, plants growing from the water). Hazards are always solid things on or above the water. Gag obstacles are solid, so always hazards. The one exception is the **repair crate** (see [Pickups](#pickups)), which is solid but carries a visual signature no obstacle may use.
 - **Four behavior classes.** Every obstacle has exactly one:
   - **Static**: fixed to the riverbed, scrolls with the river.
@@ -70,16 +70,16 @@ Decided in [What obstacles are in the river and how do they behave?](https://git
   - **Reactive**: responds to the launch's nearness or position. Most slapstick lives here.
 - **Core hazards:**
 
-  | Hazard | Class | Tell | *Cause* |
-  |---|---|---|---|
-  | Rock | static | visible from the top of the screen | *Unscheduled Geological Contact* |
-  | Snag (dead tree leaning off a bank) | static | visible from the top of the screen | *Arboreal Obstruction* |
-  | Log | drifting (slow spin, slight sideways slide) | visible upstream | *Floating Timber (Unlicensed)* |
-  | Crocodile | patrolling (crosses the river from a bank) | eyes + V-ripple leaving the bank | *Reptile, Crossing* |
-  | Hippo | reactive (submerged; surfaces when the launch lines up) | bubbles where it will rise | *Hippopotamus (Disgruntled)* |
+  | Hazard                              | Class                                                   | Tell                               | _Cause_                          |
+  | ----------------------------------- | ------------------------------------------------------- | ---------------------------------- | -------------------------------- |
+  | Rock                                | static                                                  | visible from the top of the screen | _Unscheduled Geological Contact_ |
+  | Snag (dead tree leaning off a bank) | static                                                  | visible from the top of the screen | _Arboreal Obstruction_           |
+  | Log                                 | drifting (slow spin, slight sideways slide)             | visible upstream                   | _Floating Timber (Unlicensed)_   |
+  | Crocodile                           | patrolling (crosses the river from a bank)              | eyes + V-ripple leaving the bank   | _Reptile, Crossing_              |
+  | Hippo                               | reactive (submerged; surfaces when the launch lines up) | bubbles where it will rise         | _Hippopotamus (Disgruntled)_     |
 
 - **Nuisances:** **whirlpool** (pulls toward its center), **reeds** (heavy drag, sluggish steering inside), **eddy** (shoves sideways).
-- **Gag obstacles:** rare and absurd, but each behaves like an ordinary class so it reads instantly as a hazard. Starting set: upright piano (drifting, sour chord on hit, *Musical Instrument, Upright*), River Authority regulation buoy labelled "DO NOT STRIKE" (static, *Regulation Buoy (Struck)*), giant rubber duck about the size of the launch (drifting, squeaks on hit, *Waterfowl, Inflatable*).
+- **Gag obstacles:** rare and absurd, but each behaves like an ordinary class so it reads instantly as a hazard. Starting set: upright piano (drifting, sour chord on hit, _Musical Instrument, Upright_), River Authority regulation buoy labelled "DO NOT STRIKE" (static, _Regulation Buoy (Struck)_), giant rubber duck about the size of the launch (drifting, squeaks on hit, _Waterfowl, Inflatable_).
 - **Slapstick beats.** Each core hazard has one comic animation (e.g. hippo yawns, croc snaps at nothing, clipped log spins like a propeller, turtle slides off a rock, monkey dangles from a snag). Purely visual: never changes hitbox or timing.
 - **Hard rules:**
   - **No damage without a tell.** Every moving or reactive obstacle warns before it can hurt, and the tell must stay readable at top scroll speed. Anything entering from the side tells on the water first. Static obstacles are their own tell.
@@ -89,7 +89,7 @@ Decided in [What obstacles are in the river and how do they behave?](https://git
 - **One global catalog.** Zones choose which types appear and how often, and may reskin them; any zone-specific obstacles are decided in the zones work.
 - **Rejected:** damaging banks, untelegraphed hazards, sprite-sized hitboxes, obstacle-to-obstacle physics, zone-exclusive catalogs.
 
-Gag content, slapstick beats, and *Cause* wording are a starting set and may be rewritten during the build. Speeds, sizes, tell durations, and spawn rates are tuned during the build, not here.
+Gag content, slapstick beats, and _Cause_ wording are a starting set and may be rewritten during the build. Speeds, sizes, tell durations, and spawn rates are tuned during the build, not here.
 
 ## Art direction
 
@@ -99,7 +99,7 @@ Decided in [What is the art direction?](https://github.com/JimmySting/jungle-cru
 - **One locked palette of about 32 colours** for the whole game, taken from a free Lospec palette. Every asset uses only palette colours. Zones get their look from a subset or tint of the palette, never from new colours. The exact palette is picked during the build.
 - **View: top-down 3/4.** Water and banks are flat; objects (animals, rocks, trees, gags) show a little of their front face so they read as what they are.
 - **Scale:** 16 px tile grid. About 128 px of water between the banks, with each bank at least 16 px. The launch is about 16×24. Obstacles are 1–2 tiles in size; gag obstacles like the piano and rubber duck are about launch-sized. HUD text uses a small pixel font (5–8 px).
-- **The *Probably Fine*:** a stubby wooden steam launch with a cream-and-red hull, striped canopy, tall brass smokestack putting out steam puffs, and a small pennant. Lovable but a little shabby (a patch, a dent, a slight lean). Bow points up-screen. No crew visible.
+- **The _Probably Fine_:** a stubby wooden steam launch with a cream-and-red hull, striped canopy, tall brass smokestack putting out steam puffs, and a small pennant. Lovable but a little shabby (a patch, a dent, a slight lean). Bow points up-screen. No crew visible.
 - **River and banks:** flat water in 2–3 colour bands with scrolling ripple marks (the ripples scroll and the water itself doesn't animate). Banks are autotiles with overhanging jungle foliage, and their edges can bend so the river winds. Zones reskin these through palette subset and tile swaps. No parallax.
 - **Animation budget:** kept small. Launch: 2-frame bob; steam puffs are particles; hit flash and wobble are code effects. Obstacle loops 2–4 frames, tells 2–3 frames, slapstick beats 4–6 frames, water ripples 3 frames. **Rule: anything code can do (flash, shake, tint, bob, particles) is done in code, not drawn.**
 - **Art source: Claude writes every sprite as a sprite grid.** Each sprite is a text grid with one character per pixel, and each character maps to a palette colour (`.` is transparent). A script renders the grids to PNGs. This was chosen in [Which free pixel-art generator looks good enough?](https://github.com/JimmySting/jungle-cruise-runner/issues/14) over PixelLab and Retro Diffusion. Sprite grids stay on the palette and at exact size by construction, cost nothing, and are easy to edit and review as text.
@@ -116,7 +116,7 @@ Exact palette, sprite sizes, and frame counts may be tuned during the build.
 Decided in [What is the audio direction?](https://github.com/JimmySting/jungle-cruise-runner/issues/11), building on the [AI 8-bit audio research](https://github.com/JimmySting/jungle-cruise-runner/blob/research/ai-8bit-audio/research/ai-8bit-audio.md).
 
 - **Budget: $0, same as the art.** Nothing from Suno or ElevenLabs ships. Their free tiers are non-commercial and a public portfolio game is a grey area, so their output may be used only for sketches and reference.
-- **Music style: real chip voices playing jaunty 1950s-adventure tunes.** Only NES-like voices: two square waves, one triangle, one noise. The tunes are bouncy and slightly pompous, a steam calliope crossed with exotica, with marching bass, marimba-like arpeggios and brass-band fanfares played straight. The deadpan joke is music that is very sure of itself while the boat is merely *Probably Fine*. Not lo-fi chill, not tense action music.
+- **Music style: real chip voices playing jaunty 1950s-adventure tunes.** Only NES-like voices: two square waves, one triangle, one noise. The tunes are bouncy and slightly pompous, a steam calliope crossed with exotica, with marching bass, marimba-like arpeggios and brass-band fanfares played straight. The deadpan joke is music that is very sure of itself while the boat is merely _Probably Fine_. Not lo-fi chill, not tense action music.
 - **Track plan:**
   - **Title theme**, looping.
   - **Run loop**: one track of about 60–90 s, long enough that repeats don't grate.
@@ -151,31 +151,32 @@ Melodies, the exact SFX list, ZzFX parameters, and loop lengths are made during 
 
 Decided in [Which zones does the river pass through, and how does difficulty ramp?](https://github.com/JimmySting/jungle-cruise-runner/issues/12).
 
-- **Difficulty and zones are separate.** A single global **difficulty curve**, driven by distance, decides *how much and how fast*. Zones decide only *what*: the look, which obstacles they lean on, and their set pieces. A zone seen for the second time in a run is harder than the first time.
+- **Difficulty and zones are separate.** A single global **difficulty curve**, driven by distance, decides _how much and how fast_. Zones decide only _what_: the look, which obstacles they lean on, and their set pieces. A zone seen for the second time in a run is harder than the first time.
 - **What ramps, in order, each up to a cap:**
   1. **Scroll speed**, capped at the fastest speed where every tell stays readable.
   2. **Density**: more obstacles on screen at once.
   3. **Mix**: moving and reactive types, gag obstacles, and harder set pieces become more common. The catalog unlocks over distance: the early river is mostly static obstacles, and reactive ones like the hippo arrive later.
 
   Runs end because the player makes mistakes, never because the game becomes impossible.
+
 - **Rotation.** Every run starts in the **opener**. After that, the remaining zones are dealt from a shuffle-bag, so none repeats until all have been seen. Every zone lasts the same fixed distance, so bank signs can count down to the next one.
 - **Placement: set pieces plus filler.** Each zone has a pool of hand-made **set pieces**, short arrangements such as a whirlpool beside a rock, or a gap between snags with a log coming down. The difficulty curve sets how often they appear. Lone **filler** obstacles go between them. Hard rules for both:
   - **There is always a way through.** At all times at least one gap is wide enough for the launch to pass, allowing for its drift.
   - **Nuisances may push the launch toward a hazard, never so the hit can't be avoided.** The player can always steer out before contact.
   - **Nuisances never overlap each other.**
-- **No zone-only obstacle types.** Zones **reskin** catalog obstacles. A reskin keeps its obstacle's behaviour and hitbox rules and may get its own *Cause* wording (e.g. *Antiquity, Collapsed*). Gag obstacles can turn up rarely in any zone.
+- **No zone-only obstacle types.** Zones **reskin** catalog obstacles. A reskin keeps its obstacle's behaviour and hitbox rules and may get its own _Cause_ wording (e.g. _Antiquity, Collapsed_). Gag obstacles can turn up rarely in any zone.
 - **Transitions.** Each zone entry has a **breather** (a stretch with no obstacles, where the player feels the speed step up), a zone-entry bank sign with the zone-entry jingle, and banks and palette that blend over a few tiles instead of cutting hard.
 - **River width is the same in every zone.** Snags and set pieces do the narrowing.
 - **Zones are invented rivers that only draw on real regions.** Signature elements of Disney's Jungle Cruise are banned: no hippo pool, no "backside of water", no tiger-guarded temple, no trading-post gags, no safari camp.
 - **Starting zones:**
 
-  | Zone | Name | Leans on | Look and reskins |
-  |---|---|---|---|
-  | Opener | *Brochure Waters* | rocks, logs, a few snags | wide, lazy river |
-  | Amazon-flavoured | *The Amazingly Damp* | hippos; also snags, reeds, logs | deep jungle; strangler-fig snags, giant lily pads as reeds. A River Authority sign admits the hippos are "NOT NATIVE. PRESENT ANYWAY." |
-  | Nile-flavoured | *The Nil* ("not to be confused with") | crocodiles; also reeds, rocks | Egyptian references; papyrus reeds, sunken obelisk (snag), sandstone blocks (rock) |
-  | Mekong-flavoured ruins | *Ruins of Somewhere Important (Unverified)* | whirlpools; also rocks, snags, eddies | mysterious; broken columns (rock), toppled stone heads (snag) |
-  | Night | *After Hours* | an even mix of everything | an exotica lagoon: tiki torches on the banks (scenery only), fireflies as particles, stars reflected in the water. **Cosmetic only**: a darker palette subset, hazards stay at full contrast, and nothing limits how far ahead the player can see. |
+  | Zone                   | Name                                        | Leans on                              | Look and reskins                                                                                                                                                                                                                                   |
+  | ---------------------- | ------------------------------------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | Opener                 | _Brochure Waters_                           | rocks, logs, a few snags              | wide, lazy river                                                                                                                                                                                                                                   |
+  | Amazon-flavoured       | _The Amazingly Damp_                        | hippos; also snags, reeds, logs       | deep jungle; strangler-fig snags, giant lily pads as reeds. A River Authority sign admits the hippos are "NOT NATIVE. PRESENT ANYWAY."                                                                                                             |
+  | Nile-flavoured         | _The Nil_ ("not to be confused with")       | crocodiles; also reeds, rocks         | Egyptian references; papyrus reeds, sunken obelisk (snag), sandstone blocks (rock)                                                                                                                                                                 |
+  | Mekong-flavoured ruins | _Ruins of Somewhere Important (Unverified)_ | whirlpools; also rocks, snags, eddies | mysterious; broken columns (rock), toppled stone heads (snag)                                                                                                                                                                                      |
+  | Night                  | _After Hours_                               | an even mix of everything             | an exotica lagoon: tiki torches on the banks (scenery only), fireflies as particles, stars reflected in the water. **Cosmetic only**: a darker palette subset, hazards stay at full contrast, and nothing limits how far ahead the player can see. |
 
 - **Rejected:** zones as difficulty steps, a fixed zone loop, fully random rotation, zones that grow longer or vary in length, a fully random spawner for each obstacle type, zone-only obstacle types, limited vision at night (lantern cone), zones that narrow the river, Night as an overlay on other zones, naming the real rivers outright.
 
@@ -186,13 +187,13 @@ Zone names, set-piece designs, reskin details and sign copy are a starting set, 
 Decided in [What are the game flow screens and HUD?](https://github.com/JimmySting/jungle-cruise-runner/issues/15).
 
 - **Three screens: Title, Run, Incident report.** No pause, no settings screen, no how-to-play screen.
-- **Title screen:** *Full Steam Astray*, the rotating tagline, the high score (if one exists), the Music and SFX toggles, and the *Probably Fine* idling on calm water.
+- **Title screen:** _Full Steam Astray_, the rotating tagline, the high score (if one exists), the Music and SFX toggles, and the _Probably Fine_ idling on calm water.
 - **One gesture starts everything.** The first tap or key press on the title unlocks audio and starts the run. A tap on a toggle only changes the toggle.
 - **Title → Run in place.** The title fades out, the launch is already on the water, and the scroll ramps up through the opener's breather. No countdown; the breather is the warm-up.
 - **First-run hint.** On the first run only (remembered in localStorage), a one-line control hint fades in during the breather: "DRAG TO STEER" on touch, "ARROWS / WASD" on keyboard. It sits on a bank or the bottom edge, never over the water.
 - **Hold, not pause.** There is no player pause. When the tab is hidden or the window loses focus, the run **holds**: the world freezes and shows "TAP TO CONTINUE" (any key on desktop). It never resumes by itself; the first input after return resumes play. A phone turned to landscape holds the same way behind a River Authority "TURN ME UPRIGHT" overlay, until it is back in portrait. Desktop has no orientation check.
-- **Run → Incident report.** After the third hit, a short sinking beat plays: the *Probably Fine* tilts and sinks with bubbles (code effects), the scroll slows to a stop, and the incident-report sting plays. Input is locked during the beat. Then the report slides up and gets its rubber stamp.
-- **Incident report contents:** the *Cause*, the deadpan remark, distance, rank, high score with a "NEW RECORD" stamp when beaten, the Music and SFX toggles, and two actions: **Again** and **Title**. Nothing else (no close shaves, zones reached or time survived).
+- **Run → Incident report.** After the third hit, a short sinking beat plays: the _Probably Fine_ tilts and sinks with bubbles (code effects), the scroll slows to a stop, and the incident-report sting plays. Input is locked during the beat. Then the report slides up and gets its rubber stamp.
+- **Incident report contents:** the _Cause_, the deadpan remark, distance, rank, high score with a "NEW RECORD" stamp when beaten, the Music and SFX toggles, and two actions: **Again** and **Title**. Nothing else (no close shaves, zones reached or time survived).
 - **Tight restart loop.** After a short input lockout so the report can't be skipped by accident, one tap or Space/Enter on **Again** starts a new run in place, the same way Title → Run does. Players never go back through the title screen to retry.
 - **Mute:** `M` toggles mute on desktop at any time, mid-run included. Otherwise the toggles live on the Title and Incident report.
 - **HUD:** a thin top strip that sits only over the bank columns, never over the 128 px of water.
@@ -211,7 +212,7 @@ Decided in [How does a hit read, and what happens to the launch and obstacle aft
 - **The launch bounces off.** It is knocked back away from the hazard and keeps full steering. Momentum and drift carry the knockback, so a bounce can push it into a bank (harmless) or a nuisance.
 - **Grace period.** After a hit the launch blinks for about a second and can't take another hit. Then it is fair game again.
 - **The hazard is spent.** A hazard that has hit the launch can never deal damage again, so one obstacle never costs two hull. It leaves through its **hit reaction**, a comic exit in character: the rock cracks and stays as harmless scenery, the log spins away like a propeller, the crocodile snaps at nothing and dives. Every hazard and gag obstacle gets one. Hit reactions are separate from slapstick beats (which play whether or not the launch is hit) and follow the same rule: purely visual after the hazard is spent.
-- **Damage states on the launch.** The *Probably Fine* shows its hull: at 2 hull a fresh patch and grey puffs from the stack; at 1 hull dents, a slight lean and a trail of black smoke. Patches and dents are small sprite overlays; smoke and lean are code.
+- **Damage states on the launch.** The _Probably Fine_ shows its hull: at 2 hull a fresh patch and grey puffs from the stack; at 1 hull dents, a slight lean and a trail of black smoke. Patches and dents are small sprite overlays; smoke and lean are code.
 - **HUD pip pops.** The lost lifebuoy pip pops off the HUD and falls away.
 - **Third hit** goes straight into the sinking beat from [Game flow and HUD](#game-flow-and-hud); no grace period, no knockback.
 - **Rejected:** passing through hazards (a live hazard could hit twice once the grace period ended), a spin-out that locks steering (takes control away in a game about steering), a red tint over the whole screen, a see-through launch in place of blinking, hazards that stay live after a hit, hazards that only wobble when spent (less funny than a proper exit).
@@ -222,7 +223,7 @@ Hitstop length, shake strength, knockback speed, grace length, and each hit reac
 
 Decided in [Do pickups or power-ups join the game, and what do they do?](https://github.com/JimmySting/jungle-cruise-runner/issues/18).
 
-- **One pickup only: the repair crate.** A floating crate stencilled "SPARES (ASSORTED)", a River Authority supply drop that has gone astray. It is not an obstacle: it never costs hull and is never a *Cause*.
+- **One pickup only: the repair crate.** A floating crate stencilled "SPARES (ASSORTED)", a River Authority supply drop that has gone astray. It is not an obstacle: it never costs hull and is never a _Cause_.
 - **Score stays distance only.** Nothing on the river adds points. No timed power-ups.
 - **Collecting restores 1 hull, never above 3.** The lost lifebuoy pip pops back onto the HUD (the reverse of the pop-off), the damage state steps back one level, and a short chime and splinter burst play (code effects). No grace period, no score change.
 - **It drifts.** It is carried by the current, like a drifting obstacle, so it comes down-screen a little faster than the scroll. If it is missed, it drifts off-screen and is gone.
@@ -240,7 +241,7 @@ Rarity, spacing, glint timing and the accent colour are tuned during the build, 
 Decided in [What is the MVP cut?](https://github.com/JimmySting/jungle-cruise-runner/issues/20). The sections above stay the full spec; this section only says what ships in the **MVP**, the first playable release. Everything deferred stays specified and in scope for later releases; nothing here is rejected.
 
 - **In:**
-  - **Zones:** three — *Brochure Waters* (opener), *The Amazingly Damp*, *The Nil*. Rotation, breathers, blend transitions and zone-entry signs all run.
+  - **Zones:** three — _Brochure Waters_ (opener), _The Amazingly Damp_, _The Nil_. Rotation, breathers, blend transitions and zone-entry signs all run.
   - **Zone looks** from palette subset and bank tiles only. Every obstacle uses its base sprite.
   - **Obstacles:** all five core hazards (rock, snag, log, crocodile, hippo) and all three nuisances (whirlpool, reeds, eddy).
   - **Gag obstacles:** one, the giant rubber duck.
@@ -248,13 +249,13 @@ Decided in [What is the MVP cut?](https://github.com/JimmySting/jungle-cruise-ru
   - **Placement:** a small pool of hand-made set pieces per zone, plus filler.
   - **Damage feedback:** the full "Slap" package (hitstop, shake, flash, spray, knockback, grace blink, pip pop) and both damage states.
   - **Pickups:** the repair crate.
-  - **River Authority:** the full incident report (*Cause*, deadpan remark pools, rank ladder), the rotating tagline, zone-entry bank signs, and shuffle-bag pools with cross-run memory.
+  - **River Authority:** the full incident report (_Cause_, deadpan remark pools, rank ladder), the rotating tagline, zone-entry bank signs, and shuffle-bag pools with cross-run memory.
   - **Music:** title theme, one run loop, incident-report sting, zone-entry jingle.
   - **SFX:** launch, hazard hits, the duck squeak, world (zone entry, rank threshold, new high score), UI (blip, stamp) and the crate chime.
   - **Flow:** all of [Game flow and HUD](#game-flow-and-hud), including hold, the first-run hint and the local high score.
 - **Deferred:**
-  - Zones *Ruins of Somewhere Important (Unverified)* and *After Hours*.
-  - Obstacle reskins and reskin *Cause* wording.
+  - Zones _Ruins of Somewhere Important (Unverified)_ and _After Hours_.
+  - Obstacle reskins and reskin _Cause_ wording.
   - Gag obstacles upright piano and regulation buoy.
   - Slapstick beats.
   - Ambient bank signs, distance-milestone signs and the crate's bank sign.

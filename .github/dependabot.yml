@@ -1,0 +1,7 @@
+# GitHub Actions only. Phaser is bumped deliberately (ADR 0001), so npm updates stay manual.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

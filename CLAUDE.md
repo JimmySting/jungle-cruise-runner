@@ -21,6 +21,13 @@ Toolchain: Node from `.nvmrc`, pnpm from `packageManager` (via Corepack).
 - `pnpm build`: typecheck, then production build to `dist/`.
 - `pnpm preview`: serve `dist/` at `/jungle-cruise-runner/`.
 - `pnpm typecheck`: `tsc` only.
+- `pnpm lint`: ESLint (type-aware; bans `phaser` imports in `src/core/`).
+- `pnpm format`: Prettier, writes fixes.
+- `pnpm format:check`: Prettier, check only.
+- `pnpm test`: Vitest unit tests for the core, single run.
+- `pnpm test <file>`: run one test file.
+
+CI (`.github/workflows/ci.yml`) runs lint, format check, typecheck and tests on every PR and push to `main`.
 
 ## Code layout
 
