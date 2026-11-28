@@ -132,18 +132,18 @@ Decided in [What is the audio direction?](https://github.com/JimmySting/jungle-c
   - **UI:** menu blip, the incident report's rubber stamp.
   - No ambient jungle bed for now.
 - **Hard rule: audio only reinforces.** No sound carries information needed to survive; everything audible is also visible. A muted player loses nothing.
-- **Intended pipeline** (to be proven by [Can Claude-drafted ZzFX + BeepBox audio be polished by a beginner into something good enough?](https://github.com/JimmySting/jungle-cruise-runner/issues/16)):
-  - **SFX:** Claude drafts ZzFX parameter arrays; a human tweaks them in the ZzFX designer. Sounds render at runtime, so there are no SFX audio files.
-  - **Music:** Claude drafts songs as BeepBox JSON; a human polishes them in BeepBox and exports WAV. The build encodes Opus/WebM with an MP3 fallback. Loops play from the decoded buffer with explicit loop points, so they have no seam.
-  - **Sounds the synth can't do** (steam whistle, hippo grunt): try ZzFX first, then fall back to free CC0 samples (e.g. Freesound), bit-crushed to fit.
-  - **Hand polish is required for every sound.** That human-authored layer is what makes the audio ownable.
+- **Pipeline** (proven by [Can Claude-drafted ZzFX + BeepBox audio be polished by a beginner into something good enough?](https://github.com/JimmySting/jungle-cruise-runner/issues/16)):
+  - **SFX: Claude drafts, human polishes.** Claude writes ZzFX parameter arrays and hands each over as a ZzFX designer share link (`#sound=…&name=…`), which opens straight into the designer. The human tweaks sliders there. Drafts land close; a few minutes of tweaking improves them. Sounds render at runtime, so there are no SFX audio files.
+  - **Music: Claude composes, human directs by ear.** Claude writes songs with a generator script that outputs BeepBox JSON and turns it into a `beepbox.co/#…` link. The human listens, gives feedback in plain words ("bouncier", "bar 3 too busy"), and Claude revises until it's right. The human never hand-edits in BeepBox (hand-editing was the wall in the test); they only play the song and export WAV. The build encodes Opus/WebM with an MP3 fallback. Loops play from the decoded buffer with explicit loop points, so they have no seam.
+  - **Sounds the synth can't do** (hippo grunt, possibly the steam whistle): try ZzFX first, then fall back to free CC0 samples (e.g. Freesound), bit-crushed to fit.
+  - **A human shapes every sound.** SFX are hand-tweaked; music is human-directed and human-approved. That human layer is what makes the audio ownable.
 - **Mute and volume:**
   - The first tap or key press on the title screen unlocks audio (browsers block it before a gesture).
   - Separate **Music** and **SFX** on/off toggles, saved in localStorage, both on by default. No volume sliders.
   - `M` toggles mute on desktop.
   - On iOS, the audio session is set to "ambient", so the ringer switch mutes the game and the game doesn't stop the player's own music or podcast.
   - Audio pauses while the tab is hidden.
-- **Rejected:** paid AI music/SFX tiers, shipping free-tier AI output, lo-fi or tense-action music, a track per zone (deferred to the MVP cut), music that speeds up with difficulty, Furnace (desktop GPL tracker, heavier than needed), ZzFXM for music (too limiting to compose in), self-hosting Stable Audio Open (setup cost), an ambient jungle bed, volume sliders, sound-only tells.
+- **Rejected:** paid AI music/SFX tiers, shipping free-tier AI output, lo-fi or tense-action music, a track per zone (deferred to the MVP cut), music that speeds up with difficulty, Furnace (desktop GPL tracker, heavier than needed), ZzFXM for music (too limiting to compose in), self-hosting Stable Audio Open (setup cost), an ambient jungle bed, volume sliders, sound-only tells, hand-editing music in BeepBox (too steep for a beginner).
 
 Melodies, the exact SFX list, ZzFX parameters, and loop lengths are made during the build, not here.
 
