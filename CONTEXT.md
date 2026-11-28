@@ -202,3 +202,18 @@ Decided in [What are the game flow screens and HUD?](https://github.com/JimmySti
 - **Rejected:** a pause feature (with its overlay, countdown resume and pause button), resuming instantly after the tab returns, ending the run when the tab is hidden, playing letterboxed in landscape, a separate tap-to-enable-sound step, a countdown before each run, a high score in the in-run HUD, a bottom HUD strip, extra stats on the report, joke distance units.
 
 Lockout and beat durations, HUD sizes and hint wording are tuned during the build, not here.
+
+## Damage feedback
+
+Decided in [How does a hit read, and what happens to the launch and obstacle after it?](https://github.com/JimmySting/jungle-cruise-runner/issues/17) after play-testing a [throwaway prototype](https://github.com/JimmySting/jungle-cruise-runner/blob/prototype/damage-feedback/prototypes/damage-feedback.PROTOTYPE.html) of five presets ("Slap" chosen).
+
+- **A hit is loud and quick.** On contact with a hazard: a short hitstop (the world freezes for a moment), a small screen shake, a white flash on the launch, and a burst of spray where they touched. All code effects, nothing drawn.
+- **The launch bounces off.** It is knocked back away from the hazard and keeps full steering. Momentum and drift carry the knockback, so a bounce can push it into a bank (harmless) or a nuisance.
+- **Grace period.** After a hit the launch blinks for about a second and can't take another hit. Then it is fair game again.
+- **The hazard is spent.** A hazard that has hit the launch can never deal damage again, so one obstacle never costs two hull. It leaves through its **hit reaction**, a comic exit in character: the rock cracks and stays as harmless scenery, the log spins away like a propeller, the crocodile snaps at nothing and dives. Every hazard and gag obstacle gets one. Hit reactions are separate from slapstick beats (which play whether or not the launch is hit) and follow the same rule: purely visual after the hazard is spent.
+- **Damage states on the launch.** The *Probably Fine* shows its hull: at 2 hull a fresh patch and grey puffs from the stack; at 1 hull dents, a slight lean and a trail of black smoke. Patches and dents are small sprite overlays; smoke and lean are code.
+- **HUD pip pops.** The lost lifebuoy pip pops off the HUD and falls away.
+- **Third hit** goes straight into the sinking beat from [Game flow and HUD](#game-flow-and-hud); no grace period, no knockback.
+- **Rejected:** passing through hazards (a live hazard could hit twice once the grace period ended), a spin-out that locks steering (takes control away in a game about steering), a red tint over the whole screen, a see-through launch in place of blinking, hazards that stay live after a hit, hazards that only wobble when spent (less funny than a proper exit).
+
+Hitstop length, shake strength, knockback speed, grace length, and each hit reaction's frames are tuned during the build, not here.
