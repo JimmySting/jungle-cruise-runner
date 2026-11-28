@@ -50,7 +50,7 @@ const drumPattern = {
   notes: [
     note(2, 0, 2, 100), note(9, 4, 2, 80), note(2, 8, 2, 100), note(9, 12, 2, 80),
     ...[2, 6, 10, 14].map((t) => note(11, t, 1, 35)),
-  ],
+  ].sort((a, b) => a.points[0].tick - b.points[0].tick), // BeepBox drops out-of-order notes
 };
 
 const chip = (wave, volume, chord = "arpeggio") => ({

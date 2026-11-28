@@ -1,0 +1,153 @@
+<!doctype html>
+<!-- PROTOTYPE — throwaway. Answers: can Claude-drafted ZzFX + BeepBox audio be polished by a beginner? -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE · Full Steam Astray audio pipeline</title>
+<style>
+  body { font: 15px/1.45 system-ui, sans-serif; max-width: 860px; margin: 2em auto; padding: 0 1em; background: #1d1a14; color: #efe6d2; }
+  h1 { font-size: 1.4em; } h2 { margin-top: 2em; border-bottom: 1px solid #5a4e38; }
+  .banner { background: #8a2b1f; padding: .5em .8em; border-radius: 4px; }
+  .card { background: #2a251c; border: 1px solid #4a3f2c; border-radius: 6px; padding: .8em 1em; margin: .8em 0; }
+  .card h3 { margin: 0 0 .3em; }
+  button, a.btn { background: #d9c79f; color: #1d1a14; border: 0; padding: .35em .8em; border-radius: 4px; cursor: pointer; font: inherit; text-decoration: none; display: inline-block; margin: .2em .3em .2em 0; }
+  code { font-size: 12px; color: #c9d79a; word-break: break-all; }
+  select, textarea, input { font: inherit; background: #1d1a14; color: #efe6d2; border: 1px solid #5a4e38; border-radius: 4px; }
+  textarea { width: 100%; min-height: 3em; }
+  ol li { margin: .3em 0; }
+  #out { white-space: pre-wrap; background: #111; padding: .8em; border-radius: 4px; min-height: 4em; }
+  .muted { color: #a99a7b; }
+</style>
+</head>
+<body>
+<p class="banner"><b>PROTOTYPE — throwaway.</b> Not game code. Question: does "Claude drafts, beginner polishes" hold up for ZzFX SFX and BeepBox music?</p>
+<h1>Full Steam Astray — audio pipeline test</h1>
+
+<h2>How to run the test (≈30–45 min)</h2>
+<ol>
+  <li><b>Listen to each SFX draft</b> below with <i>Play</i>. Judge it raw first: is it even in the right neighbourhood?</li>
+  <li><b>Open in ZzFX designer</b> — loads the exact draft into the designer as a new library entry. Tweak sliders (try Frequency, Slide, Noise, Bit Crush, Release first). When happy, click <i>Share</i> in the designer and paste the link into the notes box.</li>
+  <li><b>Music:</b> click <i>Open in BeepBox</i>. Press Play. Then try a beginner polish: change a note or two, swap an instrument wave, nudge tempo. BeepBox's URL updates as you edit — paste the final URL into the notes box.</li>
+  <li>Fill in the ratings, press <b>Build summary</b>, and paste the summary back to Claude.</li>
+</ol>
+<p class="muted">Tip: the designer keeps its library in your browser, so opened drafts stay there between visits.</p>
+
+<h2>SFX drafts (ZzFX 1.4)</h2>
+<div id="sfx"></div>
+
+<h2>Music draft (BeepBox)</h2>
+<div class="card" id="music">
+  <h3>Run loop — sketch</h3>
+  <p>8 bars at 132 bpm, key F major (~15 s, loops). Four NES-style voices: square lead (pompous fanfare melody), 1/4-pulse arpeggiated "oom-pah" chords on beats 2 &amp; 4, triangle marching bass (root/fifth, walk-up into the loop), retro-noise thump/chuff with soft steam ticks.
+  A real run loop is 60–90 s; this sketch only tests whether the draft is a usable starting point.</p>
+  <a class="btn" target="_blank" href="https://www.beepbox.co/#9n31s6k5l00e07t24a3g07j07r1i0o432T0v1u00f0qw02d04w2h0E0T0v2u00f0qw02d04w3h0E0T0v0u00f0qw02d04w1h0E0T2v2u02f0q00d04w0E0b4zhmu18QlDwid5pU4h4h4gp23HFEXlc6CFH5OsEnwaG0FOxqNu8aHrrqYMnq5PGkSzobjkMgld7vvC2QyYNjnlBySyYNnvvp0VgJdyT1tLpcmnKiBwez5GGxpvll6bll2O-g11cmGG5BZKWoJlkbbV6YcmGG5BZeooJlkbbXKQNqGEmnSXFyRlgJdjgcmANt8Nqj5Sz5xj5Rz5HcncgNqz5Q35GcnocmMNtoNqNkQts7jhRAiEgGidhhaObNn4yYlN8E0">Open in BeepBox</a>
+  <span class="muted">Also importable as <code>run-loop-sketch.PROTOTYPE.json</code> (BeepBox → File → Import).</span>
+  <p>Raw draft:
+    <select data-k="music-raw"><option value="">—</option><option>good as-is</option><option>close, needs polish</option><option>wrong direction</option><option>unusable</option></select>
+    After polish:
+    <select data-k="music-polished"><option value="">—</option><option>good enough to ship</option><option>better, still not there</option><option>couldn't improve it</option><option>didn't try</option></select>
+    Minutes spent: <input data-k="music-min" size="4">
+  </p>
+  <textarea data-k="music-notes" placeholder="Did it sound calliope/exotica? Was BeepBox easy to edit? Paste your final BeepBox URL here."></textarea>
+</div>
+
+<h2>Overall</h2>
+<div class="card">
+  <p>Would you be happy doing this for ~25 SFX and 4 music cues?
+    <select data-k="overall"><option value="">—</option><option>yes</option><option>yes for SFX, not music</option><option>yes for music, not SFX</option><option>no</option></select></p>
+  <textarea data-k="overall-notes" placeholder="Anything the synth clearly can't do? Which sounds want a CC0 sample instead?"></textarea>
+  <p><button id="build">Build summary</button> <button id="copy">Copy summary</button></p>
+  <div id="out" class="muted">Summary appears here.</div>
+</div>
+
+<script>
+'use strict';
+// ZzFXMicro v1.4.0 — MIT License, Copyright 2019 Frank Force — https://github.com/KilledByAPixel/ZzFX
+const zzfxV = .3; let zzfxX;
+const zzfx = (volume=1,randomness=.05,frequency=220,attack=0,sustain=0,release=.1,shape=0,shapeCurve=1,slide=0,deltaSlide=0,pitchJump=0,pitchJumpTime=0,repeatTime=0,noise=0,modulation=0,bitCrush=0,delay=0,sustainVolume=1,decay=0,tremolo=0,filter=0) => {
+  zzfxX ||= new AudioContext;
+  const sampleRate = 44100;
+  let PI2=Math.PI*2, abs=Math.abs, sign=v=>v<0?-1:1,
+    startSlide = slide *= 500*PI2/sampleRate/sampleRate,
+    startFrequency = frequency *= (1+randomness*2*Math.random()-randomness)*PI2/sampleRate,
+    modOffset=0, repeat=0, crush=0, jump=1, length, b=[], t=0, i=0, s=0, f,
+    source = zzfxX.createBufferSource(), buffer,
+    quality=2, w=PI2*abs(filter)*2/sampleRate, cos=Math.cos(w), alpha=Math.sin(w)/2/quality,
+    a0=1+alpha, a1=-2*cos/a0, a2=(1-alpha)/a0, b0=(1+sign(filter)*cos)/2/a0, b1=-(sign(filter)+cos)/a0, b2=b0,
+    x2=0, x1=0, y2=0, y1=0;
+  attack = attack*sampleRate || 9; decay*=sampleRate; sustain*=sampleRate; release*=sampleRate; delay*=sampleRate;
+  deltaSlide *= 500*PI2/sampleRate**3; modulation *= PI2/sampleRate; pitchJump *= PI2/sampleRate;
+  pitchJumpTime *= sampleRate; repeatTime = repeatTime*sampleRate|0; volume *= zzfxV;
+  for (length = attack+decay+sustain+release+delay|0; i<length; b[i++] = s*volume) {
+    if (!(++crush%(bitCrush*100|0))) {
+      s = shape? shape>1? shape>2? shape>3? shape>4? (t/PI2%1 < shapeCurve/2)*2-1 : Math.sin(t**3) : Math.max(Math.min(Math.tan(t),1),-1) : 1-(2*t/PI2%2+2)%2 : 1-4*abs(Math.round(t/PI2)-t/PI2) : Math.sin(t);
+      s = (repeatTime ? 1-tremolo+tremolo*Math.sin(PI2*i/repeatTime) : 1) *
+        (shape>4?s:sign(s)*abs(s)**shapeCurve) *
+        (i<attack ? i/attack : i<attack+decay ? 1-((i-attack)/decay)*(1-sustainVolume) : i<attack+decay+sustain ? sustainVolume : i<length-delay ? (length-i-delay)/release*sustainVolume : 0);
+      s = delay ? s/2 + (delay>i ? 0 : (i<length-delay?1:(length-i)/delay)*b[i-delay|0]/2/volume) : s;
+      if (filter) s = y1 = b2*x2 + b1*(x2=x1) + b0*(x1=s) - a2*y2 - a1*(y2=y1);
+    }
+    f = (frequency += slide += deltaSlide) * Math.cos(modulation*modOffset++);
+    t += f + f*noise*(i*i*PI2%2-1);
+    if (jump && ++jump > pitchJumpTime) { frequency += pitchJump; startFrequency += pitchJump; jump = 0; }
+    if (repeatTime && !(++repeat % repeatTime)) { frequency = startFrequency; slide = startSlide; jump ||= 1; }
+  }
+  buffer = zzfxX.createBuffer(1, b.length, sampleRate); buffer.getChannelData(0).set(b);
+  source.buffer = buffer; source.connect(zzfxX.destination); source.start(); return source;
+};
+
+// Param order: volume, randomness, frequency, attack, sustain, release, shape(0 sin,1 tri,2 saw,3 tan,4 noise,5 square),
+// shapeCurve, slide, deltaSlide, pitchJump, pitchJumpTime, repeatTime, noise, modulation, bitCrush, delay, sustainVolume, decay, tremolo, filter(+HP / -LP)
+const SFX = [
+  { id: 'hit', name: 'Hit crunch', intent: 'Hull takes a hazard. Crunchy, splintery, a bit comic — not an explosion.',
+    p: [1.3,.1,80,0,.05,.4,4,1.5,-3,0,0,0,0,.8,0,.25,0,.6,.06,0,-2500] },
+  { id: 'whistle', name: 'Steam whistle', intent: 'The Probably Fine toots proudly. Breathy, fluttery, slightly off-key pride.',
+    p: [.7,0,740,.06,.5,.3,0,1,0,0,0,0,.05,.1,0,0,.04,.9,.04,.15,0] },
+  { id: 'bump', name: 'Bank bump', intent: 'Boat nudges the bank. Soft woody thud; harmless, so not alarming.',
+    p: [1,.05,55,0,.04,.15,1,1,-6,0,0,0,0,.4,0,0,0,.7,.02,0,-800] },
+  { id: 'duck', name: 'Duck squeak', intent: 'Gag obstacle: rubber duck. Two-part squee-squeak.',
+    p: [.6,.05,850,.01,.08,.06,2,1,30,0,0,0,.07,0,0,0,0,.6,.02,0,2000] },
+  { id: 'stamp', name: 'Rubber stamp', intent: 'Incident report gets stamped. Heavy thunk + papery slap. Bureaucratic finality.',
+    p: [1.2,.05,110,0,.01,.12,4,2,-4,0,0,0,0,3,0,.15,.02,.5,.01,0,-1800] },
+];
+// Same format as the designer's own Share button: blank = default, trailing defaults dropped.
+const DEF = [1,.05,220,0,0,.1,0,1,0,0,0,0,0,0,0,0,0,1,0,0,0];
+const shareURL = (s) => {
+  const p = s.p.slice(); while (p.length && p[p.length-1] === DEF[p.length-1]) p.length--;
+  return 'https://killedbyapixel.github.io/ZzFX/#sound=' + p.map((v,i) => v === DEF[i] ? '' : v).join(',') +
+    '&name=' + encodeURIComponent('FSA draft - ' + s.name);
+};
+
+const sel = (k, opts) => `<select data-k="${k}"><option value="">—</option>${opts.map(o=>`<option>${o}</option>`).join('')}</select>`;
+document.getElementById('sfx').innerHTML = SFX.map(s => `
+  <div class="card">
+    <h3>${s.name}</h3>
+    <div class="muted">${s.intent}</div>
+    <p><button data-play="${s.id}">▶ Play</button>
+       <a class="btn" target="_blank" href="${shareURL(s)}">Open in ZzFX designer</a>
+       <code>zzfx(...[${s.p.join(',')}])</code></p>
+    <p>Raw draft: ${sel(s.id+'-raw', ['good as-is','close, needs polish','wrong direction','unusable'])}
+       After polish: ${sel(s.id+'-polished', ['good enough to ship','better, still not there',"couldn't improve it",'needs a CC0 sample','didn\'t try'])}
+       Minutes: <input data-k="${s.id}-min" size="4"></p>
+    <textarea data-k="${s.id}-notes" placeholder="What did you change? Paste your designer Share link here."></textarea>
+  </div>`).join('');
+
+document.addEventListener('click', e => {
+  const id = e.target.dataset && e.target.dataset.play;
+  if (id) zzfx(...SFX.find(s => s.id === id).p);
+});
+
+const build = () => {
+  const v = k => (document.querySelector(`[data-k="${k}"]`).value || '').trim();
+  const lines = ['Audio pipeline prototype — results'];
+  for (const s of SFX) lines.push(`- ${s.name}: raw=${v(s.id+'-raw')||'?'}, polished=${v(s.id+'-polished')||'?'}, ${v(s.id+'-min')||'?'} min. ${v(s.id+'-notes')}`);
+  lines.push(`- Run loop: raw=${v('music-raw')||'?'}, polished=${v('music-polished')||'?'}, ${v('music-min')||'?'} min. ${v('music-notes')}`);
+  lines.push(`- Overall: ${v('overall')||'?'}. ${v('overall-notes')}`);
+  const out = document.getElementById('out'); out.textContent = lines.join('\n'); out.classList.remove('muted');
+  return out.textContent;
+};
+document.getElementById('build').onclick = build;
+document.getElementById('copy').onclick = () => navigator.clipboard.writeText(build());
+</script>
+</body>
+</html>

@@ -1598,57 +1598,6 @@
       },
       {
        "pitches": [
-        9
-       ],
-       "points": [
-        {
-         "tick": 4,
-         "pitchBend": 0,
-         "volume": 80
-        },
-        {
-         "tick": 6,
-         "pitchBend": 0,
-         "volume": 48
-        }
-       ]
-      },
-      {
-       "pitches": [
-        2
-       ],
-       "points": [
-        {
-         "tick": 8,
-         "pitchBend": 0,
-         "volume": 100
-        },
-        {
-         "tick": 10,
-         "pitchBend": 0,
-         "volume": 60
-        }
-       ]
-      },
-      {
-       "pitches": [
-        9
-       ],
-       "points": [
-        {
-         "tick": 12,
-         "pitchBend": 0,
-         "volume": 80
-        },
-        {
-         "tick": 14,
-         "pitchBend": 0,
-         "volume": 48
-        }
-       ]
-      },
-      {
-       "pitches": [
         11
        ],
        "points": [
@@ -1661,6 +1610,23 @@
          "tick": 3,
          "pitchBend": 0,
          "volume": 21
+        }
+       ]
+      },
+      {
+       "pitches": [
+        9
+       ],
+       "points": [
+        {
+         "tick": 4,
+         "pitchBend": 0,
+         "volume": 80
+        },
+        {
+         "tick": 6,
+         "pitchBend": 0,
+         "volume": 48
         }
        ]
       },
@@ -1683,6 +1649,23 @@
       },
       {
        "pitches": [
+        2
+       ],
+       "points": [
+        {
+         "tick": 8,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 10,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
         11
        ],
        "points": [
@@ -1695,6 +1678,23 @@
          "tick": 11,
          "pitchBend": 0,
          "volume": 21
+        }
+       ]
+      },
+      {
+       "pitches": [
+        9
+       ],
+       "points": [
+        {
+         "tick": 12,
+         "pitchBend": 0,
+         "volume": 80
+        },
+        {
+         "tick": 14,
+         "pitchBend": 0,
+         "volume": 48
         }
        ]
       },
