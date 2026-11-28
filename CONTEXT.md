@@ -62,7 +62,7 @@ Decided in [Which tech stack do we build on?](https://github.com/JimmySting/jung
 Decided in [What obstacles are in the river and how do they behave?](https://github.com/JimmySting/jungle-cruise-runner/issues/9).
 
 - **Two kinds.** A **hazard** costs one hull on contact and is the only thing that can be named as the *Cause*. A **nuisance** deals no damage; it disrupts the drift model, which matters because it pushes the launch into hazards.
-- **Read at a glance.** Nuisances are always part of the water surface (swirls, ripples, plants growing from the water). Hazards are always solid things on or above the water. Gag obstacles are solid, so always hazards.
+- **Read at a glance.** Nuisances are always part of the water surface (swirls, ripples, plants growing from the water). Hazards are always solid things on or above the water. Gag obstacles are solid, so always hazards. The one exception is the **repair crate** (see [Pickups](#pickups)), which is solid but carries a visual signature no obstacle may use.
 - **Four behavior classes.** Every obstacle has exactly one:
   - **Static**: fixed to the riverbed, scrolls with the river.
   - **Drifting**: carried by the current, so comes down-screen faster than the scroll.
@@ -217,3 +217,20 @@ Decided in [How does a hit read, and what happens to the launch and obstacle aft
 - **Rejected:** passing through hazards (a live hazard could hit twice once the grace period ended), a spin-out that locks steering (takes control away in a game about steering), a red tint over the whole screen, a see-through launch in place of blinking, hazards that stay live after a hit, hazards that only wobble when spent (less funny than a proper exit).
 
 Hitstop length, shake strength, knockback speed, grace length, and each hit reaction's frames are tuned during the build, not here.
+
+## Pickups
+
+Decided in [Do pickups or power-ups join the game, and what do they do?](https://github.com/JimmySting/jungle-cruise-runner/issues/18).
+
+- **One pickup only: the repair crate.** A floating crate stencilled "SPARES (ASSORTED)", a River Authority supply drop that has gone astray. It is not an obstacle: it never costs hull and is never a *Cause*.
+- **Score stays distance only.** Nothing on the river adds points. No timed power-ups.
+- **Collecting restores 1 hull, never above 3.** The lost lifebuoy pip pops back onto the HUD (the reverse of the pop-off), the damage state steps back one level, and a short chime and splinter burst play (code effects). No grace period, no score change.
+- **It drifts.** It is carried by the current, like a drifting obstacle, so it comes down-screen a little faster than the scroll. If it is missed, it drifts off-screen and is gone.
+- **Its own signature.** A slow bob, a periodic code glint, and a palette accent reserved for it. No hazard or gag obstacle may use the glint or that accent, so a solid thing on the water is a hazard unless it carries all three.
+- **Spawning.** Only while hull is below 3, rarely, with a minimum distance between crates, and never in a breather.
+- **Placement.** Placed like filler, and may sit near hazards so that fetching it is a risk. Hard rules: it is never reachable only by taking an unavoidable hit, and it never sits inside a nuisance. Skipping it is always safe.
+- **Edge cases follow existing rules.** Obstacles ignore it. It works during the grace period. The third hit starts the sinking beat with input locked, so no crate can save the launch then.
+- **Voice.** The wit lives in the stencil and an occasional bank sign (e.g. "SPARES DISPENSED: 1. PAPERWORK PENDING."). The incident report is unchanged.
+- **Rejected:** score collectibles (they would make the score mean two things and reopen the HUD and report), timed power-ups such as a shield, slow-mo, magnet or boost (they clash with the game setting scroll speed and the HUD has no room for timers), repairs on a fixed schedule (no choice involved), crates that spawn at full hull (wasted). A floating lifebuoy was liked as an alternative look and may be revisited; the crate comes first.
+
+Rarity, spacing, glint timing and the accent colour are tuned during the build, not here.

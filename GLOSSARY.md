@@ -47,3 +47,5 @@
 - **Spent**: a hazard that has already hit the launch. It can never deal damage again.
 - **Hit reaction**: a spent hazard's comic exit in character (rock cracks, log spins away, crocodile dives). Purely visual.
 - **Damage state**: how the launch looks at its current hull — patched and puffing at 2, dented, leaning and smoking at 1.
+- **Pickup**: something on the river the launch wants to touch. Not an obstacle. The repair crate is the only one.
+- **Repair crate**: the pickup. A floating "SPARES (ASSORTED)" crate that restores one hull, never above three.
