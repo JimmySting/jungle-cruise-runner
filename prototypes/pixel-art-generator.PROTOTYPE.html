@@ -27,8 +27,8 @@
 <body>
 <h1>PROTOTYPE · Which free pixel-art generator looks good enough?</h1>
 <p class="note">
-  Three columns, same three assets: the <i>Probably Fine</i> (16×24), the hippo with its surfacing tell (3 frames, 24×16 each), and one bank-edge tile (16×16). Every slot is drawn at <b>game size</b>, then blown up ×4 nearest-neighbour. Below each column is a 180×320 river scene using that column's assets, at ×2. Ripples scroll and the launch bobs in code, not as drawn frames.<br>
-  <b>Claude</b> is filled in already. For <b>PixelLab</b> and <b>Retro Diffusion</b>, drop a PNG on a dashed slot or click it to pick a file. Transparent margins are trimmed first. A sprite that fits the slot is placed 1:1. A bigger one gets squashed to game size, which shows the truth. You can also save files into <code>prototypes/pixel-art-generator/</code> with the names in each slot's tooltip, and they load on refresh (serve the folder for the stats line to work). <b>Hippo:</b> drop a horizontal strip of 3 frames, or a single frame.<br>
+  Two columns, same three assets: the <i>Probably Fine</i> (16×24), the hippo with its surfacing tell (3 frames, 24×16 each), and one bank-edge tile (16×16). Every slot is drawn at <b>game size</b>, then blown up ×4 nearest-neighbour. Below each column is a 180×320 river scene using that column's assets, at ×2. Ripples scroll and the launch bobs in code, not as drawn frames.<br>
+  <b>Claude</b> is filled in already. <b>Retro Diffusion was dropped</b> (output rejected). For <b>PixelLab</b>, drop a PNG on a dashed slot or click it to pick a file. Transparent margins are trimmed first. A sprite that fits the slot is placed 1:1. A bigger one gets squashed to game size, which shows the truth. You can also save files into <code>prototypes/pixel-art-generator/</code> with the names in each slot's tooltip, and they load on refresh (serve the folder for the stats line to work). <b>Hippo:</b> drop a horizontal strip of 3 frames, or a single frame.<br>
   The stats line shows the colours used and how many are <b>off-palette</b> (not in Endesga 32, the stand-in palette).
 </p>
 <div class="palette" id="pal"></div>
@@ -168,7 +168,7 @@ const ASSETS = [
 const COLS = [
   { key:'claude', name:'1 · Claude (char grid → PNG)', fixed:true },
   { key:'pixellab', name:'2 · PixelLab free trial' },
-  { key:'retrodiffusion', name:'3 · Retro Diffusion free balance' },
+  // Retro Diffusion dropped: human rejected its output outright.
 ];
 const state = {}; // state[col][asset] = canvas at game size (frames laid out horizontally)
 state.claude = { launch: gridToCanvas(LAUNCH, 16, 24), hippo: strip(HIPPO, 24, 16), tile: gridToCanvas(BANK, 16, 16) };
@@ -208,7 +208,7 @@ function trim(img) {
   } catch { return img; }
 }
 function toGameSize(img, a) {
-  img = trim(img);
+  if (!(img.width === a.w * a.frames && img.height === a.h)) img = trim(img); // exact-size strips keep frame alignment
   const cv = document.createElement('canvas'); cv.width = a.w * a.frames; cv.height = a.h;
   const x = cv.getContext('2d'); x.imageSmoothingEnabled = false;
   const isStrip = a.frames > 1 && img.width >= img.height * 2;
