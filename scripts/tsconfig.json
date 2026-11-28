@@ -1,0 +1,11 @@
+{
+  // Node-side dev scripts, run directly by Node (type stripping). Kept apart so
+  // Node globals never type-check in src/.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2022"],
+    "types": ["node"],
+    "erasableSyntaxOnly": true
+  },
+  "include": ["."]
+}
