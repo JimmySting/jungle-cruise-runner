@@ -11,3 +11,18 @@ Default five-role vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `
 ### Domain docs
 
 Single-context: one `GLOSSARY.md` + `docs/adr/` at repo root. See `docs/agents/domain.md`.
+
+## Dev commands
+
+Toolchain: Node from `.nvmrc`, pnpm from `packageManager` (via Corepack).
+
+- `pnpm dev`: dev server at `http://localhost:8080/jungle-cruise-runner/`.
+- `pnpm dev --host`: same, also reachable from a phone on the LAN.
+- `pnpm build`: typecheck, then production build to `dist/`.
+- `pnpm preview`: serve `dist/` at `/jungle-cruise-runner/`.
+- `pnpm typecheck`: `tsc` only.
+
+## Code layout
+
+- `src/core/`: the pure game core. Core never imports Phaser (ADR 0002).
+- `src/game/`: Phaser scenes that feed input to the core and render its state.
