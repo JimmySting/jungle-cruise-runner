@@ -11,12 +11,13 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc && tsc -p e2e",
+    "typecheck": "tsc && tsc -p e2e && tsc -p scripts",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
-    "test:smoke": "playwright test -c e2e"
+    "test:smoke": "playwright test -c e2e",
+    "skills:sync": "node scripts/sync-phaser-skills.ts"
   },
   "dependencies": {
     "phaser": "~4.2.1"
