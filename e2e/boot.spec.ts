@@ -7,7 +7,7 @@ test('production build boots without errors', async ({ page }) => {
     if (message.type() === 'error') errors.push(`console.error: ${message.text()}`);
   });
 
-  await page.goto('/jungle-cruise-runner/');
+  await page.goto('./');
   await expect(page.locator('#game-container canvas')).toBeVisible();
 
   expect(errors).toEqual([]);

@@ -1,0 +1,9 @@
+{
+  // Node-side code (Playwright). Kept apart so Node globals never type-check in src/.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM"],
+    "types": ["node"]
+  },
+  "include": ["."]
+}

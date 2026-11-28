@@ -1,24 +1,28 @@
-/// <reference types="node" />
-
 import { defineConfig, devices } from '@playwright/test';
 
 const PORT = 4173;
+// Must match `base` in vite.config.ts.
+const BASE_PATH = '/jungle-cruise-runner/';
 
 // Smoke-tests the production build in dist/, served at the Pages base path.
 // Run `pnpm build` first; this config never builds.
 export default defineConfig({
-  testDir: 'e2e',
+  testDir: '.',
+  outputDir: '../test-results',
   forbidOnly: !!process.env.CI,
   retries: 0,
-  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
+  reporter: process.env.CI
+    ? [['list'], ['html', { open: 'never', outputFolder: '../playwright-report' }]]
+    : 'list',
   use: {
-    baseURL: `http://localhost:${PORT}`,
+    baseURL: `http://localhost:${PORT}${BASE_PATH}`,
     trace: 'retain-on-failure',
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
     command: `pnpm preview --port ${PORT} --strictPort`,
-    url: `http://localhost:${PORT}/jungle-cruise-runner/`,
+    cwd: '..',
+    url: `http://localhost:${PORT}${BASE_PATH}`,
     reuseExistingServer: !process.env.CI,
   },
 });

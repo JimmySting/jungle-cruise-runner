@@ -20,7 +20,7 @@ Toolchain: Node from `.nvmrc`, pnpm from `packageManager` (via Corepack).
 - `pnpm dev --host`: same, also reachable from a phone on the LAN.
 - `pnpm build`: typecheck, then production build to `dist/`.
 - `pnpm preview`: serve `dist/` at `/jungle-cruise-runner/`.
-- `pnpm typecheck`: `tsc` only.
+- `pnpm typecheck`: `tsc` only (app, then `e2e/`).
 - `pnpm lint`: ESLint (type-aware; bans `phaser` imports in `src/core/`).
 - `pnpm format`: Prettier, writes fixes.
 - `pnpm format:check`: Prettier, check only.
