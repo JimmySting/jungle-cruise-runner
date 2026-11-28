@@ -55,6 +55,7 @@ Decided in [Which tech stack do we build on?](https://github.com/JimmySting/jung
 - **Engine:** Phaser 4, pinned to `~4.2.x`, Arcade physics only (no Matter.js).
 - **Build:** Vite + strict TypeScript, from the official Phaser Vite + TS template.
 - **Tooling:** pnpm; Node v24.22.3 pinned in `.nvmrc`.
+- **Quality and delivery:** ESLint + Prettier; Vitest on the core; a Playwright smoke test of the production build; CI on every PR; `main` deploys to GitHub Pages. Template telemetry removed.
 - **Hosting:** GitHub Pages from this repo, deployed by a GitHub Actions workflow. No itch.io mirror for now.
 
 ## Obstacles
