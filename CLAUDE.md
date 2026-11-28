@@ -26,8 +26,9 @@ Toolchain: Node from `.nvmrc`, pnpm from `packageManager` (via Corepack).
 - `pnpm format:check`: Prettier, check only.
 - `pnpm test`: Vitest unit tests for the core, single run.
 - `pnpm test <file>`: run one test file.
+- `pnpm test:smoke`: Playwright smoke test (Chromium) of the production build in `dist/`, served at `/jungle-cruise-runner/`. Run `pnpm build` first. One-time setup: `pnpm exec playwright install chromium`.
 
-CI (`.github/workflows/ci.yml`) runs lint, format check, typecheck and tests on every PR and push to `main`.
+CI (`.github/workflows/ci.yml`) runs lint, format check, typecheck and tests on every PR and push to `main`, plus a `build` job whose `dist/` artifact the `smoke` job runs `test:smoke` against.
 
 ## Code layout
 
