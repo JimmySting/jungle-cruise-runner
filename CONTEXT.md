@@ -234,3 +234,31 @@ Decided in [Do pickups or power-ups join the game, and what do they do?](https:/
 - **Rejected:** score collectibles (they would make the score mean two things and reopen the HUD and report), timed power-ups such as a shield, slow-mo, magnet or boost (they clash with the game setting scroll speed and the HUD has no room for timers), repairs on a fixed schedule (no choice involved), crates that spawn at full hull (wasted). A floating lifebuoy was liked as an alternative look and may be revisited; the crate comes first.
 
 Rarity, spacing, glint timing and the accent colour are tuned during the build, not here.
+
+## MVP cut
+
+Decided in [What is the MVP cut?](https://github.com/JimmySting/jungle-cruise-runner/issues/20). The sections above stay the full spec; this section only says what ships in the **MVP**, the first playable release. Everything deferred stays specified and in scope for later releases; nothing here is rejected.
+
+- **In:**
+  - **Zones:** three — *Brochure Waters* (opener), *The Amazingly Damp*, *The Nil*. Rotation, breathers, blend transitions and zone-entry signs all run.
+  - **Zone looks** from palette subset and bank tiles only. Every obstacle uses its base sprite.
+  - **Obstacles:** all five core hazards (rock, snag, log, crocodile, hippo) and all three nuisances (whirlpool, reeds, eddy).
+  - **Gag obstacles:** one, the giant rubber duck.
+  - **Hit reactions** for every hazard and the duck, kept minimal (a few frames or code effects).
+  - **Placement:** a small pool of hand-made set pieces per zone, plus filler.
+  - **Damage feedback:** the full "Slap" package (hitstop, shake, flash, spray, knockback, grace blink, pip pop) and both damage states.
+  - **Pickups:** the repair crate.
+  - **River Authority:** the full incident report (*Cause*, deadpan remark pools, rank ladder), the rotating tagline, zone-entry bank signs, and shuffle-bag pools with cross-run memory.
+  - **Music:** title theme, one run loop, incident-report sting, zone-entry jingle.
+  - **SFX:** launch, hazard hits, the duck squeak, world (zone entry, rank threshold, new high score), UI (blip, stamp) and the crate chime.
+  - **Flow:** all of [Game flow and HUD](#game-flow-and-hud), including hold, the first-run hint and the local high score.
+- **Deferred:**
+  - Zones *Ruins of Somewhere Important (Unverified)* and *After Hours*.
+  - Obstacle reskins and reskin *Cause* wording.
+  - Gag obstacles upright piano and regulation buoy.
+  - Slapstick beats.
+  - Ambient bank signs, distance-milestone signs and the crate's bank sign.
+  - Optional tell sounds and nuisance sounds.
+  - Per-zone music or music layers.
+  - Already deferred elsewhere: a visible skipper, the floating-lifebuoy look for the repair crate.
+- **Done bar.** The MVP has shipped when it is deployed to GitHub Pages and a full run → incident report → Again loop plays on iOS Safari, Android Chrome and desktop Chrome and Firefox, with the local high score and first-run hint working.
