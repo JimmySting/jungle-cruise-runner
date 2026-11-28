@@ -14,5 +14,5 @@
 ## Consequences
 
 - Phaser's ~320–355 KB gz payload is accepted for a portfolio site.
-- Phaser 4 is young (2026-04) and most online/training material targets v3, so code is checked against v4 docs and the repo's `skills/` files; the minor version is bumped deliberately, not automatically.
+- Phaser 4 is young (2026-04) and most online/training material targets v3, so code is checked against v4 docs and Phaser's v4 agent skill files vendored into `.claude/skills/`; the minor version is bumped deliberately, not automatically.
 - GitHub Pages project sites need Vite `base: '/jungle-cruise-runner/'`.
