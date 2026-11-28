@@ -1,0 +1,1733 @@
+{
+ "format": "BeepBox",
+ "version": 9,
+ "name": "Full Steam Astray - run loop sketch",
+ "scale": "normal :)",
+ "key": "F",
+ "introBars": 0,
+ "loopBars": 8,
+ "beatsPerBar": 4,
+ "ticksPerBeat": 4,
+ "beatsPerMinute": 132,
+ "layeredInstruments": false,
+ "patternInstruments": false,
+ "channels": [
+  {
+   "type": "pitch",
+   "octaveScrollBar": 3,
+   "instruments": [
+    {
+     "type": "chip",
+     "volume": 80,
+     "eqFilter": [],
+     "effects": [
+      "chord type"
+     ],
+     "chord": "arpeggio",
+     "fadeInSeconds": 0,
+     "fadeOutTicks": -1,
+     "wave": "square",
+     "unison": "none",
+     "envelopes": []
+    }
+   ],
+   "patterns": [
+    {
+     "notes": [
+      {
+       "pitches": [
+        43
+       ],
+       "points": [
+        {
+         "tick": 0,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 2,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        48
+       ],
+       "points": [
+        {
+         "tick": 2,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 4,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        52
+       ],
+       "points": [
+        {
+         "tick": 4,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 6,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        55
+       ],
+       "points": [
+        {
+         "tick": 6,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 9,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        52
+       ],
+       "points": [
+        {
+         "tick": 10,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 12,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        48
+       ],
+       "points": [
+        {
+         "tick": 12,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 15,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "notes": [
+      {
+       "pitches": [
+        50
+       ],
+       "points": [
+        {
+         "tick": 0,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 2,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        52
+       ],
+       "points": [
+        {
+         "tick": 2,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 4,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        53
+       ],
+       "points": [
+        {
+         "tick": 4,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 6,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        52
+       ],
+       "points": [
+        {
+         "tick": 6,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 8,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        50
+       ],
+       "points": [
+        {
+         "tick": 8,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 11,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        48
+       ],
+       "points": [
+        {
+         "tick": 12,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 15,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "notes": [
+      {
+       "pitches": [
+        47
+       ],
+       "points": [
+        {
+         "tick": 0,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 2,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        50
+       ],
+       "points": [
+        {
+         "tick": 2,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 4,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        55
+       ],
+       "points": [
+        {
+         "tick": 4,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 6,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        53
+       ],
+       "points": [
+        {
+         "tick": 6,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 8,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        52
+       ],
+       "points": [
+        {
+         "tick": 8,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 10,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        50
+       ],
+       "points": [
+        {
+         "tick": 10,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 12,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        47
+       ],
+       "points": [
+        {
+         "tick": 12,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 15,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "notes": [
+      {
+       "pitches": [
+        48
+       ],
+       "points": [
+        {
+         "tick": 0,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 3,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        43
+       ],
+       "points": [
+        {
+         "tick": 4,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 6,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        48
+       ],
+       "points": [
+        {
+         "tick": 6,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 8,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        52
+       ],
+       "points": [
+        {
+         "tick": 8,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 15,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "notes": [
+      {
+       "pitches": [
+        57
+       ],
+       "points": [
+        {
+         "tick": 0,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 3,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        55
+       ],
+       "points": [
+        {
+         "tick": 4,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 6,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        53
+       ],
+       "points": [
+        {
+         "tick": 6,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 8,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        48
+       ],
+       "points": [
+        {
+         "tick": 8,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 11,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        53
+       ],
+       "points": [
+        {
+         "tick": 12,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 15,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "notes": [
+      {
+       "pitches": [
+        52
+       ],
+       "points": [
+        {
+         "tick": 0,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 2,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        53
+       ],
+       "points": [
+        {
+         "tick": 2,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 4,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        55
+       ],
+       "points": [
+        {
+         "tick": 4,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 6,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        52
+       ],
+       "points": [
+        {
+         "tick": 6,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 8,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        48
+       ],
+       "points": [
+        {
+         "tick": 8,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 11,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        43
+       ],
+       "points": [
+        {
+         "tick": 12,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 15,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "notes": [
+      {
+       "pitches": [
+        53
+       ],
+       "points": [
+        {
+         "tick": 0,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 2,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        52
+       ],
+       "points": [
+        {
+         "tick": 2,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 4,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        50
+       ],
+       "points": [
+        {
+         "tick": 4,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 6,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        47
+       ],
+       "points": [
+        {
+         "tick": 6,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 8,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        43
+       ],
+       "points": [
+        {
+         "tick": 8,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 10,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        45
+       ],
+       "points": [
+        {
+         "tick": 10,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 12,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        47
+       ],
+       "points": [
+        {
+         "tick": 12,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 15,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "notes": [
+      {
+       "pitches": [
+        48
+       ],
+       "points": [
+        {
+         "tick": 0,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 5,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        43
+       ],
+       "points": [
+        {
+         "tick": 6,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 8,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        48
+       ],
+       "points": [
+        {
+         "tick": 8,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 11,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "sequence": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+   ]
+  },
+  {
+   "type": "pitch",
+   "octaveScrollBar": 2,
+   "instruments": [
+    {
+     "type": "chip",
+     "volume": 60,
+     "eqFilter": [],
+     "effects": [
+      "chord type"
+     ],
+     "chord": "arpeggio",
+     "fadeInSeconds": 0,
+     "fadeOutTicks": -1,
+     "wave": "1/4 pulse",
+     "unison": "none",
+     "envelopes": []
+    }
+   ],
+   "patterns": [
+    {
+     "notes": [
+      {
+       "pitches": [
+        36,
+        40,
+        43
+       ],
+       "points": [
+        {
+         "tick": 4,
+         "pitchBend": 0,
+         "volume": 70
+        },
+        {
+         "tick": 7,
+         "pitchBend": 0,
+         "volume": 42
+        }
+       ]
+      },
+      {
+       "pitches": [
+        36,
+        40,
+        43
+       ],
+       "points": [
+        {
+         "tick": 12,
+         "pitchBend": 0,
+         "volume": 70
+        },
+        {
+         "tick": 15,
+         "pitchBend": 0,
+         "volume": 42
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "notes": [
+      {
+       "pitches": [
+        36,
+        40,
+        43
+       ],
+       "points": [
+        {
+         "tick": 4,
+         "pitchBend": 0,
+         "volume": 70
+        },
+        {
+         "tick": 7,
+         "pitchBend": 0,
+         "volume": 42
+        }
+       ]
+      },
+      {
+       "pitches": [
+        36,
+        40,
+        43
+       ],
+       "points": [
+        {
+         "tick": 12,
+         "pitchBend": 0,
+         "volume": 70
+        },
+        {
+         "tick": 15,
+         "pitchBend": 0,
+         "volume": 42
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "notes": [
+      {
+       "pitches": [
+        35,
+        38,
+        41
+       ],
+       "points": [
+        {
+         "tick": 4,
+         "pitchBend": 0,
+         "volume": 70
+        },
+        {
+         "tick": 7,
+         "pitchBend": 0,
+         "volume": 42
+        }
+       ]
+      },
+      {
+       "pitches": [
+        35,
+        38,
+        41
+       ],
+       "points": [
+        {
+         "tick": 12,
+         "pitchBend": 0,
+         "volume": 70
+        },
+        {
+         "tick": 15,
+         "pitchBend": 0,
+         "volume": 42
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "notes": [
+      {
+       "pitches": [
+        36,
+        40,
+        43
+       ],
+       "points": [
+        {
+         "tick": 4,
+         "pitchBend": 0,
+         "volume": 70
+        },
+        {
+         "tick": 7,
+         "pitchBend": 0,
+         "volume": 42
+        }
+       ]
+      },
+      {
+       "pitches": [
+        36,
+        40,
+        43
+       ],
+       "points": [
+        {
+         "tick": 12,
+         "pitchBend": 0,
+         "volume": 70
+        },
+        {
+         "tick": 15,
+         "pitchBend": 0,
+         "volume": 42
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "notes": [
+      {
+       "pitches": [
+        33,
+        36,
+        41
+       ],
+       "points": [
+        {
+         "tick": 4,
+         "pitchBend": 0,
+         "volume": 70
+        },
+        {
+         "tick": 7,
+         "pitchBend": 0,
+         "volume": 42
+        }
+       ]
+      },
+      {
+       "pitches": [
+        33,
+        36,
+        41
+       ],
+       "points": [
+        {
+         "tick": 12,
+         "pitchBend": 0,
+         "volume": 70
+        },
+        {
+         "tick": 15,
+         "pitchBend": 0,
+         "volume": 42
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "notes": [
+      {
+       "pitches": [
+        36,
+        40,
+        43
+       ],
+       "points": [
+        {
+         "tick": 4,
+         "pitchBend": 0,
+         "volume": 70
+        },
+        {
+         "tick": 7,
+         "pitchBend": 0,
+         "volume": 42
+        }
+       ]
+      },
+      {
+       "pitches": [
+        36,
+        40,
+        43
+       ],
+       "points": [
+        {
+         "tick": 12,
+         "pitchBend": 0,
+         "volume": 70
+        },
+        {
+         "tick": 15,
+         "pitchBend": 0,
+         "volume": 42
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "notes": [
+      {
+       "pitches": [
+        35,
+        38,
+        41
+       ],
+       "points": [
+        {
+         "tick": 4,
+         "pitchBend": 0,
+         "volume": 70
+        },
+        {
+         "tick": 7,
+         "pitchBend": 0,
+         "volume": 42
+        }
+       ]
+      },
+      {
+       "pitches": [
+        35,
+        38,
+        41
+       ],
+       "points": [
+        {
+         "tick": 12,
+         "pitchBend": 0,
+         "volume": 70
+        },
+        {
+         "tick": 15,
+         "pitchBend": 0,
+         "volume": 42
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "notes": [
+      {
+       "pitches": [
+        36,
+        40,
+        43
+       ],
+       "points": [
+        {
+         "tick": 4,
+         "pitchBend": 0,
+         "volume": 70
+        },
+        {
+         "tick": 7,
+         "pitchBend": 0,
+         "volume": 42
+        }
+       ]
+      },
+      {
+       "pitches": [
+        36,
+        40,
+        43
+       ],
+       "points": [
+        {
+         "tick": 12,
+         "pitchBend": 0,
+         "volume": 70
+        },
+        {
+         "tick": 15,
+         "pitchBend": 0,
+         "volume": 42
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "sequence": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+   ]
+  },
+  {
+   "type": "pitch",
+   "octaveScrollBar": 1,
+   "instruments": [
+    {
+     "type": "chip",
+     "volume": 100,
+     "eqFilter": [],
+     "effects": [
+      "chord type"
+     ],
+     "chord": "arpeggio",
+     "fadeInSeconds": 0,
+     "fadeOutTicks": -1,
+     "wave": "triangle",
+     "unison": "none",
+     "envelopes": []
+    }
+   ],
+   "patterns": [
+    {
+     "notes": [
+      {
+       "pitches": [
+        24
+       ],
+       "points": [
+        {
+         "tick": 0,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 3,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        31
+       ],
+       "points": [
+        {
+         "tick": 8,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 11,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "notes": [
+      {
+       "pitches": [
+        24
+       ],
+       "points": [
+        {
+         "tick": 0,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 3,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        31
+       ],
+       "points": [
+        {
+         "tick": 8,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 11,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "notes": [
+      {
+       "pitches": [
+        19
+       ],
+       "points": [
+        {
+         "tick": 0,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 3,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        26
+       ],
+       "points": [
+        {
+         "tick": 8,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 11,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "notes": [
+      {
+       "pitches": [
+        24
+       ],
+       "points": [
+        {
+         "tick": 0,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 3,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        31
+       ],
+       "points": [
+        {
+         "tick": 8,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 11,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "notes": [
+      {
+       "pitches": [
+        17
+       ],
+       "points": [
+        {
+         "tick": 0,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 3,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        24
+       ],
+       "points": [
+        {
+         "tick": 8,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 11,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "notes": [
+      {
+       "pitches": [
+        24
+       ],
+       "points": [
+        {
+         "tick": 0,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 3,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        31
+       ],
+       "points": [
+        {
+         "tick": 8,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 11,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "notes": [
+      {
+       "pitches": [
+        19
+       ],
+       "points": [
+        {
+         "tick": 0,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 3,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        26
+       ],
+       "points": [
+        {
+         "tick": 8,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 11,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "notes": [
+      {
+       "pitches": [
+        24
+       ],
+       "points": [
+        {
+         "tick": 0,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 3,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        31
+       ],
+       "points": [
+        {
+         "tick": 8,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 11,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        19
+       ],
+       "points": [
+        {
+         "tick": 12,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 14,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        23
+       ],
+       "points": [
+        {
+         "tick": 14,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 16,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "sequence": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+   ]
+  },
+  {
+   "type": "drum",
+   "instruments": [
+    {
+     "type": "noise",
+     "volume": 70,
+     "eqFilter": [],
+     "effects": [],
+     "fadeInSeconds": 0,
+     "fadeOutTicks": -1,
+     "wave": "retro",
+     "envelopes": []
+    }
+   ],
+   "patterns": [
+    {
+     "notes": [
+      {
+       "pitches": [
+        2
+       ],
+       "points": [
+        {
+         "tick": 0,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 2,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        9
+       ],
+       "points": [
+        {
+         "tick": 4,
+         "pitchBend": 0,
+         "volume": 80
+        },
+        {
+         "tick": 6,
+         "pitchBend": 0,
+         "volume": 48
+        }
+       ]
+      },
+      {
+       "pitches": [
+        2
+       ],
+       "points": [
+        {
+         "tick": 8,
+         "pitchBend": 0,
+         "volume": 100
+        },
+        {
+         "tick": 10,
+         "pitchBend": 0,
+         "volume": 60
+        }
+       ]
+      },
+      {
+       "pitches": [
+        9
+       ],
+       "points": [
+        {
+         "tick": 12,
+         "pitchBend": 0,
+         "volume": 80
+        },
+        {
+         "tick": 14,
+         "pitchBend": 0,
+         "volume": 48
+        }
+       ]
+      },
+      {
+       "pitches": [
+        11
+       ],
+       "points": [
+        {
+         "tick": 2,
+         "pitchBend": 0,
+         "volume": 35
+        },
+        {
+         "tick": 3,
+         "pitchBend": 0,
+         "volume": 21
+        }
+       ]
+      },
+      {
+       "pitches": [
+        11
+       ],
+       "points": [
+        {
+         "tick": 6,
+         "pitchBend": 0,
+         "volume": 35
+        },
+        {
+         "tick": 7,
+         "pitchBend": 0,
+         "volume": 21
+        }
+       ]
+      },
+      {
+       "pitches": [
+        11
+       ],
+       "points": [
+        {
+         "tick": 10,
+         "pitchBend": 0,
+         "volume": 35
+        },
+        {
+         "tick": 11,
+         "pitchBend": 0,
+         "volume": 21
+        }
+       ]
+      },
+      {
+       "pitches": [
+        11
+       ],
+       "points": [
+        {
+         "tick": 14,
+         "pitchBend": 0,
+         "volume": 35
+        },
+        {
+         "tick": 15,
+         "pitchBend": 0,
+         "volume": 21
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "sequence": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ]
+  }
+ ]
+}
