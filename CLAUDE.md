@@ -36,3 +36,4 @@ CI (`.github/workflows/ci.yml`) runs lint, format check, typecheck and tests on 
 - `src/core/`: the pure game core. Core never imports Phaser (ADR 0002).
 - `src/game/`: Phaser scenes that feed input to the core and render its state. Phaser 4 only; check `phaser-v3-to-v4-migration` when unsure an API still exists.
 - `scripts/`: Node dev scripts, run directly by Node (type stripping).
+- `art/`: `palette.txt` and one `<sprite>.grid` per sprite, the only art source. `scripts/art-plugin.ts` builds them into `atlas.png` + `atlas.json` in dev and build; never commit rendered output (ADR 0003).
