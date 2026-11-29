@@ -1,35 +1,79 @@
-# Stand-in palette: Endesga 32 (https://lospec.com/palette-list/endesga-32),
-# as the prototypes used, until the real pick lands (issue #47).
-# One line per colour: <character> <RRGGBB>. "." is reserved for transparent.
-k 181425
-n 262b44
+# The game's one locked palette: Lospec500 (https://lospec.com/palette-list/lospec500),
+# 42 colours, a collaboration from the Lospec Discord server. Picked in issue #47.
+#
+# One line per colour: <character> <RRGGBB>, plus the word "accent" on the repair
+# crate's reserved accent, which no other sprite may use. "." is transparent.
+#
+# Character scheme: each letter is a colour family's initial where one fits
+# (r red, g green, b brown, y yellow, k outline). Within a family, lowercase is
+# the lighter shade and uppercase the darker one.
+
+# Outline and darkest
+k 10121c
+K 2c1e31
+
+# Reds (r, R) and maroon
+r ec273f
+R ac2847
+M 6b2643
+
+# Pinks, light to dark (i is the palest)
+i ffd1d5
+p ffa2ac
+P fa6e79
+
+# Oranges (o, O) and rust (x)
+o e98537
+O de5d3a
+x 94493a
+
+# Yellows and brass
+y f3a833
+Y dab163
+
+# Creams and whites
+c f7f3b7
+C e8d282
 w ffffff
-c ead4aa
-t e4a672
-b b86f50
-d 733e39
-D 3e2731
-r e43b44
-R a22633
-y feae34
-o f77622
-Y fee761
-g 63c74d
-G 3e8948
-h 265c42
-H 193c3e
-B 124e89
-u 0099db
-U 2ce8f5
-s c0cbdc
-S 8b9bb4
-m 5a6988
-M 3a4466
-p 68386c
-P b55088
-f f6757a
-e e8b796
-E c28569
-x be4a2f
-X d77643
-z ff0044
+W f6e8e0
+
+# Browns: tan, brown, dark brown, darkest
+t ce9248
+b a26d3f
+d 6e4c30
+D 4d3533
+
+# Greens: lime, green, dark green, jungle
+l 9de64e
+g 5ab552
+G 26854c
+j 006554
+
+# Sages (s, S) and mint
+s a6cb96
+S 62a477
+m d3eed3
+
+# Teals
+e 008b8b
+E 1e4044
+
+# Blues: azure, blue, dark blue, navy; and aqua
+z 36c5f4
+u 3388de
+U 3859b3
+N 3e3b65
+q 6dead6
+
+# Violets (v, V) and heathers (h, H)
+v 8c78a5
+V 5e5b8c
+h deceed
+H b0a7b8
+
+# Fuchsias (f, F)
+f c878af
+F 9a4d76
+
+# Repair crate accent: lavender. Reserved for the crate only.
+a cc99ff accent
