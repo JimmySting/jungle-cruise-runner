@@ -6,7 +6,7 @@ import tseslint from 'typescript-eslint';
 const NO_PHASER_IN_CORE = 'The core never imports Phaser (ADR 0002).';
 
 export default tseslint.config(
-  { ignores: ['dist/', '.claude/', 'playwright-report/', 'test-results/'] },
+  { ignores: ['dist/', '.claude/', 'playwright-report/', 'test-results/', 'src/game/vendor/'] },
   js.configs.recommended,
   tseslint.configs.recommendedTypeChecked,
   {
