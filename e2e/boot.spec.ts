@@ -1,4 +1,12 @@
 import { expect, test } from '@playwright/test';
+import type { Game } from 'phaser';
+
+// Set by src/main.ts so this test can read Phaser's texture manager.
+declare global {
+  interface Window {
+    game?: Game;
+  }
+}
 
 test('production build boots without errors', async ({ page }) => {
   const errors: string[] = [];
@@ -21,5 +29,15 @@ test('production build boots without errors', async ({ page }) => {
     expect(response.status(), response.url()).toBe(200);
     expect(response.headers()['content-type'], response.url()).toContain(type);
   }
+
+  // The atlas can load yet lack the launch (a renamed or dropped grid), so ask
+  // Phaser's texture manager for the launch's frame once the atlas is in it.
+  const hasLaunch = await page.waitForFunction(() => {
+    const textures = window.game?.textures;
+    return textures?.exists('atlas')
+      ? { launch: textures.get('atlas').has('launch/0') }
+      : undefined;
+  });
+  expect(await hasLaunch.jsonValue()).toEqual({ launch: true });
   expect(errors).toEqual([]);
 });

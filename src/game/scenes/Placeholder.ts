@@ -3,9 +3,9 @@ import { GAME_TITLE } from '../../core';
 
 /** Key of the one texture built from every sprite grid (ADR 0003). */
 const ATLAS = 'atlas';
-/** Stand-in sprite proving the art path; replaced when the run scene lands. */
-const STAND_IN = 'launch';
-/** Display scale of the stand-in, so one sprite pixel is this many screen pixels. */
+/** The launch, drawn here to prove the art path until the run scene lands. */
+const LAUNCH = 'launch';
+/** Display scale of the launch, so one sprite pixel is this many screen pixels. */
 const SCALE = 8;
 /** Time between bob steps; each step moves the launch by one whole sprite pixel. */
 const BOB_MS = 250;
@@ -51,7 +51,7 @@ export class Placeholder extends Scene {
       })
       .setOrigin(0.5);
     const launch = this.add
-      .sprite(width / 2, (height * 2) / 3, ATLAS, `${STAND_IN}/0`)
+      .sprite(width / 2, (height * 2) / 3, ATLAS, `${LAUNCH}/0`)
       .setScale(SCALE);
     // The bob is a code effect, not a drawn frame: one sprite pixel down, then back.
     const restY = launch.y;
