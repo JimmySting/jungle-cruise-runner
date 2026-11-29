@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { loopPoints } from './audio.ts';
+import { loopPoints, sfxLink } from './audio.ts';
 
 /** Smallest BeepBox JSON `loopPoints` reads: one channel whose sequence sets the bar count. */
 const song = (settings: {
@@ -64,6 +64,24 @@ describe('loopPoints', () => {
     });
 
     expect(() => loopPoints(json)).toThrow(/past the last bar/);
+  });
+});
+
+describe('sfxLink', () => {
+  test('opens the sound in the ZzFX designer, leaving default params blank', () => {
+    const hit = [
+      1.3, 0.1, 80, 0, 0.05, 0.4, 4, 1.5, -3, 0, 0, 0, 0, 0.8, 0, 0.25, 0, 0.6, 0.06, 0, -2500,
+    ];
+
+    expect(sfxLink('Hit crunch', hit)).toBe(
+      'https://killedbyapixel.github.io/ZzFX/#sound=1.3,0.1,80,,0.05,0.4,4,1.5,-3,,,,,0.8,,0.25,,0.6,0.06,,-2500&name=Hit%20crunch',
+    );
+  });
+
+  test('drops trailing defaults and treats unset params as defaults', () => {
+    expect(sfxLink('beep', [undefined, undefined, 440, 0, 0.1, 0.1, 0, 1])).toBe(
+      'https://killedbyapixel.github.io/ZzFX/#sound=,,440,,0.1&name=beep',
+    );
   });
 });
 

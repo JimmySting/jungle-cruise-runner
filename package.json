@@ -18,7 +18,8 @@
     "test": "vitest run",
     "test:smoke": "playwright test -c e2e",
     "skills:sync": "node scripts/sync-phaser-skills.ts",
-    "audio:encode": "node scripts/encode-audio.ts"
+    "audio:encode": "node scripts/encode-audio.ts",
+    "sfx:links": "node scripts/sfx-links.ts"
   },
   "dependencies": {
     "phaser": "~4.2.1"

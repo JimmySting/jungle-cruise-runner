@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Song } from 'beepbox';
+import type { ZzfxParams } from '../src/game/sfx.ts';
 
 /** Folder holding one subfolder per track: its generator and the BeepBox JSON it emitted. */
 export const MUSIC_DIR = join(import.meta.dirname, '..', 'music');
@@ -60,4 +61,20 @@ export async function emitSong(trackDir: string, song: object): Promise<void> {
   await mkdir(trackDir, { recursive: true });
   await writeFile(join(trackDir, SONG_FILE), JSON.stringify(song, null, 1) + '\n');
   console.log(beepboxLink(song));
+}
+
+/** ZzFX's default value for each parameter, in parameter order (see `src/game/vendor/zzfx.js`). */
+const ZZFX_DEFAULTS = [1, 0.05, 220, 0, 0, 0.1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0];
+
+/**
+ * A ZzFX designer link that opens the sound `params` as a library entry
+ * called `name`. Same format as the designer's own Share button: defaults
+ * are left blank and trailing defaults dropped.
+ */
+export function sfxLink(name: string, params: ZzfxParams): string {
+  const isDefault = (value: number | undefined, i: number) =>
+    value === undefined || value === ZZFX_DEFAULTS[i];
+  const fields = params.map((value, i) => (isDefault(value, i) ? '' : String(value)));
+  while (fields.length > 0 && fields[fields.length - 1] === '') fields.pop();
+  return `https://killedbyapixel.github.io/ZzFX/#sound=${fields.join(',')}&name=${encodeURIComponent(name)}`;
 }
