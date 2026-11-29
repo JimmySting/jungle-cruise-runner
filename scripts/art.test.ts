@@ -2,8 +2,8 @@ import { copyFile, mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/prom
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { buildArt, type ArtBuild } from './art.ts';
-import { decodePng, pixelAt } from './test/decode-png.ts';
+import { buildArt, previewSprite, type ArtBuild, type PreviewImage } from './art.ts';
+import { decodePng, pixelAt, type DecodedPng } from './test/decode-png.ts';
 
 const REPO_ART = join(import.meta.dirname, '..', 'art');
 const TRANSPARENT = '00000000';
@@ -22,6 +22,13 @@ async function errors(): Promise<string[]> {
   const result = await buildArt(artDir);
   if (result.ok) throw new Error('expected the art build to fail');
   return result.errors;
+}
+
+/** Previews `name` in `artDir`, failing the test if it reports errors. */
+async function preview(name: string): Promise<PreviewImage[]> {
+  const result = await previewSprite(artDir, name);
+  if (!result.ok) throw new Error(result.errors.join('\n'));
+  return result.images;
 }
 
 beforeEach(async () => {
@@ -298,5 +305,80 @@ describe('buildArt', () => {
     const { atlas } = await build();
 
     expect(atlas.animations.map((a) => a.key)).toEqual(['flag/wave']);
+  });
+});
+
+describe('previewSprite', () => {
+  beforeEach(async () => {
+    await copyFile(join(REPO_ART, 'water.grid'), join(artDir, 'water.grid'));
+  });
+
+  test('writes every frame at 8x with a 4 sprite-pixel margin, once on water and once on a checkerboard', async () => {
+    await writeFile(join(artDir, 'flag.grid'), FLAG);
+
+    const images = await preview('flag');
+
+    expect(images.map((i) => i.file)).toEqual([
+      'wave-0-water.png',
+      'wave-0-checker.png',
+      'wave-1-water.png',
+      'wave-1-checker.png',
+    ]);
+    for (const { png } of images) {
+      const { width, height } = decodePng(png);
+      expect([width, height]).toEqual([(3 + 8) * 8, (2 + 8) * 8]);
+    }
+  });
+
+  test('paints sprite pixels in 8x8 blocks and shows the background through "."', async () => {
+    await writeFile(join(artDir, 'flag.grid'), FLAG);
+
+    const [water, checker] = (await preview('flag')).map((i) => decodePng(i.png));
+    // Every pixel of the 8x8 block for sprite pixel (sx, sy), offset by the 4 px margin.
+    const block = (png: DecodedPng, sx: number, sy: number) => {
+      const colours = new Set<string>();
+      for (let dy = 0; dy < 8; dy++) {
+        for (let dx = 0; dx < 8; dx++) {
+          colours.add(pixelAt(png, (4 + sx) * 8 + dx, (4 + sy) * 8 + dy));
+        }
+      }
+      return [...colours];
+    };
+
+    for (const png of [water!, checker!]) {
+      expect(block(png, 1, 0)).toEqual(['ec273fff']); // r
+      expect(block(png, 2, 1)).toEqual(['3859b3ff']); // U
+    }
+    // Checkerboard: one cell per sprite pixel, light where x + y is even.
+    expect(block(checker!, -4, -4)).toEqual(['e0e0e0ff']);
+    expect(block(checker!, -3, -4)).toEqual(['a0a0a0ff']);
+    expect(block(checker!, 0, 1)).toEqual(['a0a0a0ff']); // "." at (0,1)
+    // Water: the repo's water.grid tile from the image's top-left, dark blue with lighter ripples.
+    expect(block(water!, -4, -4)).toEqual(['3859b3ff']);
+    expect(block(water!, -1, -2)).toEqual(['3388deff']);
+    expect(block(water!, 0, 1)).toEqual(['3859b3ff']); // "." at (0,1)
+  });
+
+  test('reports a sprite with no grid as missing', async () => {
+    expect(await previewSprite(artDir, 'hippo')).toEqual({
+      ok: false,
+      errors: ['hippo.grid: missing'],
+    });
+  });
+
+  test('rejects a name that is a path, not a sprite', async () => {
+    expect(await previewSprite(artDir, '../art/launch')).toEqual({
+      ok: false,
+      errors: ['"../art/launch" is not a sprite name; pass a grid\'s name without ".grid"'],
+    });
+  });
+
+  test("reports an invalid grid with the art build's own errors, every one", async () => {
+    await writeFile(join(artDir, 'bad.grid'), 'size 2 1\nanim idle 1 1\n\nk?\n\nkk\n');
+
+    expect(await previewSprite(artDir, 'bad')).toEqual({
+      ok: false,
+      errors: ['bad.grid:4: "?" is not in the palette', 'bad.grid:2: has 2 frames, anims need 1'],
+    });
   });
 });
