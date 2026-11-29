@@ -1,0 +1,119 @@
+<!doctype html>
+<!-- PROTOTYPE. Palette shortlist for issue #42. Open this file directly in a browser,
+     or run `pnpm dev` and open
+     http://localhost:8080/jungle-cruise-runner/prototypes/palette-shortlist.PROTOTYPE.html -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Palette shortlist (prototype)</title>
+    <style>
+      body {
+        margin: 16px;
+        background: #15130f;
+        color: #f4e9c8;
+        font:
+          14px/1.4 system-ui,
+          sans-serif;
+      }
+      a {
+        color: #9fd3ff;
+      }
+      section {
+        margin: 40px 0;
+        padding-top: 16px;
+        border-top: 1px solid #3a352b;
+      }
+      .muted {
+        color: #a99f86;
+        font-weight: normal;
+      }
+      .row,
+      #overview {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 24px;
+        align-items: flex-start;
+      }
+      figure {
+        margin: 0;
+      }
+      figcaption {
+        font-size: 12px;
+        margin-top: 4px;
+        max-width: 360px;
+      }
+      canvas {
+        display: block;
+        image-rendering: pixelated;
+      }
+      .side {
+        max-width: 420px;
+      }
+      .checklist {
+        list-style: none;
+        padding: 0;
+      }
+      .checklist li {
+        margin: 4px 0;
+      }
+      .checklist .bad {
+        color: #ff6b6b;
+        font-weight: 600;
+      }
+      .chip {
+        display: inline-block;
+        margin: 0 4px 2px 0;
+        padding: 0 6px 0 18px;
+        font:
+          12px ui-monospace,
+          monospace;
+        background: linear-gradient(90deg, var(--c) 14px, #2a261f 14px);
+        border-radius: 3px;
+      }
+      .crates {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .crates figure {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+      }
+      .swatches {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, 72px);
+        gap: 8px;
+      }
+      .swatch .box {
+        height: 40px;
+        border: 1px solid #000;
+      }
+      .swatch code {
+        display: block;
+        font-size: 11px;
+      }
+      .swatch small {
+        display: block;
+        font-size: 10px;
+        color: #a99f86;
+        min-height: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Palette shortlist (prototype, issue #42)</h1>
+    <p>
+      Five free Lospec palettes for the game's one locked palette. Each scene is drawn at the native
+      180 px width from that palette's colours only: the <em>Probably Fine</em> (stand-in sprite
+      from <code>art/launch.grid</code>), three water bands with ripple marks, winding jungle banks,
+      and a repair crate wearing the first accent candidate. Notes and the shortlist rationale are
+      in <code>palette-shortlist/SHORTLIST.md</code>. The pick is issue #47.
+    </p>
+    <h2>All five, side by side (2×)</h2>
+    <div id="overview"></div>
+    <div id="palettes"></div>
+    <script src="./palette-shortlist/palettes.js"></script>
+    <script src="./palette-shortlist/shortlist.js"></script>
+  </body>
+</html>
