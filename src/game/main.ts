@@ -1,5 +1,8 @@
 import { AUTO, Game, Scale, type Types } from 'phaser';
 import { Placeholder } from './scenes/Placeholder';
+// Nothing plays audio until M2; importing the music globs is what makes the
+// build emit the encoded tracks hashed.
+import './music';
 
 // Provisional: FIT keeps the whole canvas on screen at any viewport size.
 // Pixel-art scaling, portrait mode and world size are decided in M1.

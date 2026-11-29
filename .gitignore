@@ -4,3 +4,5 @@ node_modules
 dist
 playwright-report
 test-results
+# Hand-exported BeepBox WAVs; only the encoded files are committed.
+music/wav/
