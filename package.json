@@ -20,7 +20,8 @@
     "skills:sync": "node scripts/sync-phaser-skills.ts",
     "art:preview": "node scripts/preview-art.ts",
     "audio:encode": "node scripts/encode-audio.ts",
-    "sfx:links": "node scripts/sfx-links.ts"
+    "sfx:links": "node scripts/sfx-links.ts",
+    "worktrees:clean": "bash scripts/clean-worktrees.sh"
   },
   "dependencies": {
     "phaser": "~4.2.1"
