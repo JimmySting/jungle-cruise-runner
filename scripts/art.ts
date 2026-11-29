@@ -86,12 +86,20 @@ export async function buildArt(artDir: string): Promise<ArtBuild> {
 
 function parsePalette(text: string): Map<string, Rgba> {
   const palette = new Map<string, Rgba>();
+  let accent: string | undefined;
   for (const [i, line] of contentLines(text)) {
-    const match = /^(\S)\s+([0-9a-fA-F]{6})$/.exec(line);
-    if (!match) throw new Error(`${PALETTE_FILE}:${i + 1}: expected "<char> <RRGGBB>"`);
-    const [, char, hex] = match as unknown as [string, string, string];
-    if (char === TRANSPARENT) throw new Error(`${PALETTE_FILE}:${i + 1}: "." is transparent`);
-    if (palette.has(char)) throw new Error(`${PALETTE_FILE}:${i + 1}: duplicate "${char}"`);
+    const at = `${PALETTE_FILE}:${i + 1}`;
+    const match = /^(\S)\s+([0-9a-fA-F]{6})(\s+accent)?$/.exec(line);
+    if (!match) throw new Error(`${at}: expected "<char> <RRGGBB>" or "<char> <RRGGBB> accent"`);
+    const [, char, hex, isAccent] = match as unknown as [string, string, string, string?];
+    if (char === TRANSPARENT) throw new Error(`${at}: "." is transparent`);
+    if (palette.has(char)) throw new Error(`${at}: duplicate "${char}"`);
+    if (isAccent) {
+      if (accent !== undefined) {
+        throw new Error(`${at}: "${char}" is a second accent; only one colour is the crate accent`);
+      }
+      accent = char;
+    }
     const n = parseInt(hex, 16);
     palette.set(char, [(n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff, 0xff]);
   }

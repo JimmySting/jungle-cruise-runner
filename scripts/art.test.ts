@@ -19,14 +19,14 @@ afterEach(async () => {
   await rm(artDir, { recursive: true, force: true });
 });
 
-// 3x2, two frames: frame 0 is black/red/clear over clear/white/blue,
+// 3x2, two frames: frame 0 is outline/red/outline over clear/white/blue,
 // frame 1 is all clear except a yellow bottom-right pixel.
 const FLAG = `# test sprite
 size 3 2
 anim wave 2 6
 
 krk
-.wB
+.wU
 
 ...
 ..y
@@ -44,19 +44,19 @@ describe('buildArt', () => {
     const at = (f: { x: number; y: number }, x: number, y: number) =>
       pixelAt(sheet, f.x + x, f.y + y);
     expect([at(f0, 0, 0), at(f0, 1, 0), at(f0, 2, 0)]).toEqual([
-      '181425ff',
-      'e43b44ff',
-      '181425ff',
+      '10121cff',
+      'ec273fff',
+      '10121cff',
     ]);
     expect([at(f0, 0, 1), at(f0, 1, 1), at(f0, 2, 1)]).toEqual([
       TRANSPARENT,
       'ffffffff',
-      '124e89ff',
+      '3859b3ff',
     ]);
     expect([at(f1, 0, 0), at(f1, 1, 0), at(f1, 2, 0), at(f1, 0, 1), at(f1, 1, 1)]).toEqual(
       Array(5).fill(TRANSPARENT),
     );
-    expect(at(f1, 2, 1)).toBe('feae34ff');
+    expect(at(f1, 2, 1)).toBe('f3a833ff');
   });
 
   test('renders the real launch grid: every pixel its palette colour, "." transparent', async () => {
@@ -86,10 +86,10 @@ describe('buildArt', () => {
         }),
       );
     });
-    // Spot checks against the prototype's literal colours.
+    // Spot checks against the palette's literal colours.
     const f0 = atlas.frames['launch/0']!.frame;
-    expect(pixelAt(sheet, f0.x + 7, f0.y)).toBe('181425ff'); // stack top, k
-    expect(pixelAt(sheet, f0.x + 7, f0.y + 2)).toBe('e43b44ff'); // r
+    expect(pixelAt(sheet, f0.x + 7, f0.y)).toBe('10121cff'); // stack top, k
+    expect(pixelAt(sheet, f0.x + 7, f0.y + 2)).toBe('ec273fff'); // r
   });
 
   test('every pixel outside the frame rectangles is transparent', async () => {
@@ -163,6 +163,32 @@ describe('buildArt', () => {
     await writeFile(join(artDir, 'bad.grid'), 'size 1 1\nanim idle 1 1\nhitbox 0 0 1 1\n\nk\n');
 
     await expect(buildArt(artDir)).rejects.toThrow('bad.grid:3: unknown header "hitbox 0 0 1 1"');
+  });
+
+  test('accepts one palette colour marked as the repair crate accent', async () => {
+    await writeFile(join(artDir, 'palette.txt'), 'k 000000\na cc99ff accent\n');
+    await writeFile(join(artDir, 'dot.grid'), 'size 2 1\nanim idle 1 1\n\nka\n');
+
+    const { png, atlas } = await buildArt(artDir);
+    const { x, y } = atlas.frames['dot/0']!.frame;
+
+    expect(pixelAt(decodePng(png), x + 1, y)).toBe('cc99ffff');
+  });
+
+  test('rejects a second colour marked as the accent', async () => {
+    await writeFile(join(artDir, 'palette.txt'), 'a cc99ff accent\nb 6dead6 accent\n');
+
+    await expect(buildArt(artDir)).rejects.toThrow(
+      'palette.txt:2: "b" is a second accent; only one colour is the crate accent',
+    );
+  });
+
+  test('rejects a palette line with an unknown trailing word', async () => {
+    await writeFile(join(artDir, 'palette.txt'), 'a cc99ff crate\n');
+
+    await expect(buildArt(artDir)).rejects.toThrow(
+      'palette.txt:1: expected "<char> <RRGGBB>" or "<char> <RRGGBB> accent"',
+    );
   });
 
   test('ignores hidden files, such as editor temp copies of a grid', async () => {
