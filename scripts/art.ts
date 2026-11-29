@@ -112,7 +112,8 @@ function contentLines(text: string): [number, string][] {
  * order, each `h` rows of `w` characters, separated by blank lines.
  */
 function parseGrid(name: string, text: string, palette: Map<string, Rgba>): Sprite {
-  const where = (i: number) => `${name}${GRID_EXT}:${i + 1}`;
+  const file = `${name}${GRID_EXT}`;
+  const where = (i: number) => `${file}:${i + 1}`;
   const lines = text.split(/\r?\n/);
   let width = 0;
   let height = 0;
@@ -139,8 +140,8 @@ function parseGrid(name: string, text: string, palette: Map<string, Rgba>): Spri
       break; // first frame row
     }
   }
-  if (width === 0) throw new Error(`${name}${GRID_EXT}: missing "size <w> <h>" header`);
-  if (animations.length === 0) throw new Error(`${name}${GRID_EXT}: missing "anim" header`);
+  if (width === 0) throw new Error(`${file}: missing "size <w> <h>" header`);
+  if (animations.length === 0) throw new Error(`${file}: missing "anim" header`);
 
   const frames: string[][] = [];
   let current: string[] = [];
@@ -169,7 +170,7 @@ function parseGrid(name: string, text: string, palette: Map<string, Rgba>): Spri
 
   const expected = animations.reduce((n, a) => n + a.frameCount, 0);
   if (frames.length !== expected) {
-    throw new Error(`${name}${GRID_EXT}: has ${frames.length} frames, anims need ${expected}`);
+    throw new Error(`${file}: has ${frames.length} frames, anims need ${expected}`);
   }
   return { name, width, height, animations, frames };
 }

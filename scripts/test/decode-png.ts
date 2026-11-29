@@ -61,6 +61,7 @@ export function pixelAt(png: DecodedPng, x: number, y: number): string {
   return Buffer.from(png.rgba.subarray(i, i + 4)).toString('hex');
 }
 
+/** Bitwise, unlike the encoder's table: an independent check, kept apart on purpose. */
 function crc32(bytes: Uint8Array): number {
   let crc = 0xffffffff;
   for (const byte of bytes) {

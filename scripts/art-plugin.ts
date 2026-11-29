@@ -28,14 +28,14 @@ export function artPlugin(artDir = 'art'): Plugin {
     },
 
     configureServer(server) {
-      let build: Promise<ArtBuild> | undefined;
-      const current = () => (build ??= buildArt(dir));
-      const isArt = (file: string) => dirname(file) === dir && isArtSource(basename(file));
+      let pendingBuild: Promise<ArtBuild> | undefined;
+      const latestArt = () => (pendingBuild ??= buildArt(dir));
+      const isWatchedArt = (file: string) => dirname(file) === dir && isArtSource(basename(file));
 
       server.watcher.add(dir);
       server.watcher.on('all', (_event, file) => {
-        if (!isArt(file)) return;
-        build = undefined;
+        if (!isWatchedArt(file)) return;
+        pendingBuild = undefined;
         server.config.logger.info(`art: ${relative(dir, file)} changed, reloading`, {
           timestamp: true,
         });
@@ -50,7 +50,7 @@ export function artPlugin(artDir = 'art'): Plugin {
       server.middlewares.use((req, res, next) => {
         const route = routes.get((req.url ?? '').split('?')[0]!);
         if (!route) return next();
-        current().then(
+        latestArt().then(
           (art) => {
             const [type, body] = route(art);
             res.setHeader('Content-Type', type);
@@ -58,7 +58,7 @@ export function artPlugin(artDir = 'art'): Plugin {
             res.end(body);
           },
           (error: unknown) => {
-            build = undefined;
+            pendingBuild = undefined;
             const message = error instanceof Error ? error.message : String(error);
             server.config.logger.error(`art: ${message}`, { timestamp: true });
             res.statusCode = 500;
