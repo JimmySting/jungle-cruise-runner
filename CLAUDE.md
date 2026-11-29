@@ -39,4 +39,4 @@ CI (`.github/workflows/ci.yml`) runs lint, format check, typecheck and tests on 
 - `src/game/`: Phaser scenes that feed input to the core and render its state. Phaser 4 only; check `phaser-v3-to-v4-migration` when unsure an API still exists.
 - `scripts/`: Node dev scripts, run directly by Node (type stripping).
 - `music/`: one folder per track, holding its generator (`generate.ts`) and the BeepBox JSON it emitted (`song.json`). Helpers live in `scripts/audio.ts`. `src/game/music.ts` globs the encoded files in `src/assets/audio/` so the build emits them hashed.
-- `art/`: `palette.txt` and one `<sprite>.grid` per sprite, the only art source. `scripts/art-plugin.ts` builds them into `atlas.png` + `atlas.json` in dev and build; never commit rendered output (ADR 0003).
+- `art/`: `palette.hex` (the palette's colours), `palette.txt` (the character map, which must cover the palette exactly) and one `<sprite>.grid` per sprite, the only art source. Only `crate.grid` may use the repair crate's accent. `scripts/art-plugin.ts` builds them into `atlas.png` + `atlas.json` in dev and build; never commit rendered output (ADR 0003).
