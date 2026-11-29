@@ -1,6 +1,6 @@
 ---
 name: pixel-art
-description: Making the game's pixel art. Use when drawing, editing or cleaning up a sprite or tile (sprite grid), or adding animation or tell frames.
+description: Making the game's pixel art. Use when drawing or cleaning up a sprite or tile (sprite grid), or adding animation or tell frames.
 ---
 
 # Pixel art
@@ -9,7 +9,7 @@ Every sprite and tile is a **sprite grid**: a text file `art/<sprite>.grid`, one
 
 Reference: [`GRID.md`](GRID.md) (file format with a worked example, the character map, every error the build enforces). Read it before writing or changing a grid.
 
-Drawing sprites in game (loading the atlas, playing animations) belongs to the `phaser-loading-assets` and `phaser-animations` skills, not here.
+Showing sprites in game (loading the atlas, playing animations) belongs to the `phaser-loading-assets` and `phaser-animations` skills, not here.
 
 ## Art rules
 
@@ -33,13 +33,13 @@ Every grid. The reasons live in `CONTEXT.md`, Art direction.
 
 ## Size table
 
-The game renders at 180 px wide and 320–400 px tall, on a 16 px tile grid, scaled up by whole numbers only. Every frame of a sprite is the size its header declares.
+The game renders at 180 px wide and 320–400 px tall, on a 16 px tile grid, scaled up by whole numbers only.
 
 | Asset                                 | Size (w × h)                       |
 | ------------------------------------- | ---------------------------------- |
 | Tile (water, bank)                    | 16 × 16                            |
 | The launch, the _Probably Fine_       | 16 × 24                            |
-| Obstacle                              | 1–2 tiles: 16 × 16 up to 32 × 32   |
+| Obstacle                              | 1–2 tiles a side (16 or 32 px)     |
 | Gag obstacle (piano, rubber duck)     | About launch-sized: 16 × 24        |
 | River between the banks (for context) | About 128 px wide, banks ≥ 16 each |
 
@@ -47,13 +47,13 @@ Sizes may be tuned during the build; when one changes, change it here too.
 
 ## Grid loop
 
-1. **Brief.** Open the grid with `#` comment lines saying what the sprite is and how it should read, as `art/launch.grid` and `art/water.grid` do. The comment is the brief the cleanup is judged against.
-2. **Draft.** Write `art/<sprite>.grid` to [`GRID.md`](GRID.md), at the size in the size table, following the art rules. Build frames after the first by copying the first and changing only the pixels that move.
+1. **Brief.** Open the grid with `#` comment lines saying what the sprite is and how it should read, as `art/water.grid` does. The comment is the brief the cleanup is judged against.
+2. **Draft.** Write `art/<sprite>.grid` following [`GRID.md`](GRID.md), at the size in the size table, following the art rules. Build frames after the first by copying the first and changing only the pixels that move.
 3. **Preview.** Run `pnpm art:preview <sprite>`. It prints the build's errors and stops, or writes every frame at 8× into `art/preview/<sprite>/` (gitignored), as `<animation>-<k>-water.png` and `<animation>-<k>-checker.png`. Open the images and check them yourself first: the silhouette reads against both backgrounds, the outline is closed, frames line up with each other, the view is 3/4.
-4. **Clean up.** Fix what you saw by editing the grid text, and rerun the preview. Then hand the human the preview paths and a line on what changed since the last round. They answer in words ("stack too short", "hull reads as a blob") or edit the grid themselves; translate their words into grid edits, rerun and hand over again. Hand cleanup is required for every asset, so this step always includes the human.
+4. **Clean up.** Fix what you saw by editing the grid text, and rerun the preview. Then hand the human the preview paths and a line on what changed since the last round. They answer in words ("stack too short", "hull reads as a blob") or edit the grid themselves; translate their words into grid edits, rerun and hand over again.
 5. **See it in game** (when the game draws the sprite). `pnpm dev` rebuilds the atlas whenever a grid changes and shows build errors in the browser's error overlay.
 
-Done when the preview runs clean and the human has approved the latest previews in so many words. A grid the human has not seen is still a draft.
+Hand cleanup is required for every asset. Done when the preview runs clean and the human has approved the latest previews in so many words. A grid the human has not seen is still a draft.
 
 ## Tell frames
 

@@ -1,13 +1,13 @@
 # Sprite grid reference
 
-`buildArt` in `scripts/art.ts` is the source of truth for everything below; `scripts/art-plugin.ts` runs it in dev and build, and `scripts/preview-art.ts` runs it for `pnpm art:preview`. `art/launch.grid` is the full-size worked example.
+`buildArt` in `scripts/art.ts` defines the grid format and every error below; `scripts/art-plugin.ts` runs it in dev and build, and `scripts/preview-art.ts` runs it for `pnpm art:preview`. `art/launch.grid` is the full-size worked example.
 
 ## Grid format
 
 One file per sprite or tile, `art/<sprite>.grid`. The file name is the sprite's name.
 
 1. **Header**, in any order:
-   - `size <w> <h>`: every frame's width and height in pixels. Exactly one.
+   - `size <w> <h>`: every frame's width and height in pixels. Required.
    - `anim <name> <frameCount> <frameRate>`: one line per animation, frame rate in frames per second. At least one. Both numbers are positive integers.
 2. **Frames**, in animation order: all of the first `anim`'s frames, then the next's. Each frame is `h` rows of exactly `w` characters, one per pixel. A blank line ends a frame.
 
@@ -15,48 +15,49 @@ Lines starting with `#` are comments, allowed anywhere. Leading and trailing spa
 
 ### Worked example
 
-An 8 × 6 rock with a one-frame `still` and a two-frame `splash` (illustrative, not a committed sprite):
+An 8 × 6 clump of reeds (a nuisance, so part of the water surface) with a two-frame `sway` loop and a one-frame `flat` (illustrative, not a committed sprite):
 
 ```text
-# Rock: a grey boulder, front face showing (3/4 view).
+# Reeds: a clump of green stems growing from the water, swaying.
 size 8 6
-anim still 1 1
-anim splash 2 6
+anim sway 2 3
+anim flat 1 1
 
-..kkkk..
-.kHHhHk.
-kHHHHHHk
-kVHHHVVk
-kVVVVVVk
-.kkkkkk.
+.g...g..
+.g..gg..
+.gg.g.g.
+..g.g.g.
+..ggGgg.
+.jjjjjj.
 
-..kkkk..
-.kHHhHk.
-kHHHHHHk
-kVHHHVVk
-kVVVVVVk
-wkkkkkkw
+..g...g.
+..g..gg.
+.gg.g.g.
+..g.g.g.
+..ggGgg.
+.jjjjjj.
 
-..kkkk..
-.kHHhHk.
-kHHHHHHk
-kVHHHVVk
-wVVVVVVw
-wwkkkkww
+........
+........
+........
+.g.g.g..
+gggGgggg
+.jjjjjj.
 ```
 
 The build keys frames by position across the whole file and animations by name:
 
-| Key               | Here                                 |
-| ----------------- | ------------------------------------ |
-| `<sprite>/<n>`    | `rock/0` (still), `rock/1`, `rock/2` |
-| `<sprite>/<anim>` | `rock/still`, `rock/splash`          |
+| Key               | Here                                   |
+| ----------------- | -------------------------------------- |
+| `<sprite>/<n>`    | `reeds/0`, `reeds/1` (sway), `reeds/2` |
+| `<sprite>/<anim>` | `reeds/sway`, `reeds/flat`             |
 
 ### Gotchas
 
 - **A comment line inside a frame ends it**, the same as a blank line, so the rows after it start a new frame. Put comments between frames only.
 - **Every frame is the same size.** A sprite whose animations need different sizes is two sprites, two files.
 - **The frame count must match exactly.** The `anim` frame counts add up to the number of frames in the file; a spare or missing frame fails the build.
+- **Hitboxes stay out of grids.** They are game logic in the core (ADR 0002); a `hitbox` header fails as `unknown header`.
 
 ## Character map
 
@@ -107,8 +108,6 @@ The build keys frames by position across the whole file and animations by name:
 | `F`  | `9a4d76` | Dark fuchsia               |
 | `a`  | `cc99ff` | Lavender: **crate accent** |
 
-The water tile is `U` with `u` ripple marks.
-
 ## Errors the build enforces
 
 Each error names its file and, where it has one, the line, as `<file>:<line>: <problem>`. The build reports every error it finds in one run, not just the first, and renders nothing until all are fixed. Where they show:
@@ -135,15 +134,25 @@ Each error names its file and, where it has one, the line, as `<file>:<line>: <p
 
 These only fail when someone edits `palette.hex` or `palette.txt`.
 
-| Error                                                              | Cause                                                                       |
-| ------------------------------------------------------------------ | --------------------------------------------------------------------------- |
-| `missing`                                                          | `palette.hex` or `palette.txt` (or, for a preview, `water.grid`) is absent. |
-| `expected "<RRGGBB>"`                                              | A `palette.hex` line that is not six hex digits.                            |
-| `duplicate <colour>`                                               | A colour twice in `palette.hex`.                                            |
-| `expected "<char> <RRGGBB>" or "<char> <RRGGBB> accent"`           | A malformed `palette.txt` line.                                             |
-| `"." is transparent`                                               | `.` given a colour.                                                         |
-| `duplicate "<char>"`                                               | A character mapped twice.                                                   |
-| `"<char>" <colour> is not in palette.hex`                          | A mapped colour outside the palette.                                        |
-| `"<char>" repeats <colour>, already "<char>"`                      | Two characters for one colour.                                              |
-| `"<char>" is a second accent; only one colour is the crate accent` | More than one `accent` line.                                                |
-| `<colour> has no character in palette.txt`                         | A palette colour left unmapped.                                             |
+| Error                                                              | Cause                                            |
+| ------------------------------------------------------------------ | ------------------------------------------------ |
+| `missing`                                                          | `palette.hex` or `palette.txt` is absent.        |
+| `expected "<RRGGBB>"`                                              | A `palette.hex` line that is not six hex digits. |
+| `duplicate <colour>`                                               | A colour twice in `palette.hex`.                 |
+| `expected "<char> <RRGGBB>" or "<char> <RRGGBB> accent"`           | A malformed `palette.txt` line.                  |
+| `"." is transparent`                                               | `.` given a colour.                              |
+| `duplicate "<char>"`                                               | A character mapped twice.                        |
+| `"<char>" <colour> is not in palette.hex`                          | A mapped colour outside the palette.             |
+| `"<char>" repeats <colour>, already "<char>"`                      | Two characters for one colour.                   |
+| `"<char>" is a second accent; only one colour is the crate accent` | More than one `accent` line.                     |
+| `<colour> has no character in palette.txt`                         | A palette colour left unmapped.                  |
+
+### Preview only
+
+`pnpm art:preview <sprite>` also reads the sprite's grid and `water.grid` directly, so it adds:
+
+| Error                                                               | Cause                                              |
+| ------------------------------------------------------------------- | -------------------------------------------------- |
+| `<sprite>.grid: missing`                                            | No grid by that name.                              |
+| `water.grid: missing`                                               | The water tile, the preview's backdrop, is absent. |
+| `"<name>" is not a sprite name; pass a grid's name without ".grid"` | The argument included `.grid` or a path.           |
