@@ -1,8 +1,8 @@
-import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { buildArt } from './art.ts';
+import { buildArt, type ArtBuild } from './art.ts';
 import { decodePng, pixelAt } from './test/decode-png.ts';
 
 const REPO_ART = join(import.meta.dirname, '..', 'art');
@@ -10,9 +10,24 @@ const TRANSPARENT = '00000000';
 
 let artDir: string;
 
+/** Builds `artDir`, failing the test if the build reports errors. */
+async function build(): Promise<ArtBuild> {
+  const result = await buildArt(artDir);
+  if (!result.ok) throw new Error(result.errors.join('\n'));
+  return result;
+}
+
+/** Builds `artDir`, failing the test if the build succeeds. */
+async function errors(): Promise<string[]> {
+  const result = await buildArt(artDir);
+  if (result.ok) throw new Error('expected the art build to fail');
+  return result.errors;
+}
+
 beforeEach(async () => {
   artDir = await mkdtemp(join(tmpdir(), 'art-'));
   await copyFile(join(REPO_ART, 'palette.txt'), join(artDir, 'palette.txt'));
+  await copyFile(join(REPO_ART, 'palette.hex'), join(artDir, 'palette.hex'));
 });
 
 afterEach(async () => {
@@ -36,7 +51,7 @@ describe('buildArt', () => {
   test('paints each frame pixel its palette colour and leaves "." transparent', async () => {
     await writeFile(join(artDir, 'flag.grid'), FLAG);
 
-    const { png, atlas } = await buildArt(artDir);
+    const { png, atlas } = await build();
     const sheet = decodePng(png);
     const f0 = atlas.frames['flag/0']!.frame;
     const f1 = atlas.frames['flag/1']!.frame;
@@ -73,7 +88,7 @@ describe('buildArt', () => {
       .filter((line) => /^[^\s#]{16}$/.test(line));
     const frameRows = [rows.slice(0, 24), rows.slice(24, 48)];
 
-    const { png, atlas } = await buildArt(artDir);
+    const { png, atlas } = await build();
     const sheet = decodePng(png);
 
     frameRows.forEach((grid, n) => {
@@ -96,7 +111,7 @@ describe('buildArt', () => {
     await writeFile(join(artDir, 'flag.grid'), FLAG);
     await copyFile(join(REPO_ART, 'launch.grid'), join(artDir, 'launch.grid'));
 
-    const { png, atlas } = await buildArt(artDir);
+    const { png, atlas } = await build();
     const sheet = decodePng(png);
     expect([sheet.width, sheet.height]).toEqual([atlas.meta.size.w, atlas.meta.size.h]);
 
@@ -124,7 +139,7 @@ describe('buildArt', () => {
     );
     await copyFile(join(REPO_ART, 'launch.grid'), join(artDir, 'launch.grid'));
 
-    const { atlas } = await buildArt(artDir);
+    const { atlas } = await build();
 
     expect(atlas.animations).toEqual([
       { key: 'duck/idle', frames: ['duck/0'], frameRate: 2 },
@@ -146,8 +161,8 @@ describe('buildArt', () => {
     await writeFile(join(artDir, 'flag.grid'), FLAG);
     await copyFile(join(REPO_ART, 'launch.grid'), join(artDir, 'launch.grid'));
 
-    const first = await buildArt(artDir);
-    const second = await buildArt(artDir);
+    const first = await build();
+    const second = await build();
 
     expect(Buffer.from(second.png).equals(Buffer.from(first.png))).toBe(true);
     expect(JSON.stringify(second.atlas)).toBe(JSON.stringify(first.atlas));
@@ -156,46 +171,131 @@ describe('buildArt', () => {
   test('rejects a character that is not in the palette', async () => {
     await writeFile(join(artDir, 'bad.grid'), 'size 2 1\nanim idle 1 1\n\nk?\n');
 
-    await expect(buildArt(artDir)).rejects.toThrow('bad.grid:4: "?" is not in the palette');
+    expect(await errors()).toEqual(['bad.grid:4: "?" is not in the palette']);
   });
 
   test('rejects header lines it does not know, such as a hitbox (ADR 0002)', async () => {
     await writeFile(join(artDir, 'bad.grid'), 'size 1 1\nanim idle 1 1\nhitbox 0 0 1 1\n\nk\n');
 
-    await expect(buildArt(artDir)).rejects.toThrow('bad.grid:3: unknown header "hitbox 0 0 1 1"');
+    expect(await errors()).toEqual(['bad.grid:3: unknown header "hitbox 0 0 1 1"']);
   });
 
-  test('accepts one palette colour marked as the repair crate accent', async () => {
+  test('accepts one palette colour marked as the accent, painted on the crate', async () => {
+    await writeFile(join(artDir, 'palette.hex'), '000000\ncc99ff\n');
     await writeFile(join(artDir, 'palette.txt'), 'k 000000\na cc99ff accent\n');
-    await writeFile(join(artDir, 'dot.grid'), 'size 2 1\nanim idle 1 1\n\nka\n');
+    await writeFile(join(artDir, 'crate.grid'), 'size 2 1\nanim idle 1 1\n\nka\n');
 
-    const { png, atlas } = await buildArt(artDir);
-    const { x, y } = atlas.frames['dot/0']!.frame;
+    const { png, atlas } = await build();
+    const { x, y } = atlas.frames['crate/0']!.frame;
 
     expect(pixelAt(decodePng(png), x + 1, y)).toBe('cc99ffff');
   });
 
+  test("rejects the repair crate's accent in any sprite but the crate", async () => {
+    await writeFile(join(artDir, 'crate.grid'), 'size 2 1\nanim idle 1 1\n\nka\n');
+    await writeFile(join(artDir, 'snake.grid'), 'size 2 2\nanim idle 1 1\n\nkk\nak\n');
+
+    expect(await errors()).toEqual([
+      `snake.grid:5: "a" is the repair crate's reserved accent; only crate.grid may use it`,
+    ]);
+  });
+
   test('rejects a second colour marked as the accent', async () => {
+    await writeFile(join(artDir, 'palette.hex'), 'cc99ff\n6dead6\n');
     await writeFile(join(artDir, 'palette.txt'), 'a cc99ff accent\nb 6dead6 accent\n');
 
-    await expect(buildArt(artDir)).rejects.toThrow(
+    expect(await errors()).toEqual([
       'palette.txt:2: "b" is a second accent; only one colour is the crate accent',
-    );
+    ]);
   });
 
   test('rejects a palette line with an unknown trailing word', async () => {
+    await writeFile(join(artDir, 'palette.hex'), '');
     await writeFile(join(artDir, 'palette.txt'), 'a cc99ff crate\n');
 
-    await expect(buildArt(artDir)).rejects.toThrow(
+    expect(await errors()).toEqual([
       'palette.txt:1: expected "<char> <RRGGBB>" or "<char> <RRGGBB> accent"',
+    ]);
+  });
+
+  test('rejects a row that is too short or too long, naming the frame', async () => {
+    await writeFile(join(artDir, 'bad.grid'), 'size 3 2\nanim idle 2 1\n\nkkk\nkk\n\nkkk\nkkkk\n');
+
+    expect(await errors()).toEqual([
+      'bad.grid:5: frame bad/0 row 2 is 2 wide, expected 3',
+      'bad.grid:8: frame bad/1 row 2 is 4 wide, expected 3',
+    ]);
+  });
+
+  test('rejects a frame of the wrong height, naming the frame', async () => {
+    await writeFile(join(artDir, 'bad.grid'), 'size 1 2\nanim idle 3 1\n\nk\nk\n\nk\n\nk\nk\nk\n');
+
+    expect(await errors()).toEqual([
+      'bad.grid:7: frame bad/1 has 1 row, expected 2',
+      'bad.grid:9: frame bad/2 has 3 rows, expected 2',
+    ]);
+  });
+
+  test("rejects a frame count that doesn't match the header's animations", async () => {
+    await writeFile(join(artDir, 'few.grid'), 'size 1 1\nanim idle 1 1\nanim swim 2 8\n\nk\n\nk\n');
+    await writeFile(
+      join(artDir, 'many.grid'),
+      '# extra frame\nsize 1 1\nanim idle 1 1\n\nk\n\nk\n',
     );
+
+    expect(await errors()).toEqual([
+      'few.grid:2: has 2 frames, anims need 3',
+      'many.grid:3: has 2 frames, anims need 1',
+    ]);
+  });
+
+  test('reports every error in one run, across files, not just the first', async () => {
+    await writeFile(join(artDir, 'a.grid'), 'size 2 1\nanim idle 1 1\n\nk?\n');
+    await writeFile(join(artDir, 'b.grid'), 'size 2 2\nanim idle 1 1\n\n!k\nk$\n');
+
+    expect(await errors()).toEqual([
+      'a.grid:4: "?" is not in the palette',
+      'b.grid:4: "!" is not in the palette',
+      'b.grid:5: "$" is not in the palette',
+    ]);
+  });
+
+  test('rejects a character map that misses a palette colour', async () => {
+    await writeFile(join(artDir, 'palette.hex'), '10121c\nec273f\nFFFFFF\n');
+    await writeFile(join(artDir, 'palette.txt'), '# no white\nk 10121c\nr EC273F\n');
+
+    expect(await errors()).toEqual(['palette.hex:3: ffffff has no character in palette.txt']);
+  });
+
+  test('rejects a character map that adds a colour, or maps one colour twice', async () => {
+    await writeFile(join(artDir, 'palette.hex'), '10121c\n');
+    await writeFile(join(artDir, 'palette.txt'), 'k 10121c\nz 123456\nK 10121C\n');
+
+    expect(await errors()).toEqual([
+      'palette.txt:2: "z" 123456 is not in palette.hex',
+      'palette.txt:3: "K" repeats 10121c, already "k"',
+    ]);
+  });
+
+  test('reports a missing palette file instead of throwing', async () => {
+    await unlink(join(artDir, 'palette.hex'));
+
+    expect(await errors()).toEqual(['palette.hex: missing']);
+  });
+
+  test('the committed character map covers the committed palette exactly', async () => {
+    const hexes = (await readFile(join(REPO_ART, 'palette.hex'), 'utf8')).trim().split('\n');
+
+    expect(hexes).toHaveLength(42); // Lospec500 (#47)
+    expect(hexes).toContain('cc99ff');
+    await build();
   });
 
   test('ignores hidden files, such as editor temp copies of a grid', async () => {
     await writeFile(join(artDir, 'flag.grid'), FLAG);
     await writeFile(join(artDir, '.!123!flag.grid'), 'half-written');
 
-    const { atlas } = await buildArt(artDir);
+    const { atlas } = await build();
 
     expect(atlas.animations.map((a) => a.key)).toEqual(['flag/wave']);
   });
