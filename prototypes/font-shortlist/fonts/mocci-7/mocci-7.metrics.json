@@ -1,0 +1,17 @@
+{
+  "name": "mocci-7",
+  "source": "dogicapixel.ttf",
+  "unitsPerEm": 800,
+  "unitsPerPixel": 100,
+  "missingAscii": [],
+  "blankAscii": [],
+  "capHeight": 7,
+  "xHeight": 6,
+  "ascenderHeight": 7,
+  "descenderDepth": 1,
+  "lineHeight": 9,
+  "monospace": false,
+  "advances": [3, 4, 5, 6, 7, 8, 9],
+  "digitAdvance": 7,
+  "spaceAdvance": 4
+}

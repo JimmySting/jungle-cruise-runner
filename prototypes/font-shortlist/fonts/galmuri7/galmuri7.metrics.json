@@ -1,0 +1,17 @@
+{
+  "name": "galmuri7",
+  "source": "Galmuri7.ttf",
+  "unitsPerEm": 800,
+  "unitsPerPixel": 100,
+  "missingAscii": [],
+  "blankAscii": [],
+  "capHeight": 7,
+  "xHeight": 5,
+  "ascenderHeight": 7,
+  "descenderDepth": 1,
+  "lineHeight": 9,
+  "monospace": false,
+  "advances": [2, 3, 4, 5, 6, 7],
+  "digitAdvance": 5,
+  "spaceAdvance": 3
+}

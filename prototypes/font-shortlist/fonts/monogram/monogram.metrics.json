@@ -1,0 +1,17 @@
+{
+  "name": "monogram",
+  "source": "monogram-monogram.ttf",
+  "unitsPerEm": 1024,
+  "unitsPerPixel": 64,
+  "missingAscii": [],
+  "blankAscii": [],
+  "capHeight": 7,
+  "xHeight": 5,
+  "ascenderHeight": 7,
+  "descenderDepth": 2,
+  "lineHeight": 10,
+  "monospace": true,
+  "advances": [6],
+  "digitAdvance": 6,
+  "spaceAdvance": 6
+}

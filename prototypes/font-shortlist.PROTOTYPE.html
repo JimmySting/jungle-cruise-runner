@@ -1,0 +1,56 @@
+<!doctype html>
+<!-- PROTOTYPE. Font shortlist specimens for issue #44. Run `pnpm dev` and open
+     http://localhost:8080/jungle-cruise-runner/prototypes/font-shortlist.PROTOTYPE.html -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Font shortlist (prototype)</title>
+    <style>
+      body {
+        margin: 16px;
+        background: #15130f;
+        color: #f4e9c8;
+        font:
+          14px/1.4 system-ui,
+          sans-serif;
+      }
+      section {
+        margin-bottom: 32px;
+      }
+      .row {
+        display: flex;
+        gap: 24px;
+        align-items: flex-start;
+      }
+      figure {
+        margin: 0;
+      }
+      img {
+        display: block;
+        image-rendering: pixelated;
+      }
+      .phaser-host {
+        position: absolute;
+        left: -10000px;
+      }
+      dl.facts {
+        max-width: 260px;
+      }
+      dt {
+        font-weight: 600;
+      }
+      dd {
+        margin: 0 0 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Font shortlist (prototype, issue #44)</h1>
+    <p>
+      Each panel is Phaser 4 BitmapText at the game's native 180 px width, drawn from the converted
+      PNG + XML. Red lines mark where water starts; HUD text must stay on the bank.
+    </p>
+    <div id="specimens"></div>
+    <script type="module" src="./font-shortlist/specimen.js"></script>
+  </body>
+</html>
