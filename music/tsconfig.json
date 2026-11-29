@@ -1,0 +1,5 @@
+{
+  // Track generators, run directly by Node like scripts/.
+  "extends": "../scripts/tsconfig.json",
+  "include": ["."]
+}

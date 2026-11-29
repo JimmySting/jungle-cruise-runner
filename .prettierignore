@@ -3,3 +3,5 @@ pnpm-lock.yaml
 .claude
 playwright-report
 test-results
+# Emitted by each track generator.
+music/*/song.json

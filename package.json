@@ -11,13 +11,14 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc && tsc -p e2e && tsc -p scripts",
+    "typecheck": "tsc && tsc -p e2e && tsc -p scripts && tsc -p music",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:smoke": "playwright test -c e2e",
-    "skills:sync": "node scripts/sync-phaser-skills.ts"
+    "skills:sync": "node scripts/sync-phaser-skills.ts",
+    "audio:encode": "node scripts/encode-audio.ts"
   },
   "dependencies": {
     "phaser": "~4.2.1"
@@ -26,6 +27,7 @@
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.65.1",
     "@types/node": "^24.19.4",
+    "beepbox": "~4.2.0",
     "eslint": "^10.16.0",
     "eslint-config-prettier": "^10.1.9",
     "prettier": "^3.10.1",

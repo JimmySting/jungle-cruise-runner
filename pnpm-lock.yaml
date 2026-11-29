@@ -198,6 +198,9 @@ importers:
       '@types/node':
         specifier: ^24.19.4
         version: 24.19.4
+      beepbox:
+        specifier: ~4.2.0
+        version: 4.2.0
       eslint:
         specifier: ^10.16.0
         version: 10.16.0
@@ -536,6 +539,9 @@ packages:
   balanced-match@4.0.4:
     resolution: {integrity: sha512-BLrgEcRTwX2o6gGxGOCNyMvGSp35YofuYzw9h1IMTRmKqttAZZVU67bdb9Pr2vUHA8+j3i2tJfjO6C6+4myGTA==}
     engines: {node: 18 || 20 || >=22}
+
+  beepbox@4.2.0:
+    resolution: {integrity: sha512-OQ1woUdH1MgPUYsQWrsJ/4v7f7NuY5OY76LksqP/Z2Yu/zb0mKLgPxqsEhqLyXXRCb4uYURQjeykcLY03qlt3w==}
 
   brace-expansion@5.1.0:
     resolution: {integrity: sha512-aa11Dv491GKnYqxaul3aRJ0szew7yMJMfZPnqD44NjGrZXoj62l41OEDDpdpC4eE2P88vBFfLuSyRhpG91NUvg==}
@@ -1333,6 +1339,8 @@ snapshots:
   assertion-error@2.0.1: {}
 
   balanced-match@4.0.4: {}
+
+  beepbox@4.2.0: {}
 
   brace-expansion@5.1.0:
     dependencies:
