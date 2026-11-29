@@ -1,0 +1,35 @@
+# Stand-in palette: Endesga 32 (https://lospec.com/palette-list/endesga-32),
+# as the prototypes used, until the real pick lands (issue #47).
+# One line per colour: <character> <RRGGBB>. "." is reserved for transparent.
+k 181425
+n 262b44
+w ffffff
+c ead4aa
+t e4a672
+b b86f50
+d 733e39
+D 3e2731
+r e43b44
+R a22633
+y feae34
+o f77622
+Y fee761
+g 63c74d
+G 3e8948
+h 265c42
+H 193c3e
+B 124e89
+u 0099db
+U 2ce8f5
+s c0cbdc
+S 8b9bb4
+m 5a6988
+M 3a4466
+p 68386c
+P b55088
+f f6757a
+e e8b796
+E c28569
+x be4a2f
+X d77643
+z ff0044
