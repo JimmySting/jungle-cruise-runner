@@ -5,6 +5,10 @@ import { GAME_TITLE } from '../../core';
 const ATLAS = 'atlas';
 /** Stand-in sprite proving the art path; replaced when the run scene lands. */
 const STAND_IN = 'launch';
+/** Display scale of the stand-in, so one sprite pixel is this many screen pixels. */
+const SCALE = 8;
+/** Time between bob steps; each step moves the launch by one whole sprite pixel. */
+const BOB_MS = 250;
 
 /** Animation as the art build writes it into the atlas JSON. */
 interface AtlasAnimation {
@@ -46,9 +50,15 @@ export class Placeholder extends Scene {
         color: '#f4e9c8',
       })
       .setOrigin(0.5);
-    this.add
+    const launch = this.add
       .sprite(width / 2, (height * 2) / 3, ATLAS, `${STAND_IN}/0`)
-      .setScale(8)
-      .play(`${STAND_IN}/bob`);
+      .setScale(SCALE);
+    // The bob is a code effect, not a drawn frame: one sprite pixel down, then back.
+    const restY = launch.y;
+    this.time.addEvent({
+      delay: BOB_MS,
+      loop: true,
+      callback: () => launch.setY(launch.y === restY ? restY + SCALE : restY),
+    });
   }
 }

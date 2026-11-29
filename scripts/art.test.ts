@@ -93,7 +93,7 @@ describe('buildArt', () => {
     const rows = (await readFile(join(REPO_ART, 'launch.grid'), 'utf8'))
       .split('\n')
       .filter((line) => /^[^\s#]{16}$/.test(line));
-    const frameRows = [rows.slice(0, 24), rows.slice(24, 48)];
+    const frameRows = [rows.slice(0, 24)];
 
     const { png, atlas } = await build();
     const sheet = decodePng(png);
@@ -151,7 +151,7 @@ describe('buildArt', () => {
     expect(atlas.animations).toEqual([
       { key: 'duck/idle', frames: ['duck/0'], frameRate: 2 },
       { key: 'duck/squeak', frames: ['duck/1', 'duck/2', 'duck/3'], frameRate: 12 },
-      { key: 'launch/bob', frames: ['launch/0', 'launch/1'], frameRate: 4 },
+      { key: 'launch/still', frames: ['launch/0'], frameRate: 1 },
     ]);
     expect(Object.keys(atlas.frames).sort()).toEqual([
       'duck/0',
@@ -159,7 +159,6 @@ describe('buildArt', () => {
       'duck/2',
       'duck/3',
       'launch/0',
-      'launch/1',
     ]);
     expect(atlas.meta.image).toBe('atlas.png');
   });
