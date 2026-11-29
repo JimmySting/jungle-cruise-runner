@@ -29,6 +29,7 @@ Toolchain: Node from `.nvmrc`, pnpm from `packageManager` (via Corepack).
 - `pnpm test:smoke`: Playwright smoke test (Chromium) of the production build in `dist/`, served at `/jungle-cruise-runner/`. Run `pnpm build` first. One-time setup: `pnpm exec playwright install chromium`.
 - `node music/<track>/generate.ts`: run a track's generator. Rewrites `music/<track>/song.json` and prints a `beepbox.co/#…` link to listen to it.
 - `pnpm audio:encode <track>`: local only, needs ffmpeg (`brew install ffmpeg`). Encodes `music/wav/<track>.wav` (exported by hand from BeepBox from bar 1 with the intro, one loop and no outro; gitignored) into `src/assets/audio/<track>.webm` (Opus) and `.mp3`, plus `<track>.loop.json` with the loop points from `song.json`. Commit those three files; CI never runs ffmpeg.
+- `pnpm art:preview <sprite>`: renders every frame of `art/<sprite>.grid` at 8×, once over a water tile and once over a checkerboard, into `art/preview/<sprite>/` (gitignored). Review it, then clean up by editing the grid text and rerunning.
 - `pnpm sfx:links`: print a ZzFX designer link for every named sound in `src/game/sfx.ts`. Open one, tweak it in the designer, and paste the array back into `sfx.ts`.
 - `pnpm skills:sync`: vendor Phaser's first-party skills from the installed package into `.claude/skills/phaser-*` (physics skills excluded). Run by hand after bumping Phaser and commit the output; see `.claude/skills/PHASER-SKILLS.md`.
 

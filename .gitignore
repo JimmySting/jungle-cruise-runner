@@ -6,3 +6,5 @@ playwright-report
 test-results
 # Hand-exported BeepBox WAVs; only the encoded files are committed.
 music/wav/
+# Sprite previews from pnpm art:preview; rendered art is never committed (ADR 0003).
+art/preview/

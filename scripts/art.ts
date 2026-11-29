@@ -103,19 +103,8 @@ export async function buildArt(artDir: string): Promise<ArtResult> {
   const errors: string[] = [];
   const report: Report = (where, problem) => errors.push(`${where}: ${problem}`);
 
-  const readRequired = async (file: string) => {
-    try {
-      return await readFile(join(artDir, file), 'utf8');
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-      report(file, 'missing');
-      return undefined;
-    }
-  };
-  const paletteText = await readRequired(PALETTE_FILE);
-  const charMapText = await readRequired(CHAR_MAP_FILE);
-  if (paletteText === undefined || charMapText === undefined) return { ok: false, errors };
-  const charMap = parseCharMap(charMapText, parsePalette(paletteText, report), report);
+  const charMap = await loadCharMap(artDir, report);
+  if (!charMap) return { ok: false, errors };
   const gridFiles = (await readdir(artDir)).filter(isGridFile).sort();
   const texts = await Promise.all(gridFiles.map((file) => readFile(join(artDir, file), 'utf8')));
   // Parse in file order once all reads land, so errors come in a stable order.
@@ -127,6 +116,101 @@ export async function buildArt(artDir: string): Promise<ArtResult> {
     sprites.filter((s) => s !== undefined),
     charMap.rgba,
   );
+}
+
+/** One preview image, named `<animation>-<k>-<background>.png`. */
+export interface PreviewImage {
+  file: string;
+  png: Uint8Array;
+}
+
+export type PreviewResult = { ok: true; images: PreviewImage[] } | ArtErrors;
+
+/** The sprite whose first frame is tiled behind the sprite in the water preview. */
+const WATER_SPRITE = 'water';
+/** Scale and transparent-pixel margin (in sprite pixels) of every preview. */
+const PREVIEW_SCALE = 8;
+const PREVIEW_MARGIN = 4;
+/** Checkerboard cells, one per sprite pixel, light where x + y is even. Not palette colours. */
+const CHECKER_LIGHT: Rgba = [0xe0, 0xe0, 0xe0, 0xff];
+const CHECKER_DARK: Rgba = [0xa0, 0xa0, 0xa0, 0xff];
+
+/**
+ * Renders every frame of the sprite `name` in `artDir` at 8×, once over the
+ * water tile (`water.grid`) and once over a checkerboard, with a margin so
+ * the silhouette's edge shows against both. Bad input gives the art build's
+ * own errors, every one found, and no images.
+ */
+export async function previewSprite(artDir: string, name: string): Promise<PreviewResult> {
+  const file = name + GRID_EXT;
+  if (!isGridFile(file) || basename(file) !== file) {
+    return {
+      ok: false,
+      errors: [`"${name}" is not a sprite name; pass a grid's name without "${GRID_EXT}"`],
+    };
+  }
+  const errors: string[] = [];
+  const report: Report = (where, problem) => errors.push(`${where}: ${problem}`);
+
+  const charMap = await loadCharMap(artDir, report);
+  const spriteText = await readRequired(artDir, file, report);
+  const waterText =
+    name === WATER_SPRITE
+      ? spriteText
+      : await readRequired(artDir, WATER_SPRITE + GRID_EXT, report);
+  if (!charMap || spriteText === undefined || waterText === undefined) return { ok: false, errors };
+  const sprite = parseGrid(name, spriteText, charMap, report);
+  const water =
+    name === WATER_SPRITE ? sprite : parseGrid(WATER_SPRITE, waterText, charMap, report);
+  if (errors.length > 0 || !sprite || !water) return { ok: false, errors };
+
+  const palette = charMap.rgba;
+  const w = (sprite.width + 2 * PREVIEW_MARGIN) * PREVIEW_SCALE;
+  const h = (sprite.height + 2 * PREVIEW_MARGIN) * PREVIEW_SCALE;
+  const backgrounds: Record<string, () => Uint8Array> = {
+    water: () => tiled(w, h, water.frames[0]!, palette),
+    checker: () => checkerboard(w, h),
+  };
+
+  const images: PreviewImage[] = [];
+  let frameIndex = 0;
+  for (const anim of sprite.animations) {
+    for (let k = 0; k < anim.frameCount; k++, frameIndex++) {
+      const rows = sprite.frames[frameIndex]!;
+      for (const [background, draw] of Object.entries(backgrounds)) {
+        const rgba = draw();
+        paint(rgba, w, PREVIEW_MARGIN, PREVIEW_MARGIN, rows, palette, PREVIEW_SCALE);
+        images.push({ file: `${anim.name}-${k}-${background}.png`, png: encodePng(w, h, rgba) });
+      }
+    }
+  }
+  return { ok: true, images };
+}
+
+/** Reads `artDir/file`, reporting it as missing instead of throwing. */
+async function readRequired(
+  artDir: string,
+  file: string,
+  report: Report,
+): Promise<string | undefined> {
+  try {
+    return await readFile(join(artDir, file), 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    report(file, 'missing');
+    return undefined;
+  }
+}
+
+/**
+ * Reads the palette and character map and checks one against the other.
+ * `undefined` only when either file is missing; other problems are reported.
+ */
+async function loadCharMap(artDir: string, report: Report): Promise<CharMap | undefined> {
+  const paletteText = await readRequired(artDir, PALETTE_FILE, report);
+  const charMapText = await readRequired(artDir, CHAR_MAP_FILE, report);
+  if (paletteText === undefined || charMapText === undefined) return undefined;
+  return parseCharMap(charMapText, parsePalette(paletteText, report), report);
 }
 
 /** Each palette colour, lowercase, mapped to the 0-based line it is on. */
@@ -306,6 +390,60 @@ function positiveInt(text: string, where: string, report: Report): number {
 }
 
 /** One shelf per sprite (sorted by name), its frames left to right. */
+/**
+ * Paints `rows` of palette characters into an RGBA buffer `stride` pixels
+ * wide, top-left at sprite pixel (x, y), each pixel a `scale`×`scale` block.
+ * "." leaves what is underneath. Rows must already be checked against the palette.
+ */
+function paint(
+  rgba: Uint8Array,
+  stride: number,
+  x: number,
+  y: number,
+  rows: readonly string[],
+  palette: Map<string, Rgba>,
+  scale = 1,
+): void {
+  rows.forEach((row, dy) => {
+    [...row].forEach((char, dx) => {
+      if (char === TRANSPARENT) return;
+      const colour = palette.get(char)!;
+      for (let by = 0; by < scale; by++) {
+        const start = (((y + dy) * scale + by) * stride + (x + dx) * scale) * 4;
+        for (let bx = 0; bx < scale; bx++) rgba.set(colour, start + bx * 4);
+      }
+    });
+  });
+}
+
+/** `w`×`h` output pixels covered with `tile` at preview scale, repeating from the top-left. */
+function tiled(
+  w: number,
+  h: number,
+  tile: readonly string[],
+  palette: Map<string, Rgba>,
+): Uint8Array {
+  const rgba = new Uint8Array(w * h * 4);
+  const tileW = tile[0]!.length;
+  const rows = Array.from({ length: h / PREVIEW_SCALE }, (_, y) => {
+    const tileRow = tile[y % tile.length]!;
+    return Array.from({ length: w / PREVIEW_SCALE }, (_, x) => tileRow[x % tileW]!).join('');
+  });
+  paint(rgba, w, 0, 0, rows, palette, PREVIEW_SCALE);
+  return rgba;
+}
+
+function checkerboard(w: number, h: number): Uint8Array {
+  const rgba = new Uint8Array(w * h * 4);
+  for (let py = 0; py < h; py++) {
+    for (let px = 0; px < w; px++) {
+      const even = (Math.floor(px / PREVIEW_SCALE) + Math.floor(py / PREVIEW_SCALE)) % 2 === 0;
+      rgba.set(even ? CHECKER_LIGHT : CHECKER_DARK, (py * w + px) * 4);
+    }
+  }
+  return rgba;
+}
+
 function pack(sprites: Sprite[], palette: Map<string, Rgba>): ArtBuild {
   const sheetWidth = Math.max(
     1,
@@ -331,12 +469,7 @@ function pack(sprites: Sprite[], palette: Map<string, Rgba>): ArtBuild {
         spriteSourceSize: { x: 0, y: 0, w, h },
         sourceSize: { w, h },
       };
-      rows.forEach((row, dy) => {
-        [...row].forEach((char, dx) => {
-          if (char === TRANSPARENT) return;
-          rgba.set(palette.get(char)!, ((y + dy) * sheetWidth + x + dx) * 4);
-        });
-      });
+      paint(rgba, sheetWidth, x, y, rows, palette);
     });
 
     let first = 0;
