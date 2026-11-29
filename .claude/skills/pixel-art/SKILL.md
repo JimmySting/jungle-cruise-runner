@@ -17,12 +17,12 @@ Every grid. The reasons live in `CONTEXT.md`, Art direction.
 
 - **One locked palette.** Only characters from the character map, plus `.` for transparent. Zones get their look from a subset of the palette or a tint in code, never from new colours.
 - **Top-down 3/4 view.** Water and banks are flat. Objects (animals, rocks, trees, gags) show a little of their front face so they read as what they are. The launch's bow points up-screen.
-- **Code does effects.** Anything code can do (flash, shake, tint, bob, particles) is done in code, not drawn. Steam puffs are particles; the hit flash and wobble are code.
+- **Code does effects.** Anything code can do (flash, shake, tint, bob, particles) is done in code, not drawn. The launch is one frame bobbed 1 px in code; steam puffs are particles; the hit flash and wobble are code. Code effects move in whole pixels, so they stay crisp when scaled.
 - **Small animation budget.** Frame counts per animation:
 
   | Animation      | Frames |
   | -------------- | ------ |
-  | Launch bob     | 2      |
+  | Launch         | 1      |
   | Obstacle loop  | 2–4    |
   | Tell           | 2–3    |
   | Slapstick beat | 4–6    |

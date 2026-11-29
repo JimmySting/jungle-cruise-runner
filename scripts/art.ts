@@ -40,7 +40,7 @@ export interface AtlasFrame {
 }
 
 export interface AtlasAnimation {
-  /** `<sprite>/<animation>`, e.g. `launch/bob`. */
+  /** `<sprite>/<animation>`, e.g. `launch/still`. */
   key: string;
   /** Frame keys in play order. */
   frames: string[];
