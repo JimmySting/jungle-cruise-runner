@@ -5,3 +5,5 @@ playwright-report
 test-results
 # Emitted by each track generator.
 music/*/song.json
+# Vendored ZzFX, kept byte-for-byte as upstream ships it.
+src/game/vendor

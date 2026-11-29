@@ -29,6 +29,7 @@ Toolchain: Node from `.nvmrc`, pnpm from `packageManager` (via Corepack).
 - `pnpm test:smoke`: Playwright smoke test (Chromium) of the production build in `dist/`, served at `/jungle-cruise-runner/`. Run `pnpm build` first. One-time setup: `pnpm exec playwright install chromium`.
 - `node music/<track>/generate.ts`: run a track's generator. Rewrites `music/<track>/song.json` and prints a `beepbox.co/#…` link to listen to it.
 - `pnpm audio:encode <track>`: local only, needs ffmpeg (`brew install ffmpeg`). Encodes `music/wav/<track>.wav` (exported by hand from BeepBox from bar 1 with the intro, one loop and no outro; gitignored) into `src/assets/audio/<track>.webm` (Opus) and `.mp3`, plus `<track>.loop.json` with the loop points from `song.json`. Commit those three files; CI never runs ffmpeg.
+- `pnpm sfx:links`: print a ZzFX designer link for every named sound in `src/game/sfx.ts`. Open one, tweak it in the designer, and paste the array back into `sfx.ts`.
 - `pnpm skills:sync`: vendor Phaser's first-party skills from the installed package into `.claude/skills/phaser-*` (physics skills excluded). Run by hand after bumping Phaser and commit the output; see `.claude/skills/PHASER-SKILLS.md`.
 
 CI (`.github/workflows/ci.yml`) runs lint, format check, typecheck and tests on every PR and push to `main`, plus a `build` job whose `dist/` artifact the `smoke` job runs `test:smoke` against.
@@ -39,4 +40,5 @@ CI (`.github/workflows/ci.yml`) runs lint, format check, typecheck and tests on 
 - `src/game/`: Phaser scenes that feed input to the core and render its state. Phaser 4 only; check `phaser-v3-to-v4-migration` when unsure an API still exists.
 - `scripts/`: Node dev scripts, run directly by Node (type stripping).
 - `music/`: one folder per track, holding its generator (`generate.ts`) and the BeepBox JSON it emitted (`song.json`). Helpers live in `scripts/audio.ts`. `src/game/music.ts` globs the encoded files in `src/assets/audio/` so the build emits them hashed.
+- `src/game/sfx.ts`: every SFX as a named ZzFX parameter array, rendered at runtime by the vendored `src/game/vendor/zzfx.js` (no SFX audio files).
 - `art/`: `palette.txt` and one `<sprite>.grid` per sprite, the only art source. `scripts/art-plugin.ts` builds them into `atlas.png` + `atlas.json` in dev and build; never commit rendered output (ADR 0003).
