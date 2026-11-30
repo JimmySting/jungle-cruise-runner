@@ -202,7 +202,7 @@ Decided in [What are the game flow screens and HUD?](https://github.com/JimmySti
 - **HUD:** a thin top strip that sits only over the bank columns, never over the 128 px of water.
   - **Left bank:** hull as 3 small lifebuoy pips.
   - **Right bank:** current distance in whole metres, no space ("1240m"), right-aligned in Galmuri7.
-  - **Known limit:** "1234m" fits the 26 px right-bank slot only up to 9,999 m ("12400m" is 30 px). Resolve before ranks and the incident report land.
+  - **Past 9,999 m** the "m" is dropped ("12400"), so the 26 px right-bank slot fits up to 99,999. The incident report always shows the unit.
   - No high score during the run; a one-time "NEW RECORD" flash shows when it is passed. The bottom of the screen stays clear for the thumb.
 - **Rejected:** a pause feature (with its overlay, countdown resume and pause button), resuming instantly after the tab returns, ending the run when the tab is hidden, playing letterboxed in landscape, a separate tap-to-enable-sound step, a countdown before each run, a high score in the in-run HUD, a bottom HUD strip, extra stats on the report, joke distance units.
 
