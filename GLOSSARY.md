@@ -47,9 +47,19 @@
 - **Hold**: the run freezing because the player looked away (tab hidden, focus lost, phone turned to landscape). Not a pause; the player can't choose it, and it ends on the next input.
 - **Hit**: a hazard touching the launch's hitbox outside the grace period. Costs one hull.
 - **Grace period**: the short window after a hit when the launch blinks and can't be hit again.
+- **Hitstop**: the moment the whole world freezes on a hit, river and distance included.
+- **Knockback**: the shove that sends the launch away from the hazard that hit it, which its drift then carries.
 - **Spent**: a hazard that has already hit the launch. It can never deal damage again.
 - **Hit reaction**: a spent hazard's comic exit in character (rock cracks, log spins away, crocodile dives). Purely visual.
 - **Damage state**: how the launch looks at its current hull — patched and puffing at 2, dented, leaning and smoking at 1.
 - **Pickup**: something on the river the launch wants to touch. Not an obstacle. The repair crate is the only one.
 - **Repair crate**: the pickup. A floating "SPARES (ASSORTED)" crate that restores one hull, never above three.
+- **Sinking beat**: the short scene after the third hit where the launch sinks and the river slows to a stop. Input is locked and distance is already final.
+- **Again**: the action on the incident report that starts a new run in place, without going back to the title screen.
+- **Input lockout**: the moment after the incident report appears when no input counts, so the report can't be skipped by accident.
+- **High score**: the longest distance from any earlier run on this device, in whole metres.
+- **New record**: beating an existing high score. Shown once during the run and stamped on the incident report. A first-ever run sets the high score without being a new record.
+- **First-run hint**: the one-line control hint shown during the first run on a device, worded for the control the player started with.
+- **Music and SFX toggles**: the player's two saved on/off audio settings, on the title screen and incident report.
+- **Mute**: a quick silence for everything, `M` on desktop. It lasts until toggled back or the page closes, and never changes the toggles.
 - **MVP**: the first playable release. What it includes is set in the spec; everything else is deferred, not dropped.
