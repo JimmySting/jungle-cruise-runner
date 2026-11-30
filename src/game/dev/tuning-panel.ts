@@ -30,6 +30,18 @@ const SLIDERS: readonly Slider[] = [
   { key: 'fullSteerDistance', label: 'Full-steer distance (px)', min: 1, max: 80, step: 1 },
   { key: 'scrollSpeed', label: 'Scroll speed (px/s)', min: 0, max: 200, step: 1 },
   { key: 'bankBounce', label: 'Bank bounce (×)', min: 0, max: 1, step: 0.05 },
+  { key: 'launchHitboxInset', label: 'Launch hitbox inset (px)', min: 0, max: 8, step: 0.5 },
+  { key: 'rockHitboxInset', label: 'Rock hitbox inset (px)', min: 0, max: 8, step: 0.5 },
+  { key: 'rockGapMin', label: 'Rock gap min (px)', min: 0, max: 300, step: 2 },
+  { key: 'rockGapMax', label: 'Rock gap max (px)', min: 0, max: 300, step: 2 },
+  { key: 'warmupDuration', label: 'Warm-up duration (s)', min: 0, max: 6, step: 0.1 },
+  {
+    key: 'warmupRockFreeDistance',
+    label: 'Warm-up rock-free distance (m)',
+    min: 0,
+    max: 200,
+    step: 1,
+  },
 ];
 
 const STYLE = `

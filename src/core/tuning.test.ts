@@ -13,6 +13,12 @@ const TUNING: Tuning = {
   dragGain: 1.2,
   fullSteerDistance: 20,
   reachBottomMargin: 32,
+  launchHitboxInset: 2,
+  rockHitboxInset: 3,
+  rockGapMin: 36,
+  rockGapMax: 96,
+  warmupDuration: 2,
+  warmupRockFreeDistance: 30,
 };
 
 describe('formatTuning', () => {
@@ -28,6 +34,12 @@ describe('formatTuning', () => {
   dragGain: 1.2,
   fullSteerDistance: 20,
   reachBottomMargin: 32,
+  launchHitboxInset: 2,
+  rockHitboxInset: 3,
+  rockGapMin: 36,
+  rockGapMax: 96,
+  warmupDuration: 2,
+  warmupRockFreeDistance: 30,
 };
 `,
     );
