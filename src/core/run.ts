@@ -1,36 +1,140 @@
 // The run: one trip down the river (GLOSSARY.md). Stepped one fixed tick at a
-// time by the scene. For now it only scrolls the river; later tickets grow it.
+// time by the scene: scrolls the river and moves the launch inside the Reach.
+
+import { MIN_VIEW_HEIGHT, VIEW_WIDTH } from './view';
 
 /** Length of one fixed step, in seconds. */
 export const TICK = 1 / 60;
+
+/** Width of each bank in native px; the water between them is 128 px. */
+export const BANK_WIDTH = 26;
+/** Gap between the view's top edge and the top of the Reach, in native px. */
+export const REACH_TOP_MARGIN = 48;
+
+/** Where the launch starts, as a share of the view height up from the bottom. */
+const START_HEIGHT = 1 / 4;
+
+/** The launch's sprite size in native px; the Reach keeps all of it on the water. */
+export const LAUNCH_WIDTH = 16;
+export const LAUNCH_HEIGHT = 24;
 
 /** Values that set the run's feel, tuned on phones. */
 export interface Tuning {
   /** How fast the river moves past the screen, in native px per second. */
   scrollSpeed: number;
+  /** How fast full steering speeds the launch up, in px/s². */
+  acceleration: number;
+  /** Fraction of the launch's own velocity bled off per second. */
+  drag: number;
+  /** Most the launch's own speed can be, in px/s. The current comes on top. */
+  topSpeed: number;
+  /** Current: the river's push on the launch toward the bottom of the screen, in px/s. */
+  current: number;
+  /** Share of the launch's speed into an edge of the Reach that it bounces back with. */
+  bankBounce: number;
+  /** Drag steering: launch px of target offset per px of thumb movement. */
+  dragGain: number;
+  /** Drag steering: how far, in px, the launch must be from its target for full steering. */
+  fullSteerDistance: number;
 }
 
 /** Committed defaults; final values come from phone testing. */
 export const DEFAULT_TUNING: Readonly<Tuning> = {
   scrollSpeed: 70,
+  acceleration: 220,
+  drag: 2.2,
+  topSpeed: 110,
+  current: 35,
+  bankBounce: 0.3,
+  dragGain: 1.2,
+  fullSteerDistance: 20,
 };
+
+/** Steering input, each axis -1..1. `y` is +1 for up-screen. */
+export interface Steer {
+  x: number;
+  y: number;
+}
+
+/** The launch's centre and its own velocity (not counting the current), in native px and px/s. */
+export interface Launch {
+  /** From the view's left edge. */
+  readonly x: number;
+  /** Up from the view's bottom edge, so a view-height change never moves it. */
+  readonly y: number;
+  /** Own velocity, rightward. */
+  readonly vx: number;
+  /** Own velocity, up-screen. The current is a separate push on top of it. */
+  readonly vy: number;
+}
 
 export interface Run {
   /** Total river scrolled since the start, in native px. Distance (GLOSSARY.md) will be this in metres. */
   readonly scroll: number;
-  /** Advances the run by one `TICK`. */
-  step(): void;
+  readonly launch: Launch;
+  /** Advances the run by one `TICK`, steering with `steer`. */
+  step(steer?: Steer): void;
+  /** Moves the top of the Reach for a new view height; the launch keeps its distance from the bottom. */
+  setViewHeight(viewHeight: number): void;
 }
 
-export const createRun = (tuning: Partial<Tuning> = {}): Run => {
-  const { scrollSpeed } = { ...DEFAULT_TUNING, ...tuning };
+export interface RunOptions {
+  /** Height of the view in native px; sets the top of the Reach. */
+  viewHeight?: number;
+  tuning?: Partial<Tuning>;
+}
+
+/** Clamps one axis inside [min, max]; any speed into a wall turns back out, weakened by `bounce`. */
+const softWalls = (
+  position: number,
+  speed: number,
+  min: number,
+  max: number,
+  bounce: number,
+): [number, number] => {
+  if (position < min) return [min, Math.abs(speed) * bounce];
+  if (position > max) return [max, -Math.abs(speed) * bounce];
+  return [position, speed];
+};
+
+export const createRun = ({ viewHeight = MIN_VIEW_HEIGHT, tuning = {} }: RunOptions = {}): Run => {
+  const { scrollSpeed, acceleration, drag, topSpeed, current, bankBounce } = {
+    ...DEFAULT_TUNING,
+    ...tuning,
+  };
+  // The Reach, as limits on the launch's centre.
+  const left = BANK_WIDTH + LAUNCH_WIDTH / 2;
+  const right = VIEW_WIDTH - BANK_WIDTH - LAUNCH_WIDTH / 2;
+  const bottom = LAUNCH_HEIGHT / 2;
+  const topFor = (height: number) => height - REACH_TOP_MARGIN - LAUNCH_HEIGHT / 2;
+  let top = topFor(viewHeight);
   let scroll = 0;
+  const launch = { x: VIEW_WIDTH / 2, y: Math.round(viewHeight * START_HEIGHT), vx: 0, vy: 0 };
   return {
     get scroll() {
       return scroll;
     },
-    step() {
+    launch,
+    step(steer = { x: 0, y: 0 }) {
       scroll += scrollSpeed * TICK;
+      // Diagonals steer no harder than straight.
+      const push = Math.max(1, Math.hypot(steer.x, steer.y));
+      const keep = 1 - Math.min(1, drag * TICK);
+      launch.vx = (launch.vx + (steer.x / push) * acceleration * TICK) * keep;
+      launch.vy = (launch.vy + (steer.y / push) * acceleration * TICK) * keep;
+      const speed = Math.hypot(launch.vx, launch.vy);
+      if (speed > topSpeed) {
+        launch.vx *= topSpeed / speed;
+        launch.vy *= topSpeed / speed;
+      }
+      launch.x += launch.vx * TICK;
+      launch.y += (launch.vy - current) * TICK;
+      [launch.x, launch.vx] = softWalls(launch.x, launch.vx, left, right, bankBounce);
+      [launch.y, launch.vy] = softWalls(launch.y, launch.vy, bottom, top, bankBounce);
+    },
+    setViewHeight(height) {
+      top = topFor(height);
+      launch.y = Math.min(launch.y, top);
     },
   };
 };
