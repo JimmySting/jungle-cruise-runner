@@ -37,6 +37,8 @@ export interface Tuning {
   dragGain: number;
   /** Drag steering: how far, in px, the launch must be from its target for full steering. */
   fullSteerDistance: number;
+  /** Gap between the view's bottom edge and the bottom of the Reach, in px: room for a thumb below the launch. */
+  reachBottomMargin: number;
 }
 
 /** Committed defaults; final values come from phone testing. */
@@ -49,6 +51,7 @@ export const DEFAULT_TUNING: Readonly<Tuning> = {
   bankBounce: 0.3,
   dragGain: 1.2,
   fullSteerDistance: 20,
+  reachBottomMargin: 32,
 };
 
 /** Native px of scroll per metre of distance. */
@@ -135,11 +138,12 @@ export const createRun = ({ viewHeight = MIN_VIEW_HEIGHT, tuning = {} }: RunOpti
     bankBounce,
     dragGain,
     fullSteerDistance,
+    reachBottomMargin,
   } = { ...DEFAULT_TUNING, ...tuning };
   // The Reach, as limits on the launch's centre.
   const left = BANK_WIDTH + LAUNCH_WIDTH / 2;
   const right = VIEW_WIDTH - BANK_WIDTH - LAUNCH_WIDTH / 2;
-  const bottom = LAUNCH_HEIGHT / 2;
+  const bottom = reachBottomMargin + LAUNCH_HEIGHT / 2;
   const topFor = (height: number) => height - REACH_TOP_MARGIN - LAUNCH_HEIGHT / 2;
   let top = topFor(viewHeight);
   let scroll = 0;

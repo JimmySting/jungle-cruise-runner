@@ -62,18 +62,25 @@ describe('launch movement', () => {
     run.step(NONE);
     expect(run.launch.y).toBeLessThan(start);
     hold(run, NONE, 600);
-    // The 24 px tall launch sits with its bottom edge on the view's bottom edge.
-    expect(run.launch.y).toBe(12);
+    // The 24 px tall launch sits with its bottom edge 32 px up, leaving room for a thumb below.
+    expect(run.launch.y).toBe(44);
     run.step(NONE);
+    expect(run.launch.y).toBe(44);
+  });
+
+  it('rests on the bottom wall at the tuned reach bottom margin', () => {
+    const run = createRun({ viewHeight: 320, tuning: { reachBottomMargin: 0 } });
+    hold(run, NONE, 600);
+    // With no margin the launch's bottom edge is on the view's bottom edge.
     expect(run.launch.y).toBe(12);
   });
 
   it('climbs off the bottom wall when steered up from rest', () => {
     const run = createRun({ viewHeight: 320 });
     hold(run, NONE, 600);
-    expect(run.launch.y).toBe(12);
+    expect(run.launch.y).toBe(44);
     hold(run, UP, 60);
-    expect(run.launch.y).toBeGreaterThan(30);
+    expect(run.launch.y).toBeGreaterThan(62);
   });
 
   it('beats the current while holding up and stops at the top limit', () => {
