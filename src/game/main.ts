@@ -1,19 +1,24 @@
 import { AUTO, Game, Scale, type Types } from 'phaser';
-import { Placeholder } from './scenes/Placeholder';
+import { MIN_VIEW_HEIGHT, VIEW_WIDTH } from '../core/view';
+import { cssColour, PALETTE } from './palette';
+import { Run } from './scenes/Run';
 // Nothing plays audio until M2; importing the music globs is what makes the
 // build emit the encoded tracks hashed.
 import './music';
 
-// Provisional: FIT keeps the whole canvas on screen at any viewport size.
-// Pixel-art scaling, portrait mode and world size are decided in M1.
+// Scale.NONE: the Run scene sizes the canvas itself, in whole device pixels
+// per native pixel (src/core/view.ts), on load and on every resize.
 const config: Types.Core.GameConfig = {
   type: AUTO,
-  backgroundColor: '#1f4d3a',
+  // Replaced on the first fit; small so it never overflows the page before then.
+  width: VIEW_WIDTH,
+  height: MIN_VIEW_HEIGHT,
+  backgroundColor: cssColour(PALETTE.darkest),
+  pixelArt: true,
   scale: {
-    mode: Scale.FIT,
-    autoCenter: Scale.CENTER_BOTH,
+    mode: Scale.NONE,
   },
-  scene: [Placeholder],
+  scene: [Run],
 };
 
 export const startGame = (parent: string): Game => new Game({ ...config, parent });

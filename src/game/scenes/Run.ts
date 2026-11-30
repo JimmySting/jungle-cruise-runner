@@ -1,0 +1,140 @@
+import { type GameObjects, Scene } from 'phaser';
+import { createRun, TICK, type Run as RunState } from '../../core/run';
+import { sizeView, VIEW_WIDTH, type ViewSize } from '../../core/view';
+import { PALETTE } from '../palette';
+
+/** Key of the one texture built from every sprite grid (ADR 0003). */
+const ATLAS = 'atlas';
+/** The launch's one frame in the atlas. */
+const LAUNCH_FRAME = 'launch/0';
+
+/** Width of each bank in native px; the water between them is 128 px. */
+const BANK_WIDTH = 26;
+/** Tile size in native px; bank ticks are this far apart. */
+const TILE = 16;
+/** Bank tick mark size in native px, drawn against the water's edge. */
+const BANK_MARK_WIDTH = 4;
+const BANK_MARK_HEIGHT = 2;
+
+/** Time between bob steps; each step moves the launch one native pixel. */
+const BOB_MS = 250;
+/** Longest frame the run catches up on; longer stalls drop the rest, so the run never fast-forwards. */
+const MAX_FRAME_S = 0.1;
+
+/**
+ * The run: a grey-box river scrolling down the view, with the launch at its
+ * start position. Works in native pixels; the camera zooms by the view scale.
+ */
+export class Run extends Scene {
+  private run!: RunState;
+  private view!: ViewSize;
+  /** Seconds of real time not yet stepped. */
+  private pending = 0;
+  private river!: GameObjects.Graphics;
+  private launch!: GameObjects.Image;
+  /** Launch's distance from the bottom of the view, kept across resizes. */
+  private launchFromBottom = 0;
+  private bobbed = false;
+
+  constructor() {
+    super('Run');
+  }
+
+  preload(): void {
+    // Relative to index.html, so the same URLs work in dev, preview and on Pages.
+    this.load.atlas(ATLAS, 'atlas.png', 'atlas.json');
+  }
+
+  create(): void {
+    this.run = createRun();
+    this.pending = 0;
+    this.river = this.add.graphics();
+    this.launch = this.add.image(VIEW_WIDTH / 2, 0, ATLAS, LAUNCH_FRAME);
+
+    this.fit();
+    this.launchFromBottom = Math.round(this.view.viewHeight / 4);
+    this.placeLaunch();
+
+    // The bob is a code effect, not a drawn frame: one native pixel down, then back.
+    this.time.addEvent({
+      delay: BOB_MS,
+      loop: true,
+      callback: () => {
+        this.bobbed = !this.bobbed;
+        this.placeLaunch();
+      },
+    });
+
+    // The mobile browser bars resize the visual viewport; window resize misses some of those.
+    const onResize = () => {
+      this.fit();
+      this.placeLaunch();
+    };
+    window.addEventListener('resize', onResize);
+    window.visualViewport?.addEventListener('resize', onResize);
+    this.events.once('shutdown', () => {
+      window.removeEventListener('resize', onResize);
+      window.visualViewport?.removeEventListener('resize', onResize);
+    });
+  }
+
+  update(_time: number, delta: number): void {
+    this.pending += Math.min(delta / 1000, MAX_FRAME_S);
+    while (this.pending >= TICK) {
+      this.run.step();
+      this.pending -= TICK;
+    }
+    this.drawRiver();
+  }
+
+  /**
+   * Sizes the canvas to the viewport: backing store in device pixels, CSS size
+   * divided by DPR so one canvas pixel is one device pixel, bars around it.
+   */
+  private fit(): void {
+    const devicePixelRatio = window.devicePixelRatio || 1;
+    this.view = sizeView({
+      width: window.innerWidth,
+      height: window.innerHeight,
+      devicePixelRatio,
+    });
+    const { scale, viewWidth, viewHeight, barWidth, barHeight } = this.view;
+    const width = viewWidth * scale;
+    const height = viewHeight * scale;
+
+    // Scale.NONE sets the canvas CSS size to game size × zoom.
+    this.scale.setZoom(1 / devicePixelRatio);
+    this.scale.resize(width, height);
+    const { style } = this.scale.canvas;
+    style.position = 'absolute';
+    style.left = `${barWidth / devicePixelRatio}px`;
+    style.top = `${barHeight / devicePixelRatio}px`;
+
+    this.cameras.main.setSize(width, height).setOrigin(0, 0).setZoom(scale).setScroll(0, 0);
+  }
+
+  private placeLaunch(): void {
+    this.launch.setY(this.view.viewHeight - this.launchFromBottom + (this.bobbed ? 1 : 0));
+  }
+
+  private drawRiver(): void {
+    const { viewHeight } = this.view;
+    const rightBank = VIEW_WIDTH - BANK_WIDTH;
+    const g = this.river.clear();
+
+    g.fillStyle(PALETTE.water);
+    g.fillRect(BANK_WIDTH, 0, rightBank - BANK_WIDTH, viewHeight);
+    g.fillStyle(PALETTE.bank);
+    g.fillRect(0, 0, BANK_WIDTH, viewHeight);
+    g.fillRect(rightBank, 0, BANK_WIDTH, viewHeight);
+
+    // Ticks ride the river down-screen, snapped to whole native pixels and
+    // anchored to the bottom, so a resize adds or removes river at the top.
+    const offset = (viewHeight + Math.round(this.run.scroll)) % TILE;
+    g.fillStyle(PALETTE.bankTick);
+    for (let y = offset - TILE; y < viewHeight; y += TILE) {
+      g.fillRect(BANK_WIDTH - BANK_MARK_WIDTH, y, BANK_MARK_WIDTH, BANK_MARK_HEIGHT);
+      g.fillRect(rightBank, y, BANK_MARK_WIDTH, BANK_MARK_HEIGHT);
+    }
+  }
+}

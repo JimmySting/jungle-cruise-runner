@@ -1,0 +1,16 @@
+// Palette colours the game draws in code, by role. Each is a colour from
+// `art/palette.txt` (character in the comment), never a new one.
+
+export const PALETTE = {
+  /** `k`, the darkest colour: page background and bars. */
+  darkest: 0x10121c,
+  /** `U`, the water tile's base colour. */
+  water: 0x3859b3,
+  /** `G`, dark green: both banks. */
+  bank: 0x26854c,
+  /** `g`, green: the bank tick marks that show the scroll speed. */
+  bankTick: 0x5ab552,
+} as const;
+
+/** A palette colour as a CSS hex string. */
+export const cssColour = (colour: number): string => `#${colour.toString(16).padStart(6, '0')}`;

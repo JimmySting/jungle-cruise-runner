@@ -6,8 +6,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Full Steam Astray</title>
   </head>
-  <body style="margin: 0">
-    <div id="game-container"></div>
+  <body style="margin: 0; overflow: hidden; background: #10121c">
+    <!-- Background: the darkest palette colour (k), so the bars match the canvas. -->
+    <!-- Fixed and clipped, so the canvas can never widen the layout viewport it is sized from. -->
+    <div id="game-container" style="position: fixed; inset: 0; overflow: hidden"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
