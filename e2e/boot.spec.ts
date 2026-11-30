@@ -41,3 +41,15 @@ test('production build boots without errors', async ({ page }) => {
   expect(await hasLaunch.jsonValue()).toEqual({ launch: true });
   expect(errors).toEqual([]);
 });
+
+test('distance on the game container grows within 2 s of load', async ({ page }) => {
+  await page.goto('./');
+  // The scene mirrors whole-metre distance into data-distance (src/game/scenes/Run.ts),
+  // starting at 0, so one 2 s deadline from load covers both appearing and growing.
+  const container = page.locator('#game-container');
+  await expect
+    .poll(async () => Number((await container.getAttribute('data-distance')) ?? NaN), {
+      timeout: 2000,
+    })
+    .toBeGreaterThan(0);
+});
