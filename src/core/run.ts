@@ -1,5 +1,6 @@
 // The run: one trip down the river (GLOSSARY.md). Stepped one fixed tick at a
-// time by the scene: scrolls the river and moves the launch inside the Reach.
+// time by the scene: scrolls the river, counts distance and moves the launch
+// inside the Reach.
 
 import { MIN_VIEW_HEIGHT, type Point, VIEW_WIDTH } from './view';
 
@@ -50,6 +51,9 @@ export const DEFAULT_TUNING: Readonly<Tuning> = {
   fullSteerDistance: 20,
 };
 
+/** Native px of scroll per metre of distance. */
+export const PX_PER_METRE = 8;
+
 /** Steering input, each axis -1..1. `y` is +1 for up-screen. */
 export interface Steer {
   x: number;
@@ -82,8 +86,13 @@ export interface Launch {
 }
 
 export interface Run {
-  /** Total river scrolled since the start, in native px. Distance (GLOSSARY.md) will be this in metres. */
+  /** Total river scrolled since the start, in native px. */
   readonly scroll: number;
+  /**
+   * Distance (GLOSSARY.md) in metres, fractional: the scroll ÷ `PX_PER_METRE`.
+   * Only the river's scroll counts, never the launch's own movement.
+   */
+  readonly distance: number;
   readonly launch: Launch;
   /** Advances the run by one `TICK`, steering with `keys`, or with the `touch` drag instead while there is one. */
   step(keys?: Steer, touch?: Drag): void;
@@ -143,6 +152,9 @@ export const createRun = ({ viewHeight = MIN_VIEW_HEIGHT, tuning = {} }: RunOpti
   return {
     get scroll() {
       return scroll;
+    },
+    get distance() {
+      return scroll / PX_PER_METRE;
     },
     launch,
     step(keys = { x: 0, y: 0 }, touch) {

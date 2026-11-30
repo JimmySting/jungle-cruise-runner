@@ -10,6 +10,8 @@ export const PALETTE = {
   bank: 0x26854c,
   /** `g`, green: the bank tick marks that show the scroll speed. */
   bankTick: 0x5ab552,
+  /** `c`, cream: HUD text. */
+  hudText: 0xf7f3b7,
 } as const;
 
 /** A palette colour as a CSS hex string. */
