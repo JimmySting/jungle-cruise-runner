@@ -1,4 +1,4 @@
-import { type GameObjects, type Input, Scene } from 'phaser';
+import { type GameObjects, type Input, Scene, TintModes } from 'phaser';
 import { createRockSpawner, randomSeed } from '../../core/rocks';
 import {
   BANK_WIDTH,
@@ -8,6 +8,7 @@ import {
   type Steer,
   TICK,
   type Run as RunState,
+  type RunEvent,
   type Tuning,
 } from '../../core/run';
 import { clientToView, type Point, sizeView, VIEW_WIDTH, type ViewSize } from '../../core/view';
@@ -52,6 +53,44 @@ const BOB_MS = 250;
  * pixel dropping back while the launch pushes up-screen reads as a judder.
  */
 const BOB_HOLD_CLIMB = 10;
+/** Key of a 1×1 white texture, generated at start, that the grey-box particles are made of. */
+const PIXEL = 'pixel';
+/** Screen shake on a hit: how far the camera jumps each frame, in whole native px, and for how long. */
+const SHAKE_PX = 2;
+const SHAKE_MS = 250;
+/** How long the launch flashes white on a hit. */
+const FLASH_MS = 120;
+/** The grace blink: the launch is hidden every other this many ms. */
+const BLINK_MS = 70;
+/** Spray at a hit: how many specks. */
+const SPRAY_COUNT = 6;
+/** A popped pip: its fall, in native px/s², and how long it takes to fade out, in seconds. */
+const PIP_GRAVITY = 160;
+const PIP_LIFE_S = 1;
+/** The lean at 1 hull, in radians. */
+const LEAN = 0.12;
+/** Where the stack puffs come from, from the launch's centre, in native px (up is negative). */
+const STACK_Y = -3;
+
+/** A lifebuoy pip popping off the HUD and falling away, in native px. */
+interface PoppedPip {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  /** Seconds left; also its alpha. */
+  life: number;
+}
+
+/** Tint that leaves a sprite's colours as they are. */
+const NO_TINT = 0xffffff;
+
+/** The centre x of lifebuoy pip `i`: three 6 px pips and two 2 px gaps from x 1 end at x 23, inside the 26 px bank. */
+const pipX = (i: number) => PIP_LEFT + PIP_SIZE / 2 + i * (PIP_SIZE + PIP_GAP);
+
+/** A whole number from -`max` to `max`. */
+const jitter = (max: number) => Math.floor(Math.random() * (max * 2 + 1)) - max;
+
 /** Longest frame the run catches up on; longer stalls drop the rest, so the run never fast-forwards. */
 const MAX_FRAME_S = 0.1;
 
@@ -95,6 +134,18 @@ export class Run extends Scene {
   private rocks!: GameObjects.Graphics;
   private hud!: GameObjects.Graphics;
   private launch!: GameObjects.Image;
+  /** Grey-box damage state drawn over the launch: the patch, then dents. */
+  private damage!: GameObjects.Graphics;
+  /** Spray at a hit's contact point, and the stack's grey puffs (2 hull) and black smoke (1 hull). */
+  private spray!: GameObjects.Particles.ParticleEmitter;
+  private puffs!: GameObjects.Particles.ParticleEmitter;
+  private smoke!: GameObjects.Particles.ParticleEmitter;
+  /** Scene-clock times the shake and the flash end at. */
+  private shakeUntil = 0;
+  private flashUntil = 0;
+  private poppedPips: PoppedPip[] = [];
+  /** Hull after the last hit, so a hit at 0 hull pops no pip. */
+  private lastHitHull = START_HULL;
   /** Distance in the right-bank slot of the HUD strip. */
   private distanceText!: GameObjects.BitmapText;
   /** Whole metres last shown, so the HUD and `data-distance` change only when it does. */
@@ -120,9 +171,44 @@ export class Run extends Scene {
     this.pending = 0;
     this.touch = undefined;
     this.climbing = false;
+    this.shakeUntil = 0;
+    this.flashUntil = 0;
+    this.poppedPips = [];
+    this.lastHitHull = START_HULL;
+    if (!this.textures.exists(PIXEL)) {
+      this.make
+        .graphics({}, false)
+        .fillStyle(PALETTE.hitWhite)
+        .fillRect(0, 0, 1, 1)
+        .generateTexture(PIXEL, 1, 1)
+        .destroy();
+    }
     this.river = this.add.graphics();
     this.rocks = this.add.graphics();
+    const stack = (tint: number, frequency: number, scale: number, lifespan: number) =>
+      this.add.particles(0, 0, PIXEL, {
+        emitting: false,
+        frequency,
+        lifespan,
+        scale,
+        tint,
+        speedX: { min: -4, max: 4 },
+        speedY: { min: -10, max: -2 },
+        alpha: { start: 1, end: 0 },
+      });
+    this.puffs = stack(PALETTE.puff, 250, 2, 900);
+    this.smoke = stack(PALETTE.smoke, 50, 3, 1200);
     this.launch = this.add.image(VIEW_WIDTH / 2, 0, ATLAS, LAUNCH_FRAME);
+    this.puffs.startFollow(this.launch, 0, STACK_Y);
+    this.smoke.startFollow(this.launch, 0, STACK_Y);
+    this.damage = this.add.graphics();
+    this.spray = this.add.particles(0, 0, PIXEL, {
+      emitting: false,
+      speed: { min: 10, max: 30 },
+      lifespan: 350,
+      tint: PALETTE.hitWhite,
+      alpha: { start: 1, end: 0 },
+    });
     this.hud = this.add.graphics();
     // Right-aligned to the view's right edge, so it grows leftward into the
     // 26 px right bank; "9999m" is the widest that stays off the water.
@@ -213,17 +299,57 @@ export class Run extends Scene {
     const drag = this.readDrag();
     const startY = this.run.launch.y;
     let steps = 0;
+    // Several steps can run in one frame; every one's events count.
+    const events: RunEvent[] = [];
     while (this.pending >= TICK) {
       this.run.step(steer, drag);
+      events.push(...this.run.events);
       this.pending -= TICK;
       steps++;
     }
     if (steps > 0) this.climbing = (this.run.launch.y - startY) / (steps * TICK) > BOB_HOLD_CLIMB;
+    for (const event of events) if (event.type === 'hit') this.showHit(event);
+    this.movePoppedPips(Math.min(delta / 1000, MAX_FRAME_S));
+    this.shake();
     this.drawRiver();
     this.drawRocks();
     this.placeLaunch();
     this.showDistance();
     this.drawHull();
+  }
+
+  /** The Slap's looks for one hit: shake, flash, spray at the contact and the lost pip popping off. */
+  private showHit({ at, hull }: Extract<RunEvent, { type: 'hit' }>): void {
+    const now = this.time.now;
+    this.shakeUntil = now + SHAKE_MS;
+    this.flashUntil = now + FLASH_MS;
+    this.spray.explode(SPRAY_COUNT, at.x, this.view.viewHeight - at.y);
+    if (hull < this.lastHitHull) {
+      this.poppedPips.push({
+        x: pipX(hull),
+        y: HUD_TOP + PIP_SIZE / 2,
+        vx: 10 + Math.random() * 20,
+        vy: -50,
+        life: PIP_LIFE_S,
+      });
+    }
+    this.lastHitHull = hull;
+  }
+
+  private movePoppedPips(dt: number): void {
+    for (const pip of this.poppedPips) {
+      pip.x += pip.vx * dt;
+      pip.y += pip.vy * dt;
+      pip.vy += PIP_GRAVITY * dt;
+      pip.life -= dt;
+    }
+    this.poppedPips = this.poppedPips.filter(({ life }) => life > 0);
+  }
+
+  /** Jumps the camera by whole native pixels while a shake lasts, then puts it back. */
+  private shake(): void {
+    const shaking = this.time.now < this.shakeUntil;
+    this.cameras.main.setScroll(shaking ? jitter(SHAKE_PX) : 0, shaking ? jitter(SHAKE_PX) : 0);
   }
 
   private readSteer(): Steer {
@@ -274,13 +400,38 @@ export class Run extends Scene {
     this.cameras.main.setSize(width, height).setOrigin(0, 0).setZoom(scale).setScroll(0, 0);
   }
 
-  /** Draws the launch at whole native pixels; the core keeps floats, no interpolation. */
+  /**
+   * Draws the launch at whole native pixels (the core keeps floats, no
+   * interpolation), with its hit flash, grace blink and damage state.
+   */
   private placeLaunch(): void {
     const { x, y } = this.run.launch;
-    this.launch.setPosition(
-      Math.round(x),
-      this.view.viewHeight - Math.round(y) + (this.bobbed && !this.climbing ? 1 : 0),
-    );
+    const { hull, graceRemaining } = this.run;
+    const now = this.time.now;
+    const lean = hull <= 1 ? LEAN : 0;
+    const visible = !(graceRemaining > 0 && Math.floor(now / BLINK_MS) % 2 === 1);
+    this.launch
+      .setPosition(
+        Math.round(x),
+        this.view.viewHeight - Math.round(y) + (this.bobbed && !this.climbing ? 1 : 0),
+      )
+      .setRotation(lean)
+      .setVisible(visible);
+    if (now < this.flashUntil) this.launch.setTint(PALETTE.hitWhite).setTintMode(TintModes.FILL);
+    else this.launch.setTint(NO_TINT).setTintMode(TintModes.MULTIPLY);
+
+    // Damage state (GLOSSARY.md), grey-box: a patch at 2 hull, dents and the lean at 1.
+    const g = this.damage.clear().setPosition(this.launch.x, this.launch.y).setRotation(lean);
+    g.setVisible(visible);
+    if (hull <= 2) {
+      g.fillStyle(PALETTE.patch).fillRect(1, 5, 3, 3);
+      g.fillStyle(PALETTE.patchSeam).fillRect(1, 6, 3, 1);
+    }
+    if (hull <= 1) {
+      g.fillStyle(PALETTE.dent).fillRect(-6, 2, 2, 3).fillRect(-5, -6, 1, 2);
+    }
+    this.puffs.emitting = hull === 2;
+    this.smoke.emitting = hull <= 1;
   }
 
   /**
@@ -318,8 +469,11 @@ export class Run extends Scene {
     const radius = PIP_SIZE / 2;
     for (let i = 0; i < START_HULL; i++) {
       g.fillStyle(i < this.run.hull ? PALETTE.hullPip : PALETTE.hullPipLost);
-      // Three 6 px pips and two 2 px gaps from x 1 end at x 23, inside the 26 px bank.
-      g.fillCircle(PIP_LEFT + radius + i * (PIP_SIZE + PIP_GAP), HUD_TOP + radius, radius);
+      g.fillCircle(pipX(i), HUD_TOP + radius, radius);
+    }
+    for (const { x, y, life } of this.poppedPips) {
+      g.fillStyle(PALETTE.hullPip, life / PIP_LIFE_S);
+      g.fillCircle(Math.round(x), Math.round(y), radius);
     }
   }
 

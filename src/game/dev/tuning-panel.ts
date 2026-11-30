@@ -42,6 +42,9 @@ const SLIDERS: readonly Slider[] = [
     max: 200,
     step: 1,
   },
+  { key: 'hitstopDuration', label: 'Hitstop (s)', min: 0, max: 0.3, step: 0.01 },
+  { key: 'graceDuration', label: 'Grace period (s)', min: 0, max: 3, step: 0.05 },
+  { key: 'knockbackSpeed', label: 'Knockback speed (px/s)', min: 0, max: 250, step: 5 },
 ];
 
 const STYLE = `

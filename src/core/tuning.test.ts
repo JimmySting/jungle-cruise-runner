@@ -19,6 +19,9 @@ const TUNING: Tuning = {
   rockGapMax: 96,
   warmupDuration: 2,
   warmupRockFreeDistance: 30,
+  hitstopDuration: 0.08,
+  graceDuration: 1.2,
+  knockbackSpeed: 90,
 };
 
 describe('formatTuning', () => {
@@ -40,6 +43,9 @@ describe('formatTuning', () => {
   rockGapMax: 96,
   warmupDuration: 2,
   warmupRockFreeDistance: 30,
+  hitstopDuration: 0.08,
+  graceDuration: 1.2,
+  knockbackSpeed: 90,
 };
 `,
     );
