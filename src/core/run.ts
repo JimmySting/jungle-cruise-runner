@@ -44,9 +44,9 @@ export interface Tuning {
 /** Committed defaults; final values come from phone testing. */
 export const DEFAULT_TUNING: Readonly<Tuning> = {
   scrollSpeed: 70,
-  acceleration: 220,
+  acceleration: 275,
   drag: 2.2,
-  topSpeed: 110,
+  topSpeed: 120,
   current: 35,
   bankBounce: 0.3,
   dragGain: 1.2,
