@@ -7,3 +7,5 @@ test-results
 music/*/song.json
 # Vendored ZzFX, kept byte-for-byte as upstream ships it.
 src/game/vendor
+# Written by `pnpm audio:encode`.
+src/assets/audio/*.loop.json
