@@ -44,9 +44,9 @@ export interface Tuning {
 /** Committed defaults; final values come from phone testing. */
 export const DEFAULT_TUNING: Readonly<Tuning> = {
   scrollSpeed: 70,
-  acceleration: 220,
+  acceleration: 275,
   drag: 2.2,
-  topSpeed: 110,
+  topSpeed: 120,
   current: 35,
   bankBounce: 0.3,
   dragGain: 1.2,
@@ -101,6 +101,8 @@ export interface Run {
   step(keys?: Steer, touch?: Drag): void;
   /** Moves the top of the Reach for a new view height; the launch keeps its distance from the bottom. */
   setViewHeight(viewHeight: number): void;
+  /** Changes the given tuning values from the next step on, mid-run; the rest keep theirs. */
+  setTuning(tuning: Partial<Tuning>): void;
 }
 
 export interface RunOptions {
@@ -129,30 +131,24 @@ const softWalls = (
 const clampUnit = (value: number) => Math.max(-1, Math.min(1, value));
 
 export const createRun = ({ viewHeight = MIN_VIEW_HEIGHT, tuning = {} }: RunOptions = {}): Run => {
-  const {
-    scrollSpeed,
-    acceleration,
-    drag,
-    topSpeed,
-    current,
-    bankBounce,
-    dragGain,
-    fullSteerDistance,
-    reachBottomMargin,
-  } = { ...DEFAULT_TUNING, ...tuning };
+  let feel: Tuning = { ...DEFAULT_TUNING, ...tuning };
   // The Reach, as limits on the launch's centre.
   const left = BANK_WIDTH + LAUNCH_WIDTH / 2;
   const right = VIEW_WIDTH - BANK_WIDTH - LAUNCH_WIDTH / 2;
-  const bottom = reachBottomMargin + LAUNCH_HEIGHT / 2;
+  const bottomFor = (margin: number) => margin + LAUNCH_HEIGHT / 2;
+  let bottom = bottomFor(feel.reachBottomMargin);
   const topFor = (height: number) => height - REACH_TOP_MARGIN - LAUNCH_HEIGHT / 2;
   let top = topFor(viewHeight);
   let scroll = 0;
   const launch = { x: VIEW_WIDTH / 2, y: Math.round(viewHeight * START_HEIGHT), vx: 0, vy: 0 };
   /** Steers in proportion to how far the launch is from the drag's target, full at `fullSteerDistance`. */
-  const steerToward = ({ launch: start, from, to }: Drag): Steer => ({
-    x: clampUnit((start.x + (to.x - from.x) * dragGain - launch.x) / fullSteerDistance),
-    y: clampUnit((start.y + (to.y - from.y) * dragGain - launch.y) / fullSteerDistance),
-  });
+  const steerToward = ({ launch: start, from, to }: Drag): Steer => {
+    const { dragGain, fullSteerDistance } = feel;
+    return {
+      x: clampUnit((start.x + (to.x - from.x) * dragGain - launch.x) / fullSteerDistance),
+      y: clampUnit((start.y + (to.y - from.y) * dragGain - launch.y) / fullSteerDistance),
+    };
+  };
   return {
     get scroll() {
       return scroll;
@@ -162,6 +158,7 @@ export const createRun = ({ viewHeight = MIN_VIEW_HEIGHT, tuning = {} }: RunOpti
     },
     launch,
     step(keys = { x: 0, y: 0 }, touch) {
+      const { scrollSpeed, acceleration, drag, topSpeed, current, bankBounce } = feel;
       // Touch wins over keys.
       const steer = touch ? steerToward(touch) : keys;
       scroll += scrollSpeed * TICK;
@@ -183,6 +180,10 @@ export const createRun = ({ viewHeight = MIN_VIEW_HEIGHT, tuning = {} }: RunOpti
     setViewHeight(height) {
       top = topFor(height);
       launch.y = Math.min(launch.y, top);
+    },
+    setTuning(tuning) {
+      feel = { ...feel, ...tuning };
+      bottom = bottomFor(feel.reachBottomMargin);
     },
   };
 };

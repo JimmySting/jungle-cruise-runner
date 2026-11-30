@@ -1,0 +1,65 @@
+import { describe, expect, it } from 'vitest';
+import type { Tuning } from './run';
+import { formatTuning, parseStoredTuning } from './tuning';
+
+/** A full tuning, independent of the committed defaults, so changing those never breaks these tests. */
+const TUNING: Tuning = {
+  scrollSpeed: 95,
+  acceleration: 220,
+  drag: 2.2,
+  topSpeed: 110,
+  current: 35,
+  bankBounce: 0.45,
+  dragGain: 1.2,
+  fullSteerDistance: 20,
+  reachBottomMargin: 32,
+};
+
+describe('formatTuning', () => {
+  it('writes the tuning as the core defaults declaration', () => {
+    expect(formatTuning(TUNING)).toBe(
+      `export const DEFAULT_TUNING: Readonly<Tuning> = {
+  scrollSpeed: 95,
+  acceleration: 220,
+  drag: 2.2,
+  topSpeed: 110,
+  current: 35,
+  bankBounce: 0.45,
+  dragGain: 1.2,
+  fullSteerDistance: 20,
+  reachBottomMargin: 32,
+};
+`,
+    );
+  });
+
+  it('drops floating-point noise from the values', () => {
+    // 0.1 + 0.2 and 7 × 0.35 are what stepping a 0.05-step slider can land on.
+    const text = formatTuning({ ...TUNING, bankBounce: 0.1 + 0.2, drag: 7 * 0.35 });
+    expect(text).toContain('  bankBounce: 0.3,\n');
+    expect(text).toContain('  drag: 2.45,\n');
+  });
+});
+
+describe('parseStoredTuning', () => {
+  it('reads back stored tuning values', () => {
+    expect(parseStoredTuning(JSON.stringify({ scrollSpeed: 95, drag: 3.5 }))).toEqual({
+      scrollSpeed: 95,
+      drag: 3.5,
+    });
+  });
+
+  it.each([
+    { stored: 'null', what: 'nothing stored' },
+    { stored: '{not json', what: 'broken JSON' },
+    { stored: '[1, 2]', what: 'an array' },
+    { stored: '42', what: 'a number' },
+  ])('reads no values from $what', ({ stored }) => {
+    expect(parseStoredTuning(stored === 'null' ? null : stored)).toEqual({});
+  });
+
+  it('drops unknown keys and values that are not finite numbers', () => {
+    const stored = JSON.stringify({ scrollSpeed: 95, drag: '3', topSpeed: null, warp: 9 });
+    expect(parseStoredTuning(stored)).toEqual({ scrollSpeed: 95 });
+  });
+});

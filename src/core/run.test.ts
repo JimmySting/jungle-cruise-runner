@@ -257,3 +257,31 @@ describe('drag steering', () => {
     expect(none.launch.vy).toBe(0);
   });
 });
+
+describe('live tuning', () => {
+  it('scrolls at a new scroll speed from the next step', () => {
+    const run = createRun({ tuning: { scrollSpeed: 60 } });
+    hold(run, NONE, 60);
+    expect(run.scroll).toBeCloseTo(60);
+    run.setTuning({ scrollSpeed: 120 });
+    hold(run, NONE, 60);
+    // One second at 60 px/s, then one at 120 px/s.
+    expect(run.scroll).toBeCloseTo(180);
+  });
+
+  it('keeps the values a change leaves out', () => {
+    const run = createRun({ viewHeight: 320, tuning: { drag: 0, topSpeed: 50, scrollSpeed: 60 } });
+    run.setTuning({ scrollSpeed: 120 });
+    hold(run, RIGHT, 60);
+    expect(run.launch.vx).toBeCloseTo(50);
+  });
+
+  it('moves the bottom wall with a new reach bottom margin', () => {
+    const run = createRun({ viewHeight: 320 });
+    hold(run, NONE, 600);
+    expect(run.launch.y).toBe(44);
+    run.setTuning({ reachBottomMargin: 0 });
+    hold(run, NONE, 600);
+    expect(run.launch.y).toBe(12);
+  });
+});

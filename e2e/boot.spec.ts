@@ -53,3 +53,16 @@ test('distance on the game container grows within 2 s of load', async ({ page })
     })
     .toBeGreaterThan(0);
 });
+
+test('production build has no tuning panel', async ({ page }) => {
+  await page.goto('./');
+  await expect(page.locator('#game-container canvas')).toBeVisible();
+  // The panel mounts after the game starts (src/main.ts), so wait for the run to be going first.
+  const container = page.locator('#game-container');
+  await expect
+    .poll(async () => Number((await container.getAttribute('data-distance')) ?? NaN), {
+      timeout: 2000,
+    })
+    .toBeGreaterThan(0);
+  await expect(page.locator('#tuning-panel')).toHaveCount(0);
+});

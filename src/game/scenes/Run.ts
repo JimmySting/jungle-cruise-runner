@@ -6,6 +6,7 @@ import {
   type Steer,
   TICK,
   type Run as RunState,
+  type Tuning,
 } from '../../core/run';
 import { clientToView, type Point, sizeView, VIEW_WIDTH, type ViewSize } from '../../core/view';
 import fontImage from '../../assets/fonts/galmuri7/galmuri7.png?url';
@@ -29,6 +30,11 @@ const HUD_TOP = 1;
 
 /** Time between bob steps; each step moves the launch one native pixel. */
 const BOB_MS = 250;
+/**
+ * On-screen climb speed, in native px/s, above which the bob holds still: a
+ * pixel dropping back while the launch pushes up-screen reads as a judder.
+ */
+const BOB_HOLD_CLIMB = 10;
 /** Longest frame the run catches up on; longer stalls drop the rest, so the run never fast-forwards. */
 const MAX_FRAME_S = 0.1;
 
@@ -37,6 +43,12 @@ const MAX_FRAME_S = 0.1;
  * steering, so on-page UI such as the tuning panel stays usable.
  */
 export const NO_STEER_ATTRIBUTE = 'data-no-steer';
+
+/**
+ * Registry key the dev tuning panel writes the tuning to. Read at the start of
+ * every run, and applied live mid-run whenever it changes.
+ */
+export const TUNING_KEY = 'tuning';
 
 /** The one pointer steering: its id, where it and the launch were at touch-down, and where it is now. All client px except `launch`. */
 interface Touch {
@@ -69,6 +81,8 @@ export class Run extends Scene {
   private shownMetres = -1;
   private keys!: SteerKeys;
   private bobbed = false;
+  /** Whether the launch climbed faster than `BOB_HOLD_CLIMB` over the last frame that stepped. */
+  private climbing = false;
   /** The pointer doing drag steering, if one is down. */
   private touch: Touch | undefined;
 
@@ -85,6 +99,7 @@ export class Run extends Scene {
   create(): void {
     this.pending = 0;
     this.touch = undefined;
+    this.climbing = false;
     this.river = this.add.graphics();
     this.launch = this.add.image(VIEW_WIDTH / 2, 0, ATLAS, LAUNCH_FRAME);
     // Right-aligned to the view's right edge, so it grows leftward into the
@@ -97,12 +112,22 @@ export class Run extends Scene {
     this.keys = this.input.keyboard!.addKeys('UP,DOWN,LEFT,RIGHT,W,A,S,D') as SteerKeys;
 
     this.fit();
-    this.run = createRun({ viewHeight: this.view.viewHeight });
+    this.run = createRun({
+      viewHeight: this.view.viewHeight,
+      tuning: this.registry.get(TUNING_KEY) as Partial<Tuning> | undefined,
+    });
+    // 'setdata' for the first write, 'changedata' for every one after.
+    const onTuning = (_parent: unknown, key: string, tuning: Partial<Tuning>) => {
+      if (key === TUNING_KEY) this.run.setTuning(tuning);
+    };
+    this.registry.events.on('setdata', onTuning);
+    this.registry.events.on('changedata', onTuning);
     this.shownMetres = -1;
     this.showDistance();
     this.placeLaunch();
 
-    // The bob is a code effect, not a drawn frame: one native pixel down, then back.
+    // The bob is a code effect, not a drawn frame: one native pixel down, then back,
+    // held still while the launch climbs (see `BOB_HOLD_CLIMB`).
     this.time.addEvent({
       delay: BOB_MS,
       loop: true,
@@ -147,6 +172,8 @@ export class Run extends Scene {
     window.addEventListener('blur', onBlur);
 
     this.events.once('shutdown', () => {
+      this.registry.events.off('setdata', onTuning);
+      this.registry.events.off('changedata', onTuning);
       window.removeEventListener('resize', onResize);
       window.visualViewport?.removeEventListener('resize', onResize);
       window.removeEventListener('pointerdown', onDown);
@@ -161,10 +188,14 @@ export class Run extends Scene {
     this.pending += Math.min(delta / 1000, MAX_FRAME_S);
     const steer = this.readSteer();
     const drag = this.readDrag();
+    const startY = this.run.launch.y;
+    let steps = 0;
     while (this.pending >= TICK) {
       this.run.step(steer, drag);
       this.pending -= TICK;
+      steps++;
     }
+    if (steps > 0) this.climbing = (this.run.launch.y - startY) / (steps * TICK) > BOB_HOLD_CLIMB;
     this.drawRiver();
     this.placeLaunch();
     this.showDistance();
@@ -223,7 +254,7 @@ export class Run extends Scene {
     const { x, y } = this.run.launch;
     this.launch.setPosition(
       Math.round(x),
-      this.view.viewHeight - Math.round(y) + (this.bobbed ? 1 : 0),
+      this.view.viewHeight - Math.round(y) + (this.bobbed && !this.climbing ? 1 : 0),
     );
   }
 

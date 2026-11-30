@@ -9,5 +9,10 @@ declare global {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  window.game = startGame('game-container');
+  const game = startGame('game-container');
+  window.game = game;
+  // Dev builds only: the whole branch, panel module included, is dropped from production.
+  if (import.meta.env.DEV) {
+    void import('./game/dev/tuning-panel').then(({ mountTuningPanel }) => mountTuningPanel(game));
+  }
 });
