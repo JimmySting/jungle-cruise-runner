@@ -4,7 +4,7 @@ import {
   BANK_WIDTH,
   createRun,
   type Drag,
-  HULL,
+  START_HULL,
   type Steer,
   TICK,
   type Run as RunState,
@@ -316,7 +316,7 @@ export class Run extends Scene {
   private drawHull(): void {
     const g = this.hud.clear();
     const radius = PIP_SIZE / 2;
-    for (let i = 0; i < HULL; i++) {
+    for (let i = 0; i < START_HULL; i++) {
       g.fillStyle(i < this.run.hull ? PALETTE.hullPip : PALETTE.hullPipLost);
       // Three 6 px pips and two 2 px gaps from x 1 end at x 23, inside the 26 px bank.
       g.fillCircle(PIP_LEFT + radius + i * (PIP_SIZE + PIP_GAP), HUD_TOP + radius, radius);

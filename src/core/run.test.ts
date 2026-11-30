@@ -382,9 +382,15 @@ describe('rocks', () => {
   });
 });
 
-/** Every rock the run spawns over `ticks` steps, as it was on the step it first appeared, with the scroll then. */
-const spawned = (run: Run, ticks: number): { rock: Rock; scroll: number }[] => {
-  const seen = new Set<Rock>();
+/**
+ * Every rock the run spawns over `ticks` steps, as it was on the step it first
+ * appeared, with the scroll then. Rocks already in `seen` don't count.
+ */
+const spawned = (
+  run: Run,
+  ticks: number,
+  seen = new Set<Rock>(),
+): { rock: Rock; scroll: number }[] => {
   const first: { rock: Rock; scroll: number }[] = [];
   for (let i = 0; i < ticks; i++) {
     run.step();
@@ -418,6 +424,16 @@ describe('rock spawning', () => {
     const rocks = spawned(run, 3600);
     expect(rocks.length).toBeGreaterThan(20);
     for (const { rock } of rocks) expect(rock.y - rock.height / 2).toBeGreaterThan(viewHeight);
+  });
+
+  it('spawns above the new view top when the view grows mid-run', () => {
+    const run = createRun({ viewHeight: 320, tuning: NO_WARMUP, spawner: spawner() });
+    spawned(run, 600);
+    const onScreen = new Set(run.rocks);
+    run.setViewHeight(400);
+    const rocks = spawned(run, 600, onScreen);
+    expect(rocks.length).toBeGreaterThan(3);
+    for (const { rock } of rocks) expect(rock.y - rock.height / 2).toBeGreaterThan(400);
   });
 
   it('puts one rock in each row, the rows the tuned gap apart', () => {

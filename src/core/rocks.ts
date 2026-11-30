@@ -12,12 +12,15 @@ export interface RowLimits {
   maxGap: number;
 }
 
-/** One row: its rock's centre x, and the clear water up to the next row. */
+/** One row: a strip of river across the water holding exactly one rock. */
 export interface Row {
+  /** The rock's centre, from the view's left edge. */
   x: number;
+  /** Clear water from this row's rock up to the next row's. */
   gap: number;
 }
 
+/** Lays out the river's rocks one row at a time; the run asks for a row each time one is due. */
 export interface RockSpawner {
   /** Draws the next row inside `limits`. */
   next(limits: RowLimits): Row;

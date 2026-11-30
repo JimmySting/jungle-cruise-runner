@@ -24,7 +24,7 @@ export const LAUNCH_HEIGHT = 24;
 export const ROCK_SIZE = 16;
 
 /** Hull at the start of every run. */
-export const HULL = 3;
+export const START_HULL = 3;
 
 /** Values that set the run's feel, tuned on phones. */
 export interface Tuning {
@@ -139,7 +139,7 @@ export interface Run {
    */
   readonly distance: number;
   readonly launch: Launch;
-  /** Hull left, from `HULL` down to 0. */
+  /** Hull left, from `START_HULL` down to 0. */
   readonly hull: number;
   /** Rocks on the river, lowest first once spawned; those fully below the view are gone. */
   readonly rocks: readonly Rock[];
@@ -188,18 +188,18 @@ const overlap = (a: Box, b: Box): Box | undefined => {
   return box.left < box.right && box.bottom < box.top ? box : undefined;
 };
 
-/** A rock as the run keeps it. */
+/** A rock as the run keeps it: the rock it shows, plus what only the run needs. */
 interface RiverRock {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  spent: boolean;
+  rock: { -readonly [K in keyof Rock]: Rock[K] };
   /** Where the rock sits on the river: the scroll at which its centre is on the view's bottom edge. */
-  at: number;
+  riverY: number;
   /** Whether the sprites overlap in a pass that hasn't hit yet; ending it so is a close shave. */
   shaving: boolean;
 }
+
+/** The box around a rock's sprite, or its hitbox with the inset. */
+const rockBox = ({ x, y, width, height }: Rock, inset = 0): Box =>
+  boxAround(x, y, width, height, inset);
 
 /**
  * Clamps one axis inside [min, max]. Speed into a wall turns back out, weakened
@@ -236,10 +236,14 @@ export const createRun = ({
   let scroll = 0;
   /** Seconds stepped since the start, for the warm-up. */
   let elapsed = 0;
-  let height = viewHeight;
-  let hull = HULL;
+  /** Rocks spawn this far up from the view's bottom edge: a rock's height above its top edge, out of sight. */
+  const spawnLineFor = (height: number) => height + ROCK_SIZE;
+  let spawnLine = spawnLineFor(viewHeight);
+  let hull = START_HULL;
   let events: RunEvent[] = [];
-  const rocks: RiverRock[] = [];
+  const river: RiverRock[] = [];
+  /** The rocks as the run shows them, in `river`'s order. */
+  let rocks: Rock[] = [];
   /** River position of the next row's rock, once the rock-free warm-up is over. */
   let nextRow: number | undefined;
   const launch = { x: VIEW_WIDTH / 2, y: Math.round(viewHeight * START_HEIGHT), vx: 0, vy: 0 };
@@ -251,9 +255,8 @@ export const createRun = ({
       y: clampUnit((start.y + (to.y - from.y) * dragGain - launch.y) / fullSteerDistance),
     };
   };
-  /** Adds every row whose rock has reached the spawn line, a rock's height above the view's top edge. */
+  /** Adds every row whose rock has reached the spawn line. */
   const spawnRocks = () => {
-    const spawnLine = height + ROCK_SIZE;
     if (nextRow === undefined) {
       if (scroll / PX_PER_METRE < feel.warmupRockFreeDistance) return;
       nextRow = scroll + spawnLine;
@@ -268,13 +271,9 @@ export const createRun = ({
         minGap: Math.max(0, rockGapMin),
         maxGap: Math.max(0, rockGapMin, rockGapMax),
       });
-      rocks.push({
-        x: row.x,
-        y: nextRow - scroll,
-        width: ROCK_SIZE,
-        height: ROCK_SIZE,
-        spent: false,
-        at: nextRow,
+      river.push({
+        rock: { x: row.x, y: nextRow - scroll, width: ROCK_SIZE, height: ROCK_SIZE, spent: false },
+        riverY: nextRow,
         shaving: false,
       });
       nextRow += ROCK_SIZE + row.gap;
@@ -283,25 +282,20 @@ export const createRun = ({
 
   /** Moves the rocks with the river, drops those fully below the view and checks each against the launch. */
   const moveRocks = () => {
-    for (const rock of rocks) rock.y = rock.at - scroll;
+    for (const entry of river) entry.rock.y = entry.riverY - scroll;
     // Rows spawn bottom to top, so the rocks fully below the view are always the first ones.
-    const kept = rocks.findIndex((rock) => rock.y + rock.height / 2 >= 0);
-    rocks.splice(0, kept === -1 ? rocks.length : kept);
-    const sprite = boxAround(launch.x, launch.y, LAUNCH_WIDTH, LAUNCH_HEIGHT);
-    const hitbox = boxAround(
-      launch.x,
-      launch.y,
-      LAUNCH_WIDTH,
-      LAUNCH_HEIGHT,
-      feel.launchHitboxInset,
-    );
-    for (const rock of rocks) {
+    const kept = river.findIndex(({ rock }) => rock.y + rock.height / 2 >= 0);
+    river.splice(0, kept === -1 ? river.length : kept);
+    rocks = river.map(({ rock }) => rock);
+    const launchBox = (inset = 0) =>
+      boxAround(launch.x, launch.y, LAUNCH_WIDTH, LAUNCH_HEIGHT, inset);
+    const sprite = launchBox();
+    const hitbox = launchBox(feel.launchHitboxInset);
+    for (const entry of river) {
+      const { rock } = entry;
       // Spent rocks are scenery: no hit, no close shave, nothing in the way.
       if (rock.spent) continue;
-      const contact = overlap(
-        hitbox,
-        boxAround(rock.x, rock.y, rock.width, rock.height, feel.rockHitboxInset),
-      );
+      const contact = overlap(hitbox, rockBox(rock, feel.rockHitboxInset));
       if (contact) {
         rock.spent = true;
         hull = Math.max(0, hull - 1);
@@ -310,11 +304,11 @@ export const createRun = ({
           at: { x: (contact.left + contact.right) / 2, y: (contact.bottom + contact.top) / 2 },
           hull,
         });
-      } else if (overlap(sprite, boxAround(rock.x, rock.y, rock.width, rock.height))) {
-        rock.shaving = true;
-      } else if (rock.shaving) {
+      } else if (overlap(sprite, rockBox(rock))) {
+        entry.shaving = true;
+      } else if (entry.shaving) {
         // A pass that ends without a hit was a close shave; the next pass can be one again.
-        rock.shaving = false;
+        entry.shaving = false;
         events.push({ type: 'closeShave' });
       }
     }
@@ -363,8 +357,10 @@ export const createRun = ({
       spawnRocks();
       moveRocks();
     },
-    setViewHeight(viewHeight) {
-      height = viewHeight;
+    setViewHeight(height) {
+      spawnLine = spawnLineFor(height);
+      // Rows the taller view would have spawned already go to the new spawn line, so none appears inside the view.
+      if (nextRow !== undefined) nextRow = Math.max(nextRow, scroll + spawnLine);
       top = topFor(height);
       launch.y = Math.min(launch.y, top);
     },
