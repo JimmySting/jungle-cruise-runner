@@ -45,6 +45,8 @@ const SLIDERS: readonly Slider[] = [
   { key: 'hitstopDuration', label: 'Hitstop (s)', min: 0, max: 0.3, step: 0.01 },
   { key: 'graceDuration', label: 'Grace period (s)', min: 0, max: 3, step: 0.05 },
   { key: 'knockbackSpeed', label: 'Knockback speed (px/s)', min: 0, max: 250, step: 5 },
+  { key: 'sinkingBeatDuration', label: 'Sinking beat (s)', min: 0, max: 5, step: 0.1 },
+  { key: 'reportLockout', label: 'Report input lockout (s)', min: 0, max: 2, step: 0.05 },
 ];
 
 const STYLE = `

@@ -116,3 +116,58 @@ test.describe('at DPR 2', () => {
     await expectCanvasFits(page, { width: 720, height: 1600 }, 2);
   });
 });
+
+test.describe('on a touch screen', () => {
+  test.use({ hasTouch: true });
+
+  test('plays a run to the incident report, then a tap on Again starts a new run', async ({
+    page,
+  }) => {
+    // Seed 25 sinks a hands-off run in about 13 s (the pinned-seed test in src/core/session.test.ts).
+    await page.goto('./?seed=25');
+    const container = page.locator('#game-container');
+    await expect(container).toHaveAttribute('data-phase', 'running');
+    await expect(container).toHaveAttribute('data-phase', 'report', { timeout: 30_000 });
+
+    // Where the Again button is on the page now: it moves while the report slides up.
+    const findAgain = () =>
+      page.evaluate(() => {
+        const scene = window.game?.scene.getScene('Report');
+        const canvas = window.game?.canvas;
+        if (!scene || !canvas) return undefined;
+        // The button sits inside the paper's containers, so search them all.
+        type Node = Phaser.GameObjects.GameObject & { list?: Node[] };
+        const find = (nodes: Node[]): Node | undefined => {
+          for (const node of nodes) {
+            if (node.name === 'again') return node;
+            const inside = node.list && find(node.list);
+            if (inside) return inside;
+          }
+          return undefined;
+        };
+        const button = find(scene.children.list) as Phaser.GameObjects.Rectangle | undefined;
+        if (!button) return undefined;
+        // World (native px) to backing-store px through the report's camera, then to CSS px.
+        const bounds = button.getBounds();
+        const camera = scene.cameras.main;
+        const rect = canvas.getBoundingClientRect();
+        return {
+          x:
+            rect.left +
+            (bounds.centerX - camera.scrollX) * camera.zoom * (rect.width / canvas.width),
+          y:
+            rect.top +
+            (bounds.centerY - camera.scrollY) * camera.zoom * (rect.height / canvas.height),
+        };
+      });
+
+    // Taps during the input lockout (and before the paper has slid up) are ignored, so keep tapping until one counts.
+    await expect(async () => {
+      const again = await findAgain();
+      expect(again).toBeDefined();
+      await page.touchscreen.tap(again!.x, again!.y);
+      await expect(container).toHaveAttribute('data-phase', 'running', { timeout: 200 });
+    }).toPass({ timeout: 5000 });
+    expect(Number(await container.getAttribute('data-distance'))).toBeLessThan(5);
+  });
+});

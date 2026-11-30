@@ -34,6 +34,20 @@ export const PALETTE = {
   patch: 0xa26d3f,
   /** `d`, dark brown: the seam across the patch. */
   patchSeam: 0x6e4c30,
+  /** `m`, mint: the bubbles as the launch sinks. */
+  bubble: 0xd3eed3,
+  /** `W`, off-white: the incident report's paper. */
+  reportPaper: 0xf6e8e0,
+  /** `C`, darker cream: the incident report's dog-eared corner, folded over. */
+  reportFold: 0xe8d282,
+  /** `K`, near black: the incident report's printing, its outline, and the Again button. */
+  reportInk: 0x2c1e31,
+  /** `H`, heather: the incident report's ruled lines and labels. */
+  reportRule: 0xb0a7b8,
+  /** `r`, red: the rubber stamp on the incident report. */
+  stamp: 0xec273f,
+  /** `y`, yellow: the outline round the focused action on the incident report. */
+  focus: 0xf3a833,
 } as const;
 
 /** A palette colour as a CSS hex string. */
