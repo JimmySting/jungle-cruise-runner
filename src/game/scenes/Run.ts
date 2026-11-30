@@ -1,8 +1,10 @@
 import { type GameObjects, type Input, Scene } from 'phaser';
+import { createRockSpawner, randomSeed } from '../../core/rocks';
 import {
   BANK_WIDTH,
   createRun,
   type Drag,
+  HULL,
   type Steer,
   TICK,
   type Run as RunState,
@@ -27,6 +29,21 @@ const BANK_MARK_WIDTH = 4;
 const BANK_MARK_HEIGHT = 2;
 /** Gap between the top of the view and the HUD text, in native px. */
 const HUD_TOP = 1;
+/** Grey-box lifebuoy pips: diameter, gap between them and inset from the view's left edge, in native px. */
+const PIP_SIZE = 6;
+const PIP_GAP = 2;
+const PIP_LEFT = 1;
+
+/**
+ * `?seed=N` in the page URL, read once at load: every run of the session lays
+ * out the river from it. Without one each run gets a fresh seed.
+ */
+const SEED = ((): number | undefined => {
+  const raw = new URLSearchParams(window.location.search).get('seed');
+  if (raw === null || raw.trim() === '') return undefined;
+  const seed = Number(raw);
+  return Number.isInteger(seed) ? seed : undefined;
+})();
 
 /** Time between bob steps; each step moves the launch one native pixel. */
 const BOB_MS = 250;
@@ -74,6 +91,9 @@ export class Run extends Scene {
   /** Seconds of real time not yet stepped. */
   private pending = 0;
   private river!: GameObjects.Graphics;
+  /** Rocks and the HUD's hull pips, both grey-box rects drawn each frame. */
+  private rocks!: GameObjects.Graphics;
+  private hud!: GameObjects.Graphics;
   private launch!: GameObjects.Image;
   /** Distance in the right-bank slot of the HUD strip. */
   private distanceText!: GameObjects.BitmapText;
@@ -101,7 +121,9 @@ export class Run extends Scene {
     this.touch = undefined;
     this.climbing = false;
     this.river = this.add.graphics();
+    this.rocks = this.add.graphics();
     this.launch = this.add.image(VIEW_WIDTH / 2, 0, ATLAS, LAUNCH_FRAME);
+    this.hud = this.add.graphics();
     // Right-aligned to the view's right edge, so it grows leftward into the
     // 26 px right bank; "9999m" is the widest that stays off the water.
     this.distanceText = this.add
@@ -115,6 +137,7 @@ export class Run extends Scene {
     this.run = createRun({
       viewHeight: this.view.viewHeight,
       tuning: this.registry.get(TUNING_KEY) as Partial<Tuning> | undefined,
+      spawner: createRockSpawner(SEED ?? randomSeed()),
     });
     // 'setdata' for the first write, 'changedata' for every one after.
     const onTuning = (_parent: unknown, key: string, tuning: Partial<Tuning>) => {
@@ -197,8 +220,10 @@ export class Run extends Scene {
     }
     if (steps > 0) this.climbing = (this.run.launch.y - startY) / (steps * TICK) > BOB_HOLD_CLIMB;
     this.drawRiver();
+    this.drawRocks();
     this.placeLaunch();
     this.showDistance();
+    this.drawHull();
   }
 
   private readSteer(): Steer {
@@ -268,6 +293,34 @@ export class Run extends Scene {
     this.shownMetres = metres;
     this.distanceText.setText(`${metres}m`);
     this.game.canvas.parentElement?.setAttribute('data-distance', String(metres));
+  }
+
+  /** Grey-box rocks at whole native pixels; spent ones darker, with a crack across. */
+  private drawRocks(): void {
+    const { viewHeight } = this.view;
+    const g = this.rocks.clear();
+    for (const { x, y, width, height, spent } of this.run.rocks) {
+      const left = Math.round(x - width / 2);
+      const top = viewHeight - Math.round(y + height / 2);
+      g.fillStyle(spent ? PALETTE.spentRock : PALETTE.rock);
+      g.fillRect(left, top, width, height);
+      if (spent) {
+        // A one-pixel diagonal, drawn as pixels so it stays crisp.
+        g.fillStyle(PALETTE.rockCrack);
+        for (let i = 3; i < width - 3; i++) g.fillRect(left + i, top + i, 1, 1);
+      }
+    }
+  }
+
+  /** One lifebuoy pip per point of hull, in the left-bank slot of the HUD strip, lost ones dark. */
+  private drawHull(): void {
+    const g = this.hud.clear();
+    const radius = PIP_SIZE / 2;
+    for (let i = 0; i < HULL; i++) {
+      g.fillStyle(i < this.run.hull ? PALETTE.hullPip : PALETTE.hullPipLost);
+      // Three 6 px pips and two 2 px gaps from x 1 end at x 23, inside the 26 px bank.
+      g.fillCircle(PIP_LEFT + radius + i * (PIP_SIZE + PIP_GAP), HUD_TOP + radius, radius);
+    }
   }
 
   private drawRiver(): void {

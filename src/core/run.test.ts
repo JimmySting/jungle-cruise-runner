@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createRun, type Drag, type Run, type Steer } from './run';
+import { createRun, type Drag, type Rock, type Run, type RunEvent, type Steer } from './run';
+import { createRockSpawner, type RockSpawner } from './rocks';
 
 /** Steps the run `ticks` times holding the same steer. */
 const hold = (run: Run, steer: Steer, ticks: number): void => {
@@ -18,7 +19,7 @@ describe('run', () => {
   });
 
   it('advances the scroll by scroll speed × tick per step', () => {
-    const run = createRun({ tuning: { scrollSpeed: 120 } });
+    const run = createRun({ tuning: { scrollSpeed: 120, warmupDuration: 0 } });
     run.step();
     expect(run.scroll).toBeCloseTo(2);
     for (let i = 1; i < 30; i++) run.step();
@@ -26,14 +27,14 @@ describe('run', () => {
     expect(run.scroll).toBeCloseTo(60);
   });
 
-  it('scrolls at the default scroll speed when given no tuning', () => {
-    const run = createRun();
+  it('scrolls at the default scroll speed when given no other tuning', () => {
+    const run = createRun({ tuning: { warmupDuration: 0 } });
     for (let i = 0; i < 60; i++) run.step();
     expect(run.scroll).toBeCloseTo(70);
   });
 
   it('grows distance by scroll ÷ 8 per step', () => {
-    const run = createRun({ tuning: { scrollSpeed: 120 } });
+    const run = createRun({ tuning: { scrollSpeed: 120, warmupDuration: 0 } });
     expect(run.distance).toBe(0);
     run.step();
     // 2 px of scroll.
@@ -186,9 +187,9 @@ describe('launch movement', () => {
   it('ends in the same state for the same inputs', () => {
     const script: Steer[] = [UP_RIGHT, UP, LEFT, NONE, DOWN, RIGHT, { x: -0.4, y: 0.7 }];
     const play = () => {
-      const run = createRun({ viewHeight: 360 });
+      const run = createRun({ viewHeight: 360, spawner: createRockSpawner(42) });
       for (let i = 0; i < 2000; i++) run.step(script[Math.floor(i / 37) % script.length]);
-      return { scroll: run.scroll, ...run.launch };
+      return { scroll: run.scroll, ...run.launch, hull: run.hull, rocks: [...run.rocks] };
     };
     expect(play()).toEqual(play());
   });
@@ -260,7 +261,7 @@ describe('drag steering', () => {
 
 describe('live tuning', () => {
   it('scrolls at a new scroll speed from the next step', () => {
-    const run = createRun({ tuning: { scrollSpeed: 60 } });
+    const run = createRun({ tuning: { scrollSpeed: 60, warmupDuration: 0 } });
     hold(run, NONE, 60);
     expect(run.scroll).toBeCloseTo(60);
     run.setTuning({ scrollSpeed: 120 });
@@ -276,6 +277,14 @@ describe('live tuning', () => {
     expect(run.launch.vx).toBeCloseTo(50);
   });
 
+  it('checks hits with new hitbox insets from the next step', () => {
+    // 13 px apart: a close shave with the default insets, a hit with none.
+    const run = createRun({ viewHeight: 320, tuning: NO_WARMUP, spawner: oneRockAt(103) });
+    run.setTuning({ launchHitboxInset: 0, rockHitboxInset: 0 });
+    collect(run, 600);
+    expect(run.hull).toBe(2);
+  });
+
   it('moves the bottom wall with a new reach bottom margin', () => {
     const run = createRun({ viewHeight: 320 });
     hold(run, NONE, 600);
@@ -283,5 +292,194 @@ describe('live tuning', () => {
     run.setTuning({ reachBottomMargin: 0 });
     hold(run, NONE, 600);
     expect(run.launch.y).toBe(12);
+  });
+});
+
+/** A spawner that puts one rock at `x` as soon as rocks may spawn, then none for a long way. */
+const oneRockAt = (x: number): RockSpawner => ({ next: () => ({ x, gap: 100_000 }) });
+/** No warm-up, so the rock comes straight away. */
+const NO_WARMUP = { warmupDuration: 0, warmupRockFreeDistance: 0 };
+
+/** Steps the run `ticks` times, collecting every event. */
+const collect = (run: Run, ticks: number, steer: Steer = NONE): RunEvent[] => {
+  const events: RunEvent[] = [];
+  for (let i = 0; i < ticks; i++) {
+    run.step(steer);
+    events.push(...run.events);
+  }
+  return events;
+};
+
+describe('rocks', () => {
+  it('costs one hull when its hitbox overlaps the launch hitbox', () => {
+    // Straight down onto the launch at the centre.
+    const run = createRun({ viewHeight: 320, tuning: NO_WARMUP, spawner: oneRockAt(90) });
+    expect(run.hull).toBe(3);
+    const events = collect(run, 600);
+    expect(run.hull).toBe(2);
+    expect(events.filter((event) => event.type === 'hit')).toHaveLength(1);
+  });
+
+  it('is a close shave, costing nothing, when only the sprites overlap', () => {
+    // The launch sits at x 90: sprites 13 px apart overlap, the 12 and 10 px hitboxes don't.
+    const run = createRun({ viewHeight: 320, tuning: NO_WARMUP, spawner: oneRockAt(103) });
+    const events = collect(run, 600);
+    expect(run.hull).toBe(3);
+    expect(events).toEqual([{ type: 'closeShave' }]);
+  });
+
+  it('is nothing at all when the sprites never overlap', () => {
+    const run = createRun({ viewHeight: 320, tuning: NO_WARMUP, spawner: oneRockAt(106) });
+    expect(collect(run, 600)).toEqual([]);
+    expect(run.hull).toBe(3);
+  });
+
+  it('reports the hit at the middle of the hitbox overlap, with the hull left', () => {
+    const run = createRun({ viewHeight: 320, tuning: NO_WARMUP, spawner: oneRockAt(94) });
+    const [hit] = collect(run, 600);
+    // Launch hitbox x 84–96, rock hitbox x 89–99: they overlap on 89–96.
+    expect(hit).toMatchObject({ type: 'hit', at: { x: 92.5 }, hull: 2 });
+  });
+
+  it('turns spent on a hit: never hits again, never close-shaves, one hull at most', () => {
+    const run = createRun({ viewHeight: 320, tuning: NO_WARMUP, spawner: oneRockAt(90) });
+    const events = collect(run, 600);
+    // Leaving, the sprites still overlap after the hitboxes part: no close shave.
+    expect(events).toEqual([expect.objectContaining({ type: 'hit' })]);
+    expect(run.hull).toBe(2);
+  });
+
+  it('never blocks the launch, spent or not', () => {
+    // One run steers up through a rock; the other has its rock well away by the left bank.
+    const through = createRun({ viewHeight: 320, tuning: NO_WARMUP, spawner: oneRockAt(90) });
+    const clear = createRun({ viewHeight: 320, tuning: NO_WARMUP, spawner: oneRockAt(31) });
+    for (let i = 0; i < 600; i++) {
+      const steer = i % 120 < 60 ? UP : DOWN;
+      through.step(steer);
+      clear.step(steer);
+      expect(through.launch).toEqual(clear.launch);
+    }
+    expect(through.hull).toBe(2);
+    expect(clear.hull).toBe(3);
+  });
+
+  it('stops the hull at 0', () => {
+    // A rock straight at the launch every 20 px.
+    const spawner: RockSpawner = { next: () => ({ x: 90, gap: 20 }) };
+    const run = createRun({ viewHeight: 320, tuning: NO_WARMUP, spawner });
+    const hulls = collect(run, 1200).flatMap((event) => (event.type === 'hit' ? [event.hull] : []));
+    expect(hulls.slice(0, 5)).toEqual([2, 1, 0, 0, 0]);
+    expect(run.hull).toBe(0);
+  });
+
+  it.each([
+    { bank: 'right', steer: RIGHT, rockX: 31 },
+    { bank: 'left', steer: LEFT, rockX: 149 },
+  ])('never costs hull at the $bank bank', ({ steer, rockX }) => {
+    const run = createRun({ viewHeight: 320, tuning: NO_WARMUP, spawner: oneRockAt(rockX) });
+    expect(collect(run, 1200, steer)).toEqual([]);
+    expect(run.hull).toBe(3);
+  });
+});
+
+/** Every rock the run spawns over `ticks` steps, as it was on the step it first appeared, with the scroll then. */
+const spawned = (run: Run, ticks: number): { rock: Rock; scroll: number }[] => {
+  const seen = new Set<Rock>();
+  const first: { rock: Rock; scroll: number }[] = [];
+  for (let i = 0; i < ticks; i++) {
+    run.step();
+    for (const rock of run.rocks) {
+      if (seen.has(rock)) continue;
+      seen.add(rock);
+      first.push({ rock: { ...rock }, scroll: run.scroll });
+    }
+  }
+  return first;
+};
+
+describe('rock spawning', () => {
+  const spawner = () => createRockSpawner(1234);
+
+  it('spawns no rock before the warm-up distance', () => {
+    const run = createRun({
+      viewHeight: 320,
+      tuning: { warmupRockFreeDistance: 40 },
+      spawner: spawner(),
+    });
+    while (run.distance < 40) {
+      expect(run.rocks).toEqual([]);
+      run.step();
+    }
+    expect(run.rocks).toHaveLength(1);
+  });
+
+  it.each([320, 360, 400])('spawns every rock above the view top on a %i px view', (viewHeight) => {
+    const run = createRun({ viewHeight, tuning: NO_WARMUP, spawner: spawner() });
+    const rocks = spawned(run, 3600);
+    expect(rocks.length).toBeGreaterThan(20);
+    for (const { rock } of rocks) expect(rock.y - rock.height / 2).toBeGreaterThan(viewHeight);
+  });
+
+  it('puts one rock in each row, the rows the tuned gap apart', () => {
+    const tuning = { ...NO_WARMUP, rockGapMin: 30, rockGapMax: 50 };
+    const run = createRun({ viewHeight: 320, tuning, spawner: spawner() });
+    // Where each rock sits on the river, bottom row first.
+    const rows = spawned(run, 3600).map(({ rock, scroll }) => rock.y + scroll);
+    expect(rows.length).toBeGreaterThan(20);
+    // Clear water between one 16 px rock and the next.
+    const gaps = rows.slice(1).map((row, i) => row - (rows[i] ?? NaN) - 16);
+    for (const gap of gaps) {
+      expect(gap).toBeGreaterThanOrEqual(30 - 1e-9);
+      expect(gap).toBeLessThanOrEqual(50 + 1e-9);
+    }
+  });
+
+  it.each([0, 3, 6])(
+    'keeps every hitbox inside the water with a %i px rock hitbox inset',
+    (inset) => {
+      const run = createRun({
+        viewHeight: 320,
+        tuning: { ...NO_WARMUP, rockHitboxInset: inset },
+        spawner: spawner(),
+      });
+      const rocks = spawned(run, 3600);
+      const xs = rocks.map(({ rock }) => rock.x);
+      // The water runs from x 26 to 154; the hitbox is 16 − 2 × inset wide.
+      expect(Math.min(...xs) - (8 - inset)).toBeGreaterThanOrEqual(26);
+      expect(Math.max(...xs) + (8 - inset)).toBeLessThanOrEqual(154);
+      // Spread across the water, not bunched in the middle.
+      expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(80);
+    },
+  );
+
+  it('lays out the same rocks for the same seed', () => {
+    const play = (seed: number) =>
+      spawned(createRun({ viewHeight: 320, spawner: createRockSpawner(seed) }), 3600);
+    expect(play(7)).toEqual(play(7));
+    expect(play(7)).not.toEqual(play(8));
+  });
+});
+
+describe('warm-up', () => {
+  it('ramps the scroll from 0 up to scroll speed over the warm-up duration', () => {
+    const run = createRun({ tuning: { scrollSpeed: 60, warmupDuration: 1 } });
+    run.step();
+    // Barely moving on the first step.
+    expect(run.scroll).toBeGreaterThan(0);
+    expect(run.scroll).toBeLessThan(0.1);
+    hold(run, NONE, 59);
+    // Speeding up evenly from 0 to 60 px/s over one second covers 30 px.
+    expect(run.scroll).toBeGreaterThan(29);
+    expect(run.scroll).toBeLessThan(31);
+    const warmedUp = run.scroll;
+    hold(run, NONE, 60);
+    // Then a full second at 60 px/s.
+    expect(run.scroll - warmedUp).toBeCloseTo(60);
+  });
+
+  it('scrolls at full speed from the start with no warm-up', () => {
+    const run = createRun({ tuning: { scrollSpeed: 60, warmupDuration: 0 } });
+    run.step();
+    expect(run.scroll).toBeCloseTo(1);
   });
 });
