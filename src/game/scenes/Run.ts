@@ -389,9 +389,12 @@ export class Run extends Scene {
     const width = viewWidth * scale;
     const height = viewHeight * scale;
 
-    // Scale.NONE sets the canvas CSS size to game size × zoom.
-    this.scale.setZoom(1 / devicePixelRatio);
+    // Scale.NONE sets the canvas CSS size to game size × zoom, but only setZoom
+    // always writes it: resize skips it when zoom is 1 (DPR 1), which would leave
+    // the CSS size from before. So resize first, then setZoom, whose refresh also
+    // re-reads the canvas bounds that pointer input maps through.
     this.scale.resize(width, height);
+    this.scale.setZoom(1 / devicePixelRatio);
     const { style } = this.scale.canvas;
     style.position = 'absolute';
     style.left = `${barWidth / devicePixelRatio}px`;

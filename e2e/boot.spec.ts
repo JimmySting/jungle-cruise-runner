@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import type { Game } from 'phaser';
 
 // Set by src/main.ts so this test can read Phaser's texture manager.
@@ -65,4 +65,54 @@ test('production build has no tuning panel', async ({ page }) => {
     })
     .toBeGreaterThan(0);
   await expect(page.locator('#tuning-panel')).toHaveCount(0);
+});
+
+// Run.ts fit() sizes the backing store in device pixels and the CSS box to that
+// divided by DPR. Phaser only writes the CSS size in some paths, so a squashed
+// canvas (CSS still at the config's 180×320) once slipped through at DPR 1.
+const canvasSizes = (page: Page) =>
+  page.evaluate(() => {
+    const canvas = window.game?.canvas;
+    if (!canvas) return undefined;
+    const rect = canvas.getBoundingClientRect();
+    return {
+      width: canvas.width,
+      height: canvas.height,
+      xRatio: rect.width / canvas.width,
+      yRatio: rect.height / canvas.height,
+    };
+  });
+
+const expectCanvasFits = async (
+  page: Page,
+  backing: { width: number; height: number },
+  devicePixelRatio: number,
+) => {
+  await expect.poll(async () => (await canvasSizes(page)) ?? {}).toMatchObject(backing);
+  const sizes = await canvasSizes(page);
+  expect(sizes?.xRatio).toBeCloseTo(1 / devicePixelRatio, 5);
+  expect(sizes?.yRatio).toBeCloseTo(1 / devicePixelRatio, 5);
+};
+
+test('canvas CSS size is its backing size over DPR, on load and after a resize', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('./');
+  // 720 device px tall: scale 2, a 360 native px tall view.
+  await expectCanvasFits(page, { width: 360, height: 720 }, 1);
+
+  await page.setViewportSize({ width: 400, height: 900 });
+  // Scale 2 again, but now the tallest 400 native px view.
+  await expectCanvasFits(page, { width: 360, height: 800 }, 1);
+});
+
+test.describe('at DPR 2', () => {
+  test.use({ deviceScaleFactor: 2, viewport: { width: 390, height: 844 } });
+
+  test('canvas CSS size is its backing size over DPR', async ({ page }) => {
+    await page.goto('./');
+    // 780×1688 device px: scale 4, a 400 native px tall view.
+    await expectCanvasFits(page, { width: 720, height: 1600 }, 2);
+  });
 });
