@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sizeView } from './view';
+import { clientToView, sizeView } from './view';
 
 describe('sizeView', () => {
   it.each([
@@ -35,5 +35,23 @@ describe('sizeView', () => {
     },
   ])('$name', ({ viewport, expected }) => {
     expect(sizeView(viewport)).toEqual(expected);
+  });
+});
+
+describe('clientToView', () => {
+  // A 390×844 phone at DPR 3: scale 6, a 400 px tall view, bars of 45 and 66 device px.
+  const viewport = { width: 390, height: 844, devicePixelRatio: 3 };
+  const view = sizeView(viewport);
+
+  it.each([
+    { name: "the view's top-left corner", client: { x: 15, y: 22 }, expected: { x: 0, y: 400 } },
+    { name: 'a point inside the view', client: { x: 45, y: 422 }, expected: { x: 15, y: 200 } },
+    {
+      name: 'the bottom-left bar corner',
+      client: { x: 0, y: 843 },
+      expected: { x: -7.5, y: -10.5 },
+    },
+  ])('puts $name in native px, y up from the bottom', ({ client, expected }) => {
+    expect(clientToView(client, view, viewport.devicePixelRatio)).toEqual(expected);
   });
 });

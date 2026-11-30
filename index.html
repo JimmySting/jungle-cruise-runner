@@ -6,10 +6,24 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Full Steam Astray</title>
   </head>
-  <body style="margin: 0; overflow: hidden; background: #10121c">
+  <body
+    style="
+      margin: 0;
+      overflow: hidden;
+      background: #10121c;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    "
+  >
     <!-- Background: the darkest palette colour (k), so the bars match the canvas. -->
+    <!-- Touch-action and selection off: a thumb anywhere is drag steering, never a pan, zoom or long-press. -->
     <!-- Fixed and clipped, so the canvas can never widen the layout viewport it is sized from. -->
-    <div id="game-container" style="position: fixed; inset: 0; overflow: hidden"></div>
+    <div
+      id="game-container"
+      style="position: fixed; inset: 0; overflow: hidden; touch-action: none"
+    ></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

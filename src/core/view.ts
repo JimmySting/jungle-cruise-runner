@@ -54,3 +54,22 @@ export const sizeView = ({ width, height, devicePixelRatio }: Viewport): ViewSiz
     barHeight: Math.max(0, Math.floor((deviceHeight - viewHeight * scale) / 2)),
   };
 };
+
+/** A point in the view, in native px: `x` from the left edge, `y` up from the bottom edge. */
+export interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+
+/**
+ * A point in client (CSS) px, as pointer events give it, in native view px.
+ * Points in the bars land outside the view.
+ */
+export const clientToView = (
+  { x, y }: Point,
+  { scale, viewHeight, barWidth, barHeight }: ViewSize,
+  devicePixelRatio: number,
+): Point => ({
+  x: (x * devicePixelRatio - barWidth) / scale,
+  y: viewHeight - (y * devicePixelRatio - barHeight) / scale,
+});
