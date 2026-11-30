@@ -110,8 +110,8 @@ describe('buildArt', () => {
     });
     // Spot checks against the palette's literal colours.
     const f0 = atlas.frames['launch/0']!.frame;
-    expect(pixelAt(sheet, f0.x + 7, f0.y)).toBe('10121cff'); // stack top, k
-    expect(pixelAt(sheet, f0.x + 7, f0.y + 2)).toBe('ec273fff'); // r
+    expect(pixelAt(sheet, f0.x + 7, f0.y)).toBe('10121cff'); // pennant staff top, k
+    expect(pixelAt(sheet, f0.x + 8, f0.y)).toBe('ec273fff'); // pennant, r
   });
 
   test('every pixel outside the frame rectangles is transparent', async () => {
