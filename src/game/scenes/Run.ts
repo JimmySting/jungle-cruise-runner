@@ -1,12 +1,16 @@
 import { type GameObjects, Scene } from 'phaser';
 import { createRun, TICK, type Run as RunState } from '../../core/run';
 import { sizeView, VIEW_WIDTH, type ViewSize } from '../../core/view';
+import fontImage from '../../assets/fonts/galmuri7/galmuri7.png?url';
+import fontData from '../../assets/fonts/galmuri7/galmuri7.xml?url';
 import { PALETTE } from '../palette';
 
 /** Key of the one texture built from every sprite grid (ADR 0003). */
 const ATLAS = 'atlas';
 /** The launch's one frame in the atlas. */
 const LAUNCH_FRAME = 'launch/0';
+/** Key of the HUD's bitmap font. */
+const FONT = 'galmuri7';
 
 /** Width of each bank in native px; the water between them is 128 px. */
 const BANK_WIDTH = 26;
@@ -15,6 +19,8 @@ const TILE = 16;
 /** Bank tick mark size in native px, drawn against the water's edge. */
 const BANK_MARK_WIDTH = 4;
 const BANK_MARK_HEIGHT = 2;
+/** Gap between the top of the view and the HUD text, in native px. */
+const HUD_TOP = 1;
 
 /** Time between bob steps; each step moves the launch one native pixel. */
 const BOB_MS = 250;
@@ -32,6 +38,10 @@ export class Run extends Scene {
   private pending = 0;
   private river!: GameObjects.Graphics;
   private launch!: GameObjects.Image;
+  /** Distance in the right-bank slot of the HUD strip. */
+  private distanceText!: GameObjects.BitmapText;
+  /** Whole metres last shown, so the HUD and `data-distance` change only when it does. */
+  private shownMetres = -1;
   /** Launch's distance from the bottom of the view, kept across resizes. */
   private launchFromBottom = 0;
   private bobbed = false;
@@ -43,6 +53,7 @@ export class Run extends Scene {
   preload(): void {
     // Relative to index.html, so the same URLs work in dev, preview and on Pages.
     this.load.atlas(ATLAS, 'atlas.png', 'atlas.json');
+    this.load.bitmapFont(FONT, fontImage, fontData);
   }
 
   create(): void {
@@ -50,6 +61,14 @@ export class Run extends Scene {
     this.pending = 0;
     this.river = this.add.graphics();
     this.launch = this.add.image(VIEW_WIDTH / 2, 0, ATLAS, LAUNCH_FRAME);
+    // Right-aligned to the view's right edge, so it grows leftward into the
+    // 26 px right bank; "9999m" is the widest that stays off the water.
+    this.distanceText = this.add
+      .bitmapText(VIEW_WIDTH, HUD_TOP, FONT, '')
+      .setOrigin(1, 0)
+      .setTint(PALETTE.hudText);
+    this.shownMetres = -1;
+    this.showDistance();
 
     this.fit();
     this.launchFromBottom = Math.round(this.view.viewHeight / 4);
@@ -85,6 +104,7 @@ export class Run extends Scene {
       this.pending -= TICK;
     }
     this.drawRiver();
+    this.showDistance();
   }
 
   /**
@@ -115,6 +135,18 @@ export class Run extends Scene {
 
   private placeLaunch(): void {
     this.launch.setY(this.view.viewHeight - this.launchFromBottom + (this.bobbed ? 1 : 0));
+  }
+
+  /**
+   * Shows the distance as whole metres ("1240m") in the HUD and mirrors it into
+   * `data-distance` on the game container, a stable hook for the smoke test.
+   */
+  private showDistance(): void {
+    const metres = Math.floor(this.run.distance);
+    if (metres === this.shownMetres) return;
+    this.shownMetres = metres;
+    this.distanceText.setText(`${metres}m`);
+    this.game.canvas.parentElement?.setAttribute('data-distance', String(metres));
   }
 
   private drawRiver(): void {
