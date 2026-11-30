@@ -6,6 +6,7 @@ import {
   type Steer,
   TICK,
   type Run as RunState,
+  type Tuning,
 } from '../../core/run';
 import { clientToView, type Point, sizeView, VIEW_WIDTH, type ViewSize } from '../../core/view';
 import fontImage from '../../assets/fonts/galmuri7/galmuri7.png?url';
@@ -37,6 +38,12 @@ const MAX_FRAME_S = 0.1;
  * steering, so on-page UI such as the tuning panel stays usable.
  */
 export const NO_STEER_ATTRIBUTE = 'data-no-steer';
+
+/**
+ * Registry key the dev tuning panel writes the tuning to. Read at the start of
+ * every run, and applied live mid-run whenever it changes.
+ */
+export const TUNING_KEY = 'tuning';
 
 /** The one pointer steering: its id, where it and the launch were at touch-down, and where it is now. All client px except `launch`. */
 interface Touch {
@@ -97,7 +104,16 @@ export class Run extends Scene {
     this.keys = this.input.keyboard!.addKeys('UP,DOWN,LEFT,RIGHT,W,A,S,D') as SteerKeys;
 
     this.fit();
-    this.run = createRun({ viewHeight: this.view.viewHeight });
+    this.run = createRun({
+      viewHeight: this.view.viewHeight,
+      tuning: this.registry.get(TUNING_KEY) as Partial<Tuning> | undefined,
+    });
+    // 'setdata' for the first write, 'changedata' for every one after.
+    const onTuning = (_parent: unknown, key: string, tuning: Partial<Tuning>) => {
+      if (key === TUNING_KEY) this.run.setTuning(tuning);
+    };
+    this.registry.events.on('setdata', onTuning);
+    this.registry.events.on('changedata', onTuning);
     this.shownMetres = -1;
     this.showDistance();
     this.placeLaunch();
@@ -147,6 +163,8 @@ export class Run extends Scene {
     window.addEventListener('blur', onBlur);
 
     this.events.once('shutdown', () => {
+      this.registry.events.off('setdata', onTuning);
+      this.registry.events.off('changedata', onTuning);
       window.removeEventListener('resize', onResize);
       window.visualViewport?.removeEventListener('resize', onResize);
       window.removeEventListener('pointerdown', onDown);
