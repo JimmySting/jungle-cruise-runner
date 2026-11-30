@@ -84,7 +84,11 @@ export interface RunOptions {
   tuning?: Partial<Tuning>;
 }
 
-/** Clamps one axis inside [min, max]; any speed into a wall turns back out, weakened by `bounce`. */
+/**
+ * Clamps one axis inside [min, max]. Speed into a wall turns back out, weakened
+ * by `bounce`; speed already heading away is kept, so the launch can steer off
+ * a wall the current is pressing it against.
+ */
 const softWalls = (
   position: number,
   speed: number,
@@ -92,8 +96,8 @@ const softWalls = (
   max: number,
   bounce: number,
 ): [number, number] => {
-  if (position < min) return [min, Math.abs(speed) * bounce];
-  if (position > max) return [max, -Math.abs(speed) * bounce];
+  if (position < min) return [min, speed < 0 ? -speed * bounce : speed];
+  if (position > max) return [max, speed > 0 ? -speed * bounce : speed];
   return [position, speed];
 };
 

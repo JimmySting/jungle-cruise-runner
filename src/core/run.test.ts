@@ -46,6 +46,14 @@ describe('launch movement', () => {
     expect(run.launch.y).toBe(12);
   });
 
+  it('climbs off the bottom wall when steered up from rest', () => {
+    const run = createRun({ viewHeight: 320 });
+    hold(run, NONE, 600);
+    expect(run.launch.y).toBe(12);
+    hold(run, UP, 60);
+    expect(run.launch.y).toBeGreaterThan(30);
+  });
+
   it('beats the current while holding up and stops at the top limit', () => {
     const run = createRun({ viewHeight: 320 });
     const start = run.launch.y;
