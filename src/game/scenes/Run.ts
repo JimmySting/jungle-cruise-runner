@@ -1,6 +1,13 @@
 import { type GameObjects, type Input, Scene } from 'phaser';
-import { BANK_WIDTH, createRun, type Steer, TICK, type Run as RunState } from '../../core/run';
-import { sizeView, VIEW_WIDTH, type ViewSize } from '../../core/view';
+import {
+  BANK_WIDTH,
+  createRun,
+  type Drag,
+  type Steer,
+  TICK,
+  type Run as RunState,
+} from '../../core/run';
+import { clientToView, type Point, sizeView, VIEW_WIDTH, type ViewSize } from '../../core/view';
 import fontImage from '../../assets/fonts/galmuri7/galmuri7.png?url';
 import fontData from '../../assets/fonts/galmuri7/galmuri7.xml?url';
 import { PALETTE } from '../palette';
@@ -25,6 +32,20 @@ const BOB_MS = 250;
 /** Longest frame the run catches up on; longer stalls drop the rest, so the run never fast-forwards. */
 const MAX_FRAME_S = 0.1;
 
+/**
+ * Pointer-downs inside an element with this attribute never start drag
+ * steering, so on-page UI such as the tuning panel stays usable.
+ */
+export const NO_STEER_ATTRIBUTE = 'data-no-steer';
+
+/** The one pointer steering: its id, where it and the launch were at touch-down, and where it is now. All client px except `launch`. */
+interface Touch {
+  id: number;
+  launch: Point;
+  from: Point;
+  to: Point;
+}
+
 /** Arrows and WASD; either key of a pair steers. */
 type SteerKeys = Record<
   'UP' | 'DOWN' | 'LEFT' | 'RIGHT' | 'W' | 'A' | 'S' | 'D',
@@ -33,7 +54,7 @@ type SteerKeys = Record<
 
 /**
  * The run: a grey-box river scrolling down the view, with the launch steered
- * by the keyboard. Works in native pixels; the camera zooms by the view scale.
+ * by the keyboard or by drag steering on touch. Works in native pixels; the camera zooms by the view scale.
  */
 export class Run extends Scene {
   private run!: RunState;
@@ -48,6 +69,8 @@ export class Run extends Scene {
   private shownMetres = -1;
   private keys!: SteerKeys;
   private bobbed = false;
+  /** The pointer doing drag steering, if one is down. */
+  private touch: Touch | undefined;
 
   constructor() {
     super('Run');
@@ -61,6 +84,7 @@ export class Run extends Scene {
 
   create(): void {
     this.pending = 0;
+    this.touch = undefined;
     this.river = this.add.graphics();
     this.launch = this.add.image(VIEW_WIDTH / 2, 0, ATLAS, LAUNCH_FRAME);
     // Right-aligned to the view's right edge, so it grows leftward into the
@@ -96,17 +120,49 @@ export class Run extends Scene {
     };
     window.addEventListener('resize', onResize);
     window.visualViewport?.addEventListener('resize', onResize);
+
+    // On the whole page, so a thumb in the bars steers too. Only the first pointer steers.
+    const onDown = (event: PointerEvent) => {
+      if (this.touch) return;
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      if (event.target instanceof Element && event.target.closest(`[${NO_STEER_ATTRIBUTE}]`))
+        return;
+      const at = { x: event.clientX, y: event.clientY };
+      const { x, y } = this.run.launch;
+      this.touch = { id: event.pointerId, launch: { x, y }, from: at, to: at };
+    };
+    const onMove = (event: PointerEvent) => {
+      if (event.pointerId !== this.touch?.id) return;
+      this.touch.to = { x: event.clientX, y: event.clientY };
+    };
+    const onUp = (event: PointerEvent) => {
+      if (event.pointerId === this.touch?.id) this.touch = undefined;
+    };
+    // A pointer released outside the window, or a tab switch, would otherwise leave the drag stuck.
+    const onBlur = () => (this.touch = undefined);
+    window.addEventListener('pointerdown', onDown);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    window.addEventListener('blur', onBlur);
+
     this.events.once('shutdown', () => {
       window.removeEventListener('resize', onResize);
       window.visualViewport?.removeEventListener('resize', onResize);
+      window.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      window.removeEventListener('blur', onBlur);
     });
   }
 
   update(_time: number, delta: number): void {
     this.pending += Math.min(delta / 1000, MAX_FRAME_S);
     const steer = this.readSteer();
+    const drag = this.readDrag();
     while (this.pending >= TICK) {
-      this.run.step(steer);
+      this.run.step(steer, drag);
       this.pending -= TICK;
     }
     this.drawRiver();
@@ -120,6 +176,19 @@ export class Run extends Scene {
     return {
       x: held(k.RIGHT, k.D) - held(k.LEFT, k.A),
       y: held(k.UP, k.W) - held(k.DOWN, k.S),
+    };
+  }
+
+  /** The drag in the core's terms, or nothing while no thumb is down. */
+  private readDrag(): Drag | undefined {
+    const touch = this.touch;
+    if (!touch) return undefined;
+    // Converted each frame, so a resize mid-drag keeps from and to in the same frame.
+    const devicePixelRatio = window.devicePixelRatio || 1;
+    return {
+      launch: touch.launch,
+      from: clientToView(touch.from, this.view, devicePixelRatio),
+      to: clientToView(touch.to, this.view, devicePixelRatio),
     };
   }
 

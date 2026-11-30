@@ -2,7 +2,7 @@
 // time by the scene: scrolls the river, counts distance and moves the launch
 // inside the Reach.
 
-import { MIN_VIEW_HEIGHT, VIEW_WIDTH } from './view';
+import { MIN_VIEW_HEIGHT, type Point, VIEW_WIDTH } from './view';
 
 /** Length of one fixed step, in seconds. */
 export const TICK = 1 / 60;
@@ -37,6 +37,8 @@ export interface Tuning {
   dragGain: number;
   /** Drag steering: how far, in px, the launch must be from its target for full steering. */
   fullSteerDistance: number;
+  /** Gap between the view's bottom edge and the bottom of the Reach, in px: room for a thumb below the launch. */
+  reachBottomMargin: number;
 }
 
 /** Committed defaults; final values come from phone testing. */
@@ -49,6 +51,7 @@ export const DEFAULT_TUNING: Readonly<Tuning> = {
   bankBounce: 0.3,
   dragGain: 1.2,
   fullSteerDistance: 20,
+  reachBottomMargin: 32,
 };
 
 /** Native px of scroll per metre of distance. */
@@ -58,6 +61,19 @@ export const PX_PER_METRE = 8;
 export interface Steer {
   x: number;
   y: number;
+}
+
+/**
+ * Drag steering (GLOSSARY.md): one thumb held down. The launch steers toward
+ * where it was at touch-down plus the thumb's movement since, times the drag gain.
+ */
+export interface Drag {
+  /** The launch's centre when the thumb went down. */
+  readonly launch: Point;
+  /** The thumb when it went down. */
+  readonly from: Point;
+  /** The thumb now. */
+  readonly to: Point;
 }
 
 /** The launch's centre and its own velocity (not counting the current), in native px and px/s. */
@@ -81,8 +97,8 @@ export interface Run {
    */
   readonly distance: number;
   readonly launch: Launch;
-  /** Advances the run by one `TICK`, steering with `steer`. */
-  step(steer?: Steer): void;
+  /** Advances the run by one `TICK`, steering with `keys`, or with the `touch` drag instead while there is one. */
+  step(keys?: Steer, touch?: Drag): void;
   /** Moves the top of the Reach for a new view height; the launch keeps its distance from the bottom. */
   setViewHeight(viewHeight: number): void;
 }
@@ -110,19 +126,33 @@ const softWalls = (
   return [position, speed];
 };
 
+const clampUnit = (value: number) => Math.max(-1, Math.min(1, value));
+
 export const createRun = ({ viewHeight = MIN_VIEW_HEIGHT, tuning = {} }: RunOptions = {}): Run => {
-  const { scrollSpeed, acceleration, drag, topSpeed, current, bankBounce } = {
-    ...DEFAULT_TUNING,
-    ...tuning,
-  };
+  const {
+    scrollSpeed,
+    acceleration,
+    drag,
+    topSpeed,
+    current,
+    bankBounce,
+    dragGain,
+    fullSteerDistance,
+    reachBottomMargin,
+  } = { ...DEFAULT_TUNING, ...tuning };
   // The Reach, as limits on the launch's centre.
   const left = BANK_WIDTH + LAUNCH_WIDTH / 2;
   const right = VIEW_WIDTH - BANK_WIDTH - LAUNCH_WIDTH / 2;
-  const bottom = LAUNCH_HEIGHT / 2;
+  const bottom = reachBottomMargin + LAUNCH_HEIGHT / 2;
   const topFor = (height: number) => height - REACH_TOP_MARGIN - LAUNCH_HEIGHT / 2;
   let top = topFor(viewHeight);
   let scroll = 0;
   const launch = { x: VIEW_WIDTH / 2, y: Math.round(viewHeight * START_HEIGHT), vx: 0, vy: 0 };
+  /** Steers in proportion to how far the launch is from the drag's target, full at `fullSteerDistance`. */
+  const steerToward = ({ launch: start, from, to }: Drag): Steer => ({
+    x: clampUnit((start.x + (to.x - from.x) * dragGain - launch.x) / fullSteerDistance),
+    y: clampUnit((start.y + (to.y - from.y) * dragGain - launch.y) / fullSteerDistance),
+  });
   return {
     get scroll() {
       return scroll;
@@ -131,7 +161,9 @@ export const createRun = ({ viewHeight = MIN_VIEW_HEIGHT, tuning = {} }: RunOpti
       return scroll / PX_PER_METRE;
     },
     launch,
-    step(steer = { x: 0, y: 0 }) {
+    step(keys = { x: 0, y: 0 }, touch) {
+      // Touch wins over keys.
+      const steer = touch ? steerToward(touch) : keys;
       scroll += scrollSpeed * TICK;
       // Diagonals steer no harder than straight.
       const push = Math.max(1, Math.hypot(steer.x, steer.y));

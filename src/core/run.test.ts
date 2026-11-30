@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createRun, type Run, type Steer } from './run';
+import { createRun, type Drag, type Run, type Steer } from './run';
 
 /** Steps the run `ticks` times holding the same steer. */
 const hold = (run: Run, steer: Steer, ticks: number): void => {
@@ -62,18 +62,25 @@ describe('launch movement', () => {
     run.step(NONE);
     expect(run.launch.y).toBeLessThan(start);
     hold(run, NONE, 600);
-    // The 24 px tall launch sits with its bottom edge on the view's bottom edge.
-    expect(run.launch.y).toBe(12);
+    // The 24 px tall launch sits with its bottom edge 32 px up, leaving room for a thumb below.
+    expect(run.launch.y).toBe(44);
     run.step(NONE);
+    expect(run.launch.y).toBe(44);
+  });
+
+  it('rests on the bottom wall at the tuned reach bottom margin', () => {
+    const run = createRun({ viewHeight: 320, tuning: { reachBottomMargin: 0 } });
+    hold(run, NONE, 600);
+    // With no margin the launch's bottom edge is on the view's bottom edge.
     expect(run.launch.y).toBe(12);
   });
 
   it('climbs off the bottom wall when steered up from rest', () => {
     const run = createRun({ viewHeight: 320 });
     hold(run, NONE, 600);
-    expect(run.launch.y).toBe(12);
+    expect(run.launch.y).toBe(44);
     hold(run, UP, 60);
-    expect(run.launch.y).toBeGreaterThan(30);
+    expect(run.launch.y).toBeGreaterThan(62);
   });
 
   it('beats the current while holding up and stops at the top limit', () => {
@@ -184,5 +191,69 @@ describe('launch movement', () => {
       return { scroll: run.scroll, ...run.launch };
     };
     expect(play()).toEqual(play());
+  });
+});
+
+/** A drag that started with the launch where it is now and the thumb at (100, 100), moved by (dx, dy). */
+const dragFrom = (run: Run, dx: number, dy: number): Drag => ({
+  launch: { x: run.launch.x, y: run.launch.y },
+  from: { x: 100, y: 100 },
+  to: { x: 100 + dx, y: 100 + dy },
+});
+
+describe('drag steering', () => {
+  it('holds position against the current while the thumb stays still', () => {
+    const run = createRun({ viewHeight: 320 });
+    const start = { ...run.launch };
+    const still = dragFrom(run, 0, 0);
+    for (let i = 0; i < 600; i++) run.step(undefined, still);
+    // The current sits the launch a few px below its target, pushing back up.
+    expect(run.launch.x).toBeCloseTo(start.x);
+    expect(run.launch.y).toBeLessThan(start.y);
+    expect(run.launch.y).toBeGreaterThan(start.y - 10);
+  });
+
+  it('settles where the thumb moved it, scaled by the drag gain', () => {
+    // No current, so the launch can rest exactly on its target.
+    const run = createRun({ viewHeight: 320, tuning: { current: 0, dragGain: 1.5 } });
+    const start = { ...run.launch };
+    const moved = dragFrom(run, 20, 10);
+    for (let i = 0; i < 600; i++) run.step(undefined, moved);
+    expect(run.launch.x).toBeCloseTo(start.x + 30);
+    expect(run.launch.y).toBeCloseTo(start.y + 15);
+  });
+
+  it.each([
+    { distance: 20, gain: 1, fullSteerDistance: 20, share: 1 },
+    { distance: 40, gain: 1, fullSteerDistance: 20, share: 1 },
+    { distance: 10, gain: 1, fullSteerDistance: 20, share: 0.5 },
+    { distance: 10, gain: 2, fullSteerDistance: 20, share: 1 },
+    { distance: 10, gain: 2, fullSteerDistance: 40, share: 0.5 },
+  ])(
+    'steers $share as hard as a key for $distance px of thumb at gain $gain, full steer at $fullSteerDistance px',
+    ({ distance, gain, fullSteerDistance, share }) => {
+      const tuning = { dragGain: gain, fullSteerDistance };
+      const keyed = createRun({ viewHeight: 320, tuning });
+      keyed.step(RIGHT);
+      const dragged = createRun({ viewHeight: 320, tuning });
+      dragged.step(undefined, dragFrom(dragged, distance, 0));
+      expect(dragged.launch.vx).toBeCloseTo(keyed.launch.vx * share);
+    },
+  );
+
+  it('steers by touch, not keys, while both are active', () => {
+    const run = createRun({ viewHeight: 320 });
+    run.step(LEFT, dragFrom(run, 20, 0));
+    expect(run.launch.vx).toBeGreaterThan(0);
+  });
+
+  it('gets no steering input with no drag and no keys', () => {
+    const idle = createRun({ viewHeight: 320 });
+    const none = createRun({ viewHeight: 320 });
+    hold(idle, NONE, 60);
+    for (let i = 0; i < 60; i++) none.step();
+    expect(none.launch).toEqual(idle.launch);
+    expect(none.launch.vx).toBe(0);
+    expect(none.launch.vy).toBe(0);
   });
 });
