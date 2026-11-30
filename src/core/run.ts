@@ -16,7 +16,7 @@ export const DEFAULT_TUNING: Readonly<Tuning> = {
 };
 
 export interface Run {
-  /** Total river scrolled since the start, in native px. */
+  /** Total river scrolled since the start, in native px. Distance (GLOSSARY.md) will be this in metres. */
   readonly scroll: number;
   /** Advances the run by one `TICK`. */
   step(): void;

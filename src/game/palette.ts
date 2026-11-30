@@ -6,7 +6,7 @@ export const PALETTE = {
   darkest: 0x10121c,
   /** `U`, the water tile's base colour. */
   water: 0x3859b3,
-  /** `G`, dark green. */
+  /** `G`, dark green: both banks. */
   bank: 0x26854c,
   /** `g`, green: the bank tick marks that show the scroll speed. */
   bankTick: 0x5ab552,

@@ -12,9 +12,9 @@ const LAUNCH_FRAME = 'launch/0';
 const BANK_WIDTH = 26;
 /** Tile size in native px; bank ticks are this far apart. */
 const TILE = 16;
-/** Bank tick size in native px, drawn against the water's edge. */
-const TICK_WIDTH = 4;
-const TICK_HEIGHT = 2;
+/** Bank tick mark size in native px, drawn against the water's edge. */
+const BANK_MARK_WIDTH = 4;
+const BANK_MARK_HEIGHT = 2;
 
 /** Time between bob steps; each step moves the launch one native pixel. */
 const BOB_MS = 250;
@@ -133,8 +133,8 @@ export class Run extends Scene {
     const offset = (viewHeight + Math.round(this.run.scroll)) % TILE;
     g.fillStyle(PALETTE.bankTick);
     for (let y = offset - TILE; y < viewHeight; y += TILE) {
-      g.fillRect(BANK_WIDTH - TICK_WIDTH, y, TICK_WIDTH, TICK_HEIGHT);
-      g.fillRect(rightBank, y, TICK_WIDTH, TICK_HEIGHT);
+      g.fillRect(BANK_WIDTH - BANK_MARK_WIDTH, y, BANK_MARK_WIDTH, BANK_MARK_HEIGHT);
+      g.fillRect(rightBank, y, BANK_MARK_WIDTH, BANK_MARK_HEIGHT);
     }
   }
 }
