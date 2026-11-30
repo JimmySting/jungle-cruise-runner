@@ -58,6 +58,12 @@ export interface Tuning {
   warmupDuration: number;
   /** Distance, in metres, before the first rock may spawn. */
   warmupRockFreeDistance: number;
+  /** Hitstop: seconds the whole run freezes on a hit. */
+  hitstopDuration: number;
+  /** Grace period: seconds after a hit's hitstop when no rock can hit the launch. */
+  graceDuration: number;
+  /** Knockback: the launch's own speed straight after a hit, away from the rock, in px/s. */
+  knockbackSpeed: number;
 }
 
 /** Committed defaults; final values come from phone testing. */
@@ -77,6 +83,9 @@ export const DEFAULT_TUNING: Readonly<Tuning> = {
   rockGapMax: 110,
   warmupDuration: 1.5,
   warmupRockFreeDistance: 30,
+  hitstopDuration: 0.06,
+  graceDuration: 1,
+  knockbackSpeed: 95,
 };
 
 /** Native px of scroll per metre of distance. */
@@ -145,6 +154,10 @@ export interface Run {
   readonly rocks: readonly Rock[];
   /** What happened during the last step. */
   readonly events: readonly RunEvent[];
+  /** Seconds of hitstop left; while above 0 a step does nothing but count it down. */
+  readonly hitstopRemaining: number;
+  /** Seconds of grace period left; while above 0 no rock can hit the launch. */
+  readonly graceRemaining: number;
   /** Advances the run by one `TICK`, steering with `keys`, or with the `touch` drag instead while there is one. */
   step(keys?: Steer, touch?: Drag): void;
   /** Moves the top of the Reach for a new view height; the launch keeps its distance from the bottom. */
@@ -195,6 +208,8 @@ interface RiverRock {
   riverY: number;
   /** Whether the sprites overlap in a pass that hasn't hit yet; ending it so is a close shave. */
   shaving: boolean;
+  /** Whether the hitboxes overlapped during the grace period this pass, which rules out a close shave. */
+  graced: boolean;
 }
 
 /** The box around a rock's sprite, or its hitbox with the inset. */
@@ -220,6 +235,9 @@ const softWalls = (
 
 const clampUnit = (value: number) => Math.max(-1, Math.min(1, value));
 
+/** A timer, in seconds, one `TICK` further down; float noise left at the end counts as done. */
+const countDown = (seconds: number) => (seconds - TICK > 1e-9 ? seconds - TICK : 0);
+
 export const createRun = ({
   viewHeight = MIN_VIEW_HEIGHT,
   tuning = {},
@@ -240,6 +258,8 @@ export const createRun = ({
   const spawnLineFor = (height: number) => height + ROCK_SIZE;
   let spawnLine = spawnLineFor(viewHeight);
   let hull = START_HULL;
+  let hitstop = 0;
+  let grace = 0;
   let events: RunEvent[] = [];
   const river: RiverRock[] = [];
   /** The rocks as the run shows them, in `river`'s order. */
@@ -275,6 +295,7 @@ export const createRun = ({
         rock: { x: row.x, y: nextRow - scroll, width: ROCK_SIZE, height: ROCK_SIZE, spent: false },
         riverY: nextRow,
         shaving: false,
+        graced: false,
       });
       nextRow += ROCK_SIZE + row.gap;
     }
@@ -296,8 +317,19 @@ export const createRun = ({
       // Spent rocks are scenery: no hit, no close shave, nothing in the way.
       if (rock.spent) continue;
       const contact = overlap(hitbox, rockBox(rock, feel.rockHitboxInset));
-      if (contact) {
+      if (contact && grace > 0) {
+        // Grace: the rock stays live, and hits if it's still there when grace ends.
+        entry.graced = true;
+      } else if (contact) {
         rock.spent = true;
+        hitstop = feel.hitstopDuration;
+        grace = feel.graceDuration;
+        // Knockback: away from the rock's centre, straight down if the centres meet.
+        const dx = launch.x - rock.x;
+        const dy = launch.y - rock.y;
+        const length = Math.hypot(dx, dy);
+        launch.vx = length > 0 ? (dx / length) * feel.knockbackSpeed : 0;
+        launch.vy = length > 0 ? (dy / length) * feel.knockbackSpeed : -feel.knockbackSpeed;
         hull = Math.max(0, hull - 1);
         events.push({
           type: 'hit',
@@ -306,10 +338,11 @@ export const createRun = ({
         });
       } else if (overlap(sprite, rockBox(rock))) {
         entry.shaving = true;
-      } else if (entry.shaving) {
-        // A pass that ends without a hit was a close shave; the next pass can be one again.
+      } else {
+        // A pass that ends without a hit, and without a touch in grace, was a close shave; the next pass can be one again.
+        if (entry.shaving && !entry.graced) events.push({ type: 'closeShave' });
         entry.shaving = false;
-        events.push({ type: 'closeShave' });
+        entry.graced = false;
       }
     }
   };
@@ -331,7 +364,20 @@ export const createRun = ({
     get events() {
       return events;
     },
+    get hitstopRemaining() {
+      return hitstop;
+    },
+    get graceRemaining() {
+      return grace;
+    },
     step(keys = { x: 0, y: 0 }, touch) {
+      events = [];
+      // Hitstop: the whole run holds still, timers and all, until it runs out.
+      if (hitstop > 0) {
+        hitstop = countDown(hitstop);
+        return;
+      }
+      grace = countDown(grace);
       const { scrollSpeed, acceleration, drag, topSpeed, current, bankBounce } = feel;
       // Touch wins over keys.
       const steer = touch ? steerToward(touch) : keys;
@@ -353,7 +399,6 @@ export const createRun = ({
       launch.y += (launch.vy - current) * TICK;
       [launch.x, launch.vx] = softWalls(launch.x, launch.vx, left, right, bankBounce);
       [launch.y, launch.vy] = softWalls(launch.y, launch.vy, bottom, top, bankBounce);
-      events = [];
       spawnRocks();
       moveRocks();
     },

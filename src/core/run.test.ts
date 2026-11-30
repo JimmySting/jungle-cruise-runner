@@ -1,6 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { createRun, type Drag, type Rock, type Run, type RunEvent, type Steer } from './run';
+import {
+  createRun as createAnyRun,
+  type Drag,
+  type Rock,
+  type Run,
+  type RunEvent,
+  type RunOptions,
+  type Steer,
+} from './run';
 import { createRockSpawner, type RockSpawner } from './rocks';
+
+/** One rock off the water at x 0, then none: a run nothing can hit, so random rocks never knock a test's launch about. */
+const NO_ROCKS: RockSpawner = { next: () => ({ x: 0, gap: Infinity }) };
+/** A run with no rocks in the way unless the test brings its own spawner. */
+const createRun = (options: RunOptions = {}): Run =>
+  createAnyRun({ spawner: NO_ROCKS, ...options });
 
 /** Steps the run `ticks` times holding the same steer. */
 const hold = (run: Run, steer: Steer, ticks: number): void => {
@@ -12,6 +26,15 @@ const RIGHT: Steer = { x: 1, y: 0 };
 const UP_RIGHT: Steer = { x: 1, y: 1 };
 const LEFT: Steer = { x: -1, y: 0 };
 const DOWN: Steer = { x: 0, y: -1 };
+
+/** Steps until the first hit, then returns the run with that step's events still readable. */
+const untilHit = (run: Run, steer: Steer = NONE): Run => {
+  for (let i = 0; i < 6000; i++) {
+    run.step(steer);
+    if (run.events.some((event) => event.type === 'hit')) return run;
+  }
+  throw new Error('no hit');
+};
 
 describe('run', () => {
   it('starts with no scroll', () => {
@@ -349,18 +372,15 @@ describe('rocks', () => {
     expect(run.hull).toBe(2);
   });
 
-  it('never blocks the launch, spent or not', () => {
-    // One run steers up through a rock; the other has its rock well away by the left bank.
-    const through = createRun({ viewHeight: 320, tuning: NO_WARMUP, spawner: oneRockAt(90) });
-    const clear = createRun({ viewHeight: 320, tuning: NO_WARMUP, spawner: oneRockAt(31) });
-    for (let i = 0; i < 600; i++) {
-      const steer = i % 120 < 60 ? UP : DOWN;
-      through.step(steer);
-      clear.step(steer);
-      expect(through.launch).toEqual(clear.launch);
-    }
-    expect(through.hull).toBe(2);
-    expect(clear.hull).toBe(3);
+  it('never blocks the launch: it climbs on up through a spent rock', () => {
+    const run = untilHit(
+      createRun({ viewHeight: 320, tuning: NO_WARMUP, spawner: oneRockAt(90) }),
+      UP,
+    );
+    const rock = run.rocks.find(({ spent }) => spent)!;
+    expect(run.launch.y).toBeLessThan(rock.y);
+    hold(run, UP, 120);
+    expect(run.launch.y).toBeGreaterThan(rock.y);
   });
 
   it('stops the hull at 0', () => {
@@ -497,5 +517,135 @@ describe('warm-up', () => {
     const run = createRun({ tuning: { scrollSpeed: 60, warmupDuration: 0 } });
     run.step();
     expect(run.scroll).toBeCloseTo(1);
+  });
+});
+
+describe('hitstop', () => {
+  it('freezes scroll, distance and movement for its duration, then lets go', () => {
+    // 6 ticks of hitstop.
+    const tuning = { ...NO_WARMUP, hitstopDuration: 0.1 };
+    const run = untilHit(createRun({ viewHeight: 320, tuning, spawner: oneRockAt(90) }));
+    const { scroll, distance } = run;
+    const launch = { ...run.launch };
+    expect(run.hitstopRemaining).toBeCloseTo(0.1);
+    for (let i = 0; i < 6; i++) {
+      run.step(UP_RIGHT);
+      expect(run.scroll).toBe(scroll);
+      expect(run.distance).toBe(distance);
+      expect(run.launch).toEqual(launch);
+    }
+    expect(run.hitstopRemaining).toBe(0);
+    run.step(UP_RIGHT);
+    expect(run.scroll).toBeGreaterThan(scroll);
+    expect(run.launch).not.toEqual(launch);
+  });
+
+  it('holds the grace period still too', () => {
+    const tuning = { ...NO_WARMUP, hitstopDuration: 0.1, graceDuration: 1 };
+    const run = untilHit(createRun({ viewHeight: 320, tuning, spawner: oneRockAt(90) }));
+    hold(run, NONE, 6);
+    expect(run.graceRemaining).toBeCloseTo(1);
+  });
+
+  it('starts nothing with no hit', () => {
+    const run = createRun({ viewHeight: 320, tuning: NO_WARMUP, spawner: oneRockAt(106) });
+    hold(run, NONE, 600);
+    expect(run.hitstopRemaining).toBe(0);
+    expect(run.graceRemaining).toBe(0);
+  });
+});
+
+describe('knockback', () => {
+  const tuning = { ...NO_WARMUP, knockbackSpeed: 95 };
+
+  it('sends the launch straight down at knockback speed from a rock dead ahead', () => {
+    const run = untilHit(createRun({ viewHeight: 320, tuning, spawner: oneRockAt(90) }));
+    expect(run.launch.vx).toBeCloseTo(0);
+    expect(run.launch.vy).toBeCloseTo(-95);
+  });
+
+  it("points from the rock's centre to the launch's centre", () => {
+    // The rock comes down just right of the launch, so the launch goes down and left.
+    const run = untilHit(createRun({ viewHeight: 320, tuning, spawner: oneRockAt(98) }));
+    const rock = run.rocks.find(({ spent }) => spent)!;
+    const { x, y, vx, vy } = run.launch;
+    expect(Math.hypot(vx, vy)).toBeCloseTo(95);
+    expect(vx).toBeLessThan(0);
+    expect(vy).toBeLessThan(0);
+    // Same direction as rock → launch: their cross product is 0.
+    expect(vx * (y - rock.y) - vy * (x - rock.x)).toBeCloseTo(0);
+  });
+
+  it('replaces the speed the launch had, whatever it was', () => {
+    // Climbing hard into the rock still bounces back down.
+    const run = untilHit(createRun({ viewHeight: 320, tuning, spawner: oneRockAt(90) }), UP);
+    expect(run.launch.vy).toBeCloseTo(-95);
+  });
+
+  it('keeps steering: drift carries the bounce, and the keys still steer', () => {
+    // Climbing into the rock, so the hit comes mid-river rather than on the bottom wall.
+    const steered = untilHit(createRun({ viewHeight: 320, tuning, spawner: oneRockAt(90) }), UP);
+    const coasting = untilHit(createRun({ viewHeight: 320, tuning, spawner: oneRockAt(90) }), UP);
+    const hitY = coasting.launch.y;
+    hold(steered, RIGHT, 20);
+    hold(coasting, NONE, 20);
+    expect(coasting.launch.y).toBeLessThan(hitY);
+    expect(steered.launch.x).toBeGreaterThan(coasting.launch.x);
+  });
+});
+
+describe('grace period', () => {
+  // A slow river, rocks 20 px apart centre to centre, straight at the launch:
+  // the second reaches the launch's hitbox 2 s after the first, and overlaps it for 3 s.
+  const twoRocks = (graceDuration: number) =>
+    createRun({
+      viewHeight: 320,
+      tuning: {
+        ...NO_WARMUP,
+        scrollSpeed: 10,
+        hitstopDuration: 0,
+        knockbackSpeed: 0,
+        graceDuration,
+      },
+      spawner: { next: () => ({ x: 90, gap: 4 }) },
+    });
+
+  it('starts at the grace duration on a hit and runs out', () => {
+    const run = untilHit(twoRocks(1));
+    expect(run.graceRemaining).toBe(1);
+    hold(run, NONE, 30);
+    expect(run.graceRemaining).toBeCloseTo(0.5);
+    hold(run, NONE, 30);
+    expect(run.graceRemaining).toBe(0);
+  });
+
+  it('blocks hits and leaves the rock it overlaps live', () => {
+    const run = untilHit(twoRocks(10));
+    const [first, second] = run.rocks;
+    // 2.5 s on, the second rock is well inside the launch's hitbox.
+    const events = collect(run, 150);
+    expect(Math.abs(second!.y - run.launch.y)).toBeLessThan(10);
+    expect(events).toEqual([]);
+    expect(run.hull).toBe(2);
+    expect(first!.spent).toBe(true);
+    expect(second!.spent).toBe(false);
+  });
+
+  it('makes no close shave of a pass it let through', () => {
+    // Two more rocks pass through the launch inside the 10 s of grace.
+    const run = untilHit(twoRocks(10));
+    expect(collect(run, 540).filter(({ type }) => type === 'closeShave')).toEqual([]);
+  });
+
+  it('hits with a rock still overlapped when it ends', () => {
+    // Grace ends 2.5 s after the first hit, halfway through the second rock's overlap.
+    const run = untilHit(twoRocks(2.5));
+    const ticks: number[] = [];
+    for (let i = 1; i <= 200; i++) {
+      run.step();
+      if (run.events.some((event) => event.type === 'hit')) ticks.push(i);
+    }
+    expect(ticks).toEqual([150]);
+    expect(run.hull).toBe(1);
   });
 });
