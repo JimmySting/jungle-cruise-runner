@@ -1,6 +1,7 @@
 import { AUTO, Game, Scale, type Types } from 'phaser';
 import { MIN_VIEW_HEIGHT, VIEW_WIDTH } from '../core/view';
 import { cssColour, PALETTE } from './palette';
+import { Report } from './scenes/Report';
 import { Run } from './scenes/Run';
 // Nothing plays audio until M2; importing the music globs is what makes the
 // build emit the encoded tracks hashed.
@@ -18,7 +19,8 @@ const config: Types.Core.GameConfig = {
   scale: {
     mode: Scale.NONE,
   },
-  scene: [Run],
+  // Run starts at load; Report is launched over it when a run ends.
+  scene: [Run, Report],
 };
 
 export const startGame = (parent: string): Game => new Game({ ...config, parent });

@@ -1,8 +1,6 @@
 import { type GameObjects, type Input, Scene, TintModes } from 'phaser';
-import { createRockSpawner, randomSeed } from '../../core/rocks';
 import {
   BANK_WIDTH,
-  createRun,
   type Drag,
   START_HULL,
   type Steer,
@@ -11,10 +9,12 @@ import {
   type RunEvent,
   type Tuning,
 } from '../../core/run';
+import { createSession, type Phase, type Session } from '../../core/session';
 import { clientToView, type Point, sizeView, VIEW_WIDTH, type ViewSize } from '../../core/view';
 import fontImage from '../../assets/fonts/galmuri7/galmuri7.png?url';
 import fontData from '../../assets/fonts/galmuri7/galmuri7.xml?url';
 import { PALETTE } from '../palette';
+import type { ReportSceneData } from './Report';
 
 /** Key of the one texture built from every sprite grid (ADR 0003). */
 const ATLAS = 'atlas';
@@ -71,6 +71,12 @@ const PIP_LIFE_S = 1;
 const LEAN = 0.12;
 /** Where the stack puffs come from, from the launch's centre, in native px (up is negative). */
 const STACK_Y = -3;
+/** The sinking beat: how far the launch tilts, in radians, and sinks down-screen, in native px, by its end. */
+const SINK_TILT = 0.7;
+const SINK_DEPTH = 6;
+/** Bubbles while sinking: ms between them, and how far either side of the launch's centre they rise, in native px. */
+const BUBBLE_MS = 60;
+const BUBBLE_SPREAD = 6;
 
 /** A lifebuoy pip popping off the HUD and falling away, in native px. */
 interface PoppedPip {
@@ -125,7 +131,11 @@ type SteerKeys = Record<
  * by the keyboard or by drag steering on touch. Works in native pixels; the camera zooms by the view scale.
  */
 export class Run extends Scene {
-  private run!: RunState;
+  private session!: Session;
+  /** The session's run as of the last frame; a different one means Again started a new run. */
+  private shownRun: RunState | undefined;
+  /** The session's phase as of the last frame. */
+  private shownPhase: Phase | undefined;
   private view!: ViewSize;
   /** Seconds of real time not yet stepped. */
   private pending = 0;
@@ -140,6 +150,8 @@ export class Run extends Scene {
   private spray!: GameObjects.Particles.ParticleEmitter;
   private puffs!: GameObjects.Particles.ParticleEmitter;
   private smoke!: GameObjects.Particles.ParticleEmitter;
+  /** Bubbles rising off the launch through the sinking beat. */
+  private bubbles!: GameObjects.Particles.ParticleEmitter;
   /** Scene-clock times the shake and the flash end at. */
   private shakeUntil = 0;
   private flashUntil = 0;
@@ -159,6 +171,11 @@ export class Run extends Scene {
 
   constructor() {
     super('Run');
+  }
+
+  /** The run being played or, from the third hit to Again, the one that sank. */
+  private get run(): RunState {
+    return this.session.run;
   }
 
   preload(): void {
@@ -202,6 +219,18 @@ export class Run extends Scene {
     this.puffs.startFollow(this.launch, 0, STACK_Y);
     this.smoke.startFollow(this.launch, 0, STACK_Y);
     this.damage = this.add.graphics();
+    this.bubbles = this.add.particles(0, 0, PIXEL, {
+      emitting: false,
+      frequency: BUBBLE_MS,
+      lifespan: 700,
+      scale: { min: 1, max: 2 },
+      tint: PALETTE.bubble,
+      x: { min: -BUBBLE_SPREAD, max: BUBBLE_SPREAD },
+      speedX: { min: -3, max: 3 },
+      speedY: { min: -18, max: -8 },
+      alpha: { start: 1, end: 0 },
+    });
+    this.bubbles.startFollow(this.launch);
     this.spray = this.add.particles(0, 0, PIXEL, {
       emitting: false,
       speed: { min: 10, max: 30 },
@@ -220,14 +249,17 @@ export class Run extends Scene {
     this.keys = this.input.keyboard!.addKeys('UP,DOWN,LEFT,RIGHT,W,A,S,D') as SteerKeys;
 
     this.fit();
-    this.run = createRun({
+    this.session = createSession({
       viewHeight: this.view.viewHeight,
       tuning: this.registry.get(TUNING_KEY) as Partial<Tuning> | undefined,
-      spawner: createRockSpawner(SEED ?? randomSeed()),
+      seed: SEED,
     });
+    this.shownRun = this.run;
+    this.shownPhase = undefined;
+    this.showPhase();
     // 'setdata' for the first write, 'changedata' for every one after.
     const onTuning = (_parent: unknown, key: string, tuning: Partial<Tuning>) => {
-      if (key === TUNING_KEY) this.run.setTuning(tuning);
+      if (key === TUNING_KEY) this.session.setTuning(tuning);
     };
     this.registry.events.on('setdata', onTuning);
     this.registry.events.on('changedata', onTuning);
@@ -249,7 +281,7 @@ export class Run extends Scene {
     // The mobile browser bars resize the visual viewport; window resize misses some of those.
     const onResize = () => {
       this.fit();
-      this.run.setViewHeight(this.view.viewHeight);
+      this.session.setViewHeight(this.view.viewHeight);
       this.placeLaunch();
     };
     window.addEventListener('resize', onResize);
@@ -257,7 +289,8 @@ export class Run extends Scene {
 
     // On the whole page, so a thumb in the bars steers too. Only the first pointer steers.
     const onDown = (event: PointerEvent) => {
-      if (this.touch) return;
+      // Steering is for the run alone; a press on the report never carries over into the next one.
+      if (this.touch || this.session.phase !== 'running') return;
       if (event.pointerType === 'mouse' && event.button !== 0) return;
       if (event.target instanceof Element && event.target.closest(`[${NO_STEER_ATTRIBUTE}]`))
         return;
@@ -281,6 +314,7 @@ export class Run extends Scene {
     window.addEventListener('blur', onBlur);
 
     this.events.once('shutdown', () => {
+      this.scene.stop('Report');
       this.registry.events.off('setdata', onTuning);
       this.registry.events.off('changedata', onTuning);
       window.removeEventListener('resize', onResize);
@@ -302,13 +336,14 @@ export class Run extends Scene {
     // Several steps can run in one frame; every one's events count.
     const events: RunEvent[] = [];
     while (this.pending >= TICK) {
-      this.run.step(steer, drag);
-      events.push(...this.run.events);
+      this.session.step(steer, drag);
+      events.push(...this.session.events);
       this.pending -= TICK;
       steps++;
     }
     if (steps > 0) this.climbing = (this.run.launch.y - startY) / (steps * TICK) > BOB_HOLD_CLIMB;
     for (const event of events) if (event.type === 'hit') this.showHit(event);
+    this.showPhase();
     this.movePoppedPips(Math.min(delta / 1000, MAX_FRAME_S));
     this.shake();
     this.drawRiver();
@@ -316,6 +351,48 @@ export class Run extends Scene {
     this.placeLaunch();
     this.showDistance();
     this.drawHull();
+  }
+
+  /**
+   * Follows the session's phase: mirrors it into `data-phase` on the game
+   * container (a stable hook for the smoke test, in every build), opens the
+   * incident report over the river, and tidies up after Again.
+   */
+  private showPhase(): void {
+    if (this.run !== this.shownRun) this.startedAgain();
+    const { phase } = this.session;
+    if (phase === this.shownPhase) return;
+    this.shownPhase = phase;
+    this.game.canvas.parentElement?.setAttribute('data-phase', phase);
+    this.bubbles.emitting = phase === 'sinking';
+    if (phase === 'report') {
+      const data: ReportSceneData = {
+        report: this.session.report!,
+        view: () => this.view,
+        lockoutRemaining: () => this.session.lockoutRemaining,
+        again: () => {
+          if (this.session.again()) this.showPhase();
+        },
+      };
+      this.scene.launch('Report', data);
+    }
+  }
+
+  /** Again: the report goes, and the new run starts with none of the last one's looks. */
+  private startedAgain(): void {
+    this.shownRun = this.run;
+    this.scene.stop('Report');
+    this.touch = undefined;
+    this.poppedPips = [];
+    this.lastHitHull = START_HULL;
+    this.shakeUntil = 0;
+    this.flashUntil = 0;
+    this.pending = 0;
+    this.bubbles.killAll();
+    this.puffs.killAll();
+    this.smoke.killAll();
+    this.showDistance();
+    this.placeLaunch();
   }
 
   /** The Slap's looks for one hit: shake, flash, spray at the contact and the lost pip popping off. */
@@ -408,21 +485,25 @@ export class Run extends Scene {
     const { x, y } = this.run.launch;
     const { hull, graceRemaining } = this.run;
     const now = this.time.now;
-    const lean = hull <= 1 ? LEAN : 0;
+    // The sinking beat: tilting over and going down, fading out under the water.
+    const sinking = this.session.sinking;
+    const lean = (hull <= 1 ? LEAN : 0) + SINK_TILT * sinking;
     const visible = !(graceRemaining > 0 && Math.floor(now / BLINK_MS) % 2 === 1);
+    const bob = this.bobbed && !this.climbing && sinking === 0 ? 1 : 0;
     this.launch
       .setPosition(
         Math.round(x),
-        this.view.viewHeight - Math.round(y) + (this.bobbed && !this.climbing ? 1 : 0),
+        this.view.viewHeight - Math.round(y) + bob + Math.round(SINK_DEPTH * sinking),
       )
       .setRotation(lean)
+      .setAlpha(1 - sinking)
       .setVisible(visible);
     if (now < this.flashUntil) this.launch.setTint(PALETTE.hitWhite).setTintMode(TintModes.FILL);
     else this.launch.setTint(NO_TINT).setTintMode(TintModes.MULTIPLY);
 
     // Damage state (GLOSSARY.md), grey-box: a patch at 2 hull, dents and the lean at 1.
     const g = this.damage.clear().setPosition(this.launch.x, this.launch.y).setRotation(lean);
-    g.setVisible(visible);
+    g.setVisible(visible).setAlpha(1 - sinking);
     if (hull <= 2) {
       g.fillStyle(PALETTE.patch).fillRect(1, 5, 3, 3);
       g.fillStyle(PALETTE.patchSeam).fillRect(1, 6, 3, 1);
@@ -431,7 +512,8 @@ export class Run extends Scene {
       g.fillStyle(PALETTE.dent).fillRect(-6, 2, 2, 3).fillRect(-5, -6, 1, 2);
     }
     this.puffs.emitting = hull === 2;
-    this.smoke.emitting = hull <= 1;
+    // The stack goes out as the launch goes under.
+    this.smoke.emitting = hull <= 1 && sinking < 0.5;
   }
 
   /**
