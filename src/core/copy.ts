@@ -6,6 +6,10 @@ import type { HazardType } from './run';
 /** The heading on the incident report: the River Authority's form. */
 export const FORM_HEADER = 'RIVER AUTHORITY\nINCIDENT REPORT';
 
+/** The form's number and revision, printed small in the report's bottom corners. */
+export const FORM_NUMBER = 'RA-27b';
+export const FORM_REVISION = 'REV. 3';
+
 /** The Cause (GLOSSARY.md) named on the incident report, per hazard type. */
 export const CAUSES: Readonly<Record<HazardType, string>> = {
   rock: 'Unscheduled Geological Contact',

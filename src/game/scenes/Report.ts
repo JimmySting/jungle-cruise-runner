@@ -1,5 +1,5 @@
 import { type GameObjects, Scene } from 'phaser';
-import { AGAIN, FORM_HEADER, LABELS, STAMP } from '../../core/copy';
+import { AGAIN, FORM_HEADER, FORM_NUMBER, FORM_REVISION, LABELS, STAMP } from '../../core/copy';
 import type { Report as ReportData } from '../../core/session';
 import { VIEW_WIDTH, type ViewSize } from '../../core/view';
 import { PALETTE } from '../palette';
@@ -11,6 +11,10 @@ const FONT = 'galmuri7';
 const PAPER_WIDTH = 148;
 const PAPER_HEIGHT = 156;
 const PAPER_LEFT = (VIEW_WIDTH - PAPER_WIDTH) / 2;
+/** The dog-eared corner: how far the fold cuts into the top-right corner along each edge, in native px. */
+const FOLD = 10;
+/** How far the paper's shadow falls down and right of it, in native px. */
+const SHADOW = 2;
 /** Inner margin of the paper, in native px. */
 const MARGIN = 8;
 /** Native px from one line of the bitmap font to the next. */
@@ -118,8 +122,18 @@ export class Report extends Scene {
     ]);
     stamp.setVisible(false).setAngle(STAMP_ANGLE).setScale(STAMP_START_SCALE).setAlpha(0);
 
+    // Form number and revision, small in the two corners either side of Again.
+    const footY = BUTTON_Y + BUTTON_HEIGHT / 2;
+    const formNumber = text(MARGIN, footY, FORM_NUMBER, PALETTE.reportRule).setOrigin(0, 0.5);
+    const formRevision = text(
+      PAPER_WIDTH - MARGIN,
+      footY,
+      FORM_REVISION,
+      PALETTE.reportRule,
+    ).setOrigin(1, 0.5);
+
     this.paper = this.add.container(PAPER_LEFT, 0, [
-      this.add.rectangle(0, 0, PAPER_WIDTH, PAPER_HEIGHT, PALETTE.reportPaper).setOrigin(0),
+      this.drawSheet(),
       header,
       rule(HEADER_RULE_Y),
       causeLabel,
@@ -130,6 +144,8 @@ export class Report extends Scene {
       rank,
       rule(REMARK_RULE_Y),
       remark,
+      formNumber,
+      formRevision,
       this.button,
       stamp,
     ]);
@@ -163,6 +179,36 @@ export class Report extends Scene {
     keyboard.on('keydown-ENTER', press);
 
     this.fit();
+  }
+
+  /**
+   * The sheet itself, in the paper's own coordinates: a drop shadow, a one-pixel
+   * outline and the dog-eared top-right corner folded over. Built from one-pixel
+   * rows so the fold's diagonal stays crisp at any scale.
+   */
+  private drawSheet(): GameObjects.Graphics {
+    const g = this.add.graphics();
+    /** The paper's right edge on row `y`: the fold cuts the corner on its first `FOLD` rows. */
+    const rightEdge = (y: number) => (y < FOLD ? PAPER_WIDTH - FOLD + y : PAPER_WIDTH);
+    const rows = (colour: number, dx: number, dy: number, grow: number) => {
+      g.fillStyle(colour);
+      for (let y = -grow; y < PAPER_HEIGHT + grow; y++) {
+        // Grown by `grow`, the fold's diagonal moves out with it.
+        const right = rightEdge(Math.max(0, y + grow)) + grow;
+        g.fillRect(dx - grow, dy + y, right + grow, 1);
+      }
+    };
+    rows(PALETTE.darkest, SHADOW, SHADOW, 0);
+    rows(PALETTE.reportInk, 0, 0, 1);
+    rows(PALETTE.reportPaper, 0, 0, 0);
+    // The folded-over flap: a triangle under the cut, its two inner edges lightly ruled.
+    const foldLeft = PAPER_WIDTH - FOLD;
+    for (let y = 0; y < FOLD; y++) {
+      g.fillStyle(PALETTE.reportFold).fillRect(foldLeft, y, y, 1);
+      g.fillStyle(PALETTE.reportRule).fillRect(foldLeft, y, 1, 1);
+    }
+    g.fillStyle(PALETTE.reportRule).fillRect(foldLeft, FOLD, FOLD, 1);
+    return g;
   }
 
   update(): void {

@@ -38,7 +38,9 @@ export const PALETTE = {
   bubble: 0xd3eed3,
   /** `W`, off-white: the incident report's paper. */
   reportPaper: 0xf6e8e0,
-  /** `K`, near black: the incident report's printing, and the Again button. */
+  /** `C`, darker cream: the incident report's dog-eared corner, folded over. */
+  reportFold: 0xe8d282,
+  /** `K`, near black: the incident report's printing, its outline, and the Again button. */
   reportInk: 0x2c1e31,
   /** `H`, heather: the incident report's ruled lines and labels. */
   reportRule: 0xb0a7b8,
