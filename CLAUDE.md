@@ -40,6 +40,7 @@ CI (`.github/workflows/ci.yml`) runs lint, format check, typecheck and tests on 
 
 - `src/core/`: the pure game core. Core never imports Phaser (ADR 0002).
 - `src/game/`: Phaser scenes that feed input to the core and render its state. Phaser 4 only; check `phaser-v3-to-v4-migration` when unsure an API still exists.
+- `src/game/dev/`: dev-only tools in plain DOM, such as the tuning panel. `src/main.ts` imports them behind `import.meta.env.DEV`, so they never ship.
 - `scripts/`: Node dev scripts, run directly by Node (type stripping).
 - `music/`: one folder per track, holding its generator (`generate.ts`) and the BeepBox JSON it emitted (`song.json`). Helpers live in `scripts/audio.ts`. `src/game/music.ts` globs the encoded files in `src/assets/audio/` so the build emits them hashed.
 - `src/game/sfx.ts`: every SFX as a named ZzFX parameter array, rendered at runtime by the vendored `src/game/vendor/zzfx.js` (no SFX audio files).
