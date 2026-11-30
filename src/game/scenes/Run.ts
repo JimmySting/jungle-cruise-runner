@@ -1,5 +1,5 @@
-import { type GameObjects, Scene } from 'phaser';
-import { createRun, TICK, type Run as RunState } from '../../core/run';
+import { type GameObjects, type Input, Scene } from 'phaser';
+import { BANK_WIDTH, createRun, type Steer, TICK, type Run as RunState } from '../../core/run';
 import { sizeView, VIEW_WIDTH, type ViewSize } from '../../core/view';
 import fontImage from '../../assets/fonts/galmuri7/galmuri7.png?url';
 import fontData from '../../assets/fonts/galmuri7/galmuri7.xml?url';
@@ -12,8 +12,6 @@ const LAUNCH_FRAME = 'launch/0';
 /** Key of the HUD's bitmap font. */
 const FONT = 'galmuri7';
 
-/** Width of each bank in native px; the water between them is 128 px. */
-const BANK_WIDTH = 26;
 /** Tile size in native px; bank ticks are this far apart. */
 const TILE = 16;
 /** Bank tick mark size in native px, drawn against the water's edge. */
@@ -27,9 +25,15 @@ const BOB_MS = 250;
 /** Longest frame the run catches up on; longer stalls drop the rest, so the run never fast-forwards. */
 const MAX_FRAME_S = 0.1;
 
+/** Arrows and WASD; either key of a pair steers. */
+type SteerKeys = Record<
+  'UP' | 'DOWN' | 'LEFT' | 'RIGHT' | 'W' | 'A' | 'S' | 'D',
+  Input.Keyboard.Key
+>;
+
 /**
- * The run: a grey-box river scrolling down the view, with the launch at its
- * start position. Works in native pixels; the camera zooms by the view scale.
+ * The run: a grey-box river scrolling down the view, with the launch steered
+ * by the keyboard. Works in native pixels; the camera zooms by the view scale.
  */
 export class Run extends Scene {
   private run!: RunState;
@@ -42,8 +46,7 @@ export class Run extends Scene {
   private distanceText!: GameObjects.BitmapText;
   /** Whole metres last shown, so the HUD and `data-distance` change only when it does. */
   private shownMetres = -1;
-  /** Launch's distance from the bottom of the view, kept across resizes. */
-  private launchFromBottom = 0;
+  private keys!: SteerKeys;
   private bobbed = false;
 
   constructor() {
@@ -57,7 +60,6 @@ export class Run extends Scene {
   }
 
   create(): void {
-    this.run = createRun();
     this.pending = 0;
     this.river = this.add.graphics();
     this.launch = this.add.image(VIEW_WIDTH / 2, 0, ATLAS, LAUNCH_FRAME);
@@ -67,11 +69,13 @@ export class Run extends Scene {
       .bitmapText(VIEW_WIDTH, HUD_TOP, FONT, '')
       .setOrigin(1, 0)
       .setTint(PALETTE.hudText);
-    this.shownMetres = -1;
-    this.showDistance();
+    // Phaser resets these on game blur, so a key held while switching tabs doesn't stick.
+    this.keys = this.input.keyboard!.addKeys('UP,DOWN,LEFT,RIGHT,W,A,S,D') as SteerKeys;
 
     this.fit();
-    this.launchFromBottom = Math.round(this.view.viewHeight / 4);
+    this.run = createRun({ viewHeight: this.view.viewHeight });
+    this.shownMetres = -1;
+    this.showDistance();
     this.placeLaunch();
 
     // The bob is a code effect, not a drawn frame: one native pixel down, then back.
@@ -87,6 +91,7 @@ export class Run extends Scene {
     // The mobile browser bars resize the visual viewport; window resize misses some of those.
     const onResize = () => {
       this.fit();
+      this.run.setViewHeight(this.view.viewHeight);
       this.placeLaunch();
     };
     window.addEventListener('resize', onResize);
@@ -99,12 +104,23 @@ export class Run extends Scene {
 
   update(_time: number, delta: number): void {
     this.pending += Math.min(delta / 1000, MAX_FRAME_S);
+    const steer = this.readSteer();
     while (this.pending >= TICK) {
-      this.run.step();
+      this.run.step(steer);
       this.pending -= TICK;
     }
     this.drawRiver();
+    this.placeLaunch();
     this.showDistance();
+  }
+
+  private readSteer(): Steer {
+    const k = this.keys;
+    const held = (a: Input.Keyboard.Key, b: Input.Keyboard.Key) => (a.isDown || b.isDown ? 1 : 0);
+    return {
+      x: held(k.RIGHT, k.D) - held(k.LEFT, k.A),
+      y: held(k.UP, k.W) - held(k.DOWN, k.S),
+    };
   }
 
   /**
@@ -133,8 +149,13 @@ export class Run extends Scene {
     this.cameras.main.setSize(width, height).setOrigin(0, 0).setZoom(scale).setScroll(0, 0);
   }
 
+  /** Draws the launch at whole native pixels; the core keeps floats, no interpolation. */
   private placeLaunch(): void {
-    this.launch.setY(this.view.viewHeight - this.launchFromBottom + (this.bobbed ? 1 : 0));
+    const { x, y } = this.run.launch;
+    this.launch.setPosition(
+      Math.round(x),
+      this.view.viewHeight - Math.round(y) + (this.bobbed ? 1 : 0),
+    );
   }
 
   /**
