@@ -2,6 +2,8 @@
 
 - **Launch**: the player's boat, a small 1950s-style steam launch.
 - **Banks**: the left and right edges of the river. Soft walls the launch can't pass.
+- **View**: the slice of river on screen. Always 180 px wide and 320–400 px tall; taller phones see further ahead, never a wider river.
+- **Reach**: the part of the water the launch can move in: between the banks, from the bottom edge of the view up to a fixed margin below its top. Its edges are soft walls, like the banks.
 - **Current**: the river's constant push on the launch toward the bottom of the screen.
 - **Drift**: the launch's leftover momentum after steering input stops.
 - **Scroll speed**: how fast the river moves past the screen. Set by the game, never by the player.
@@ -39,6 +41,7 @@
 - **Breather**: the obstacle-free stretch at each zone entry.
 - **Reskin**: a zone-specific look for a catalog obstacle; same behavior and hitbox rules, optionally its own Cause wording.
 - **Run**: one trip down the river, from the start in the opener until the launch sinks.
+- **Distance**: how far the river has scrolled during a run, in metres. The launch's own movement up or down the screen never counts. The score.
 - **Hull**: the launch's health. Three points per run; each hazard hit costs one. Shown in the HUD as lifebuoy pips.
 - **HUD**: the in-run display of hull and distance, kept over the banks and never over the water.
 - **Hold**: the run freezing because the player looked away (tab hidden, focus lost, phone turned to landscape). Not a pause; the player can't choose it, and it ends on the next input.
