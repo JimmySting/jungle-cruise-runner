@@ -7,6 +7,7 @@ import {
   type RunEvent,
   type RunOptions,
   type Steer,
+  type Tuning,
 } from './run';
 import { createRockSpawner, type RockSpawner } from './rocks';
 
@@ -383,12 +384,12 @@ describe('rocks', () => {
     expect(run.launch.y).toBeGreaterThan(rock.y);
   });
 
-  it('stops the hull at 0', () => {
+  it('stops the hull at 0, where the run sinks', () => {
     // A rock straight at the launch every 20 px.
     const spawner: RockSpawner = { next: () => ({ x: 90, gap: 20 }) };
     const run = createRun({ viewHeight: 320, tuning: NO_WARMUP, spawner });
     const hulls = collect(run, 1200).flatMap((event) => (event.type === 'hit' ? [event.hull] : []));
-    expect(hulls.slice(0, 5)).toEqual([2, 1, 0, 0, 0]);
+    expect(hulls).toEqual([2, 1, 0]);
     expect(run.hull).toBe(0);
   });
 
@@ -425,6 +426,8 @@ const spawned = (
 
 describe('rock spawning', () => {
   const spawner = () => createRockSpawner(1234);
+  // Endless grace after the first hit, so the launch never sinks and the river runs on.
+  const NO_WARMUP = { warmupDuration: 0, warmupRockFreeDistance: 0, graceDuration: Infinity };
 
   it('spawns no rock before the warm-up distance', () => {
     const run = createRun({
@@ -647,5 +650,86 @@ describe('grace period', () => {
     }
     expect(ticks).toEqual([150]);
     expect(run.hull).toBe(1);
+  });
+});
+
+describe('sinking', () => {
+  // Rocks 20 px apart straight at the launch, no grace: three hits in a row.
+  const threeRocks = (tuning: Partial<Tuning> = {}) =>
+    createRun({
+      viewHeight: 320,
+      tuning: {
+        ...NO_WARMUP,
+        scrollSpeed: 60,
+        hitstopDuration: 0,
+        graceDuration: 0,
+        sinkingBeatDuration: 1,
+        ...tuning,
+      },
+      spawner: { next: () => ({ x: 90, gap: 4 }) },
+    });
+  /** Steps until the third hit, then returns the run with that step's events still readable. */
+  const untilThirdHit = (run: Run, steer: Steer = NONE): Run => {
+    for (let hits = 0; hits < 3;) {
+      untilHit(run, steer);
+      hits++;
+    }
+    return run;
+  };
+
+  it('is afloat until the third hit, then sunk with a sunk event', () => {
+    const run = threeRocks();
+    expect(run.sunk).toBe(false);
+    untilHit(run);
+    untilHit(run);
+    expect(run.sunk).toBe(false);
+    untilHit(run);
+    expect(run.hull).toBe(0);
+    expect(run.sunk).toBe(true);
+    expect(run.events.map(({ type }) => type)).toEqual(['hit', 'sunk']);
+  });
+
+  it('names the hazard that sank the launch', () => {
+    const run = untilThirdHit(threeRocks());
+    expect(run.events).toContainEqual({ type: 'sunk', hazard: 'rock' });
+  });
+
+  it('keeps the distance final from the third hit while the scroll slows to a stop', () => {
+    const run = untilThirdHit(threeRocks());
+    const { distance, scroll } = run;
+    run.step();
+    // Still moving just after the hit, but no longer counted.
+    expect(run.scroll).toBeGreaterThan(scroll);
+    expect(run.distance).toBe(distance);
+    hold(run, NONE, 59);
+    const stopped = run.scroll;
+    hold(run, NONE, 60);
+    // Stopped by the end of the one-second beat.
+    expect(run.scroll).toBe(stopped);
+    expect(run.distance).toBe(distance);
+    // Slowing evenly from 60 px/s to 0 over one second covers about 30 px.
+    expect(stopped - scroll).toBeGreaterThan(28);
+    expect(stopped - scroll).toBeLessThan(32);
+  });
+
+  it('gives no knockback and no grace period', () => {
+    const run = untilThirdHit(threeRocks({ knockbackSpeed: 95, graceDuration: 1 }));
+    expect(run.launch.vx).toBe(0);
+    expect(run.launch.vy).toBe(0);
+    expect(run.graceRemaining).toBe(0);
+  });
+
+  it('ignores steering from then on', () => {
+    const run = untilThirdHit(threeRocks());
+    const launch = { ...run.launch };
+    hold(run, UP_RIGHT, 30);
+    run.step(NONE, { launch: { x: 0, y: 0 }, from: { x: 0, y: 0 }, to: { x: 100, y: 100 } });
+    expect(run.launch).toEqual(launch);
+  });
+
+  it('takes no more hits once sunk', () => {
+    const run = untilThirdHit(threeRocks({ sinkingBeatDuration: 10 }));
+    expect(collect(run, 600).filter(({ type }) => type === 'hit')).toEqual([]);
+    expect(run.hull).toBe(0);
   });
 });

@@ -64,6 +64,10 @@ export interface Tuning {
   graceDuration: number;
   /** Knockback: the launch's own speed straight after a hit, away from the rock, in px/s. */
   knockbackSpeed: number;
+  /** Sinking beat: seconds from the third hit to the incident report; the scroll slows to a stop over it. */
+  sinkingBeatDuration: number;
+  /** Input lockout: seconds after the incident report appears when Again is ignored. */
+  reportLockout: number;
 }
 
 /** Committed defaults; final values come from phone testing. */
@@ -86,6 +90,8 @@ export const DEFAULT_TUNING: Readonly<Tuning> = {
   hitstopDuration: 0.06,
   graceDuration: 1,
   knockbackSpeed: 95,
+  sinkingBeatDuration: 1.6,
+  reportLockout: 0.6,
 };
 
 /** Native px of scroll per metre of distance. */
@@ -132,21 +138,29 @@ export interface Rock {
   readonly spent: boolean;
 }
 
+/** What kind of hazard something was; picks its Cause on the incident report. */
+export type HazardType = 'rock';
+
 /** Something that happened during a step. */
 export type RunEvent =
   /** A hazard's hitbox touched the launch's: one hull gone. `at` is the middle of the overlap. */
   | { readonly type: 'hit'; readonly at: Point; readonly hull: number }
   /** Close shave (GLOSSARY.md): sprites overlapped, hitboxes didn't. Once per rock per pass. */
-  | { readonly type: 'closeShave' };
+  | { readonly type: 'closeShave' }
+  /** The third hit, straight after its `hit` event: the run is sunk. `hazard` dealt it, so it is the Cause. */
+  | { readonly type: 'sunk'; readonly hazard: HazardType };
 
 export interface Run {
   /** Total river scrolled since the start, in native px. */
   readonly scroll: number;
   /**
    * Distance (GLOSSARY.md) in metres, fractional: the scroll ÷ `PX_PER_METRE`.
-   * Only the river's scroll counts, never the launch's own movement.
+   * Only the river's scroll counts, never the launch's own movement. Final
+   * from the tick the run sinks: the scroll that slows to a stop after never counts.
    */
   readonly distance: number;
+  /** Whether the third hit has sunk the launch. From then on steering is ignored and nothing hits. */
+  readonly sunk: boolean;
   readonly launch: Launch;
   /** Hull left, from `START_HULL` down to 0. */
   readonly hull: number;
@@ -261,6 +275,11 @@ export const createRun = ({
   let hitstop = 0;
   let grace = 0;
   let events: RunEvent[] = [];
+  /** Distance at the sinking tick, once sunk. */
+  let finalDistance: number | undefined;
+  /** The scroll speed at the moment the sinking beat began slowing it, and seconds slowed since. */
+  let sinkSpeed: number | undefined;
+  let sinkElapsed = 0;
   const river: RiverRock[] = [];
   /** The rocks as the run shows them, in `river`'s order. */
   let rocks: Rock[] = [];
@@ -301,13 +320,17 @@ export const createRun = ({
     }
   };
 
-  /** Moves the rocks with the river, drops those fully below the view and checks each against the launch. */
+  /** Moves the rocks with the river and drops those fully below the view. */
   const moveRocks = () => {
     for (const entry of river) entry.rock.y = entry.riverY - scroll;
     // Rows spawn bottom to top, so the rocks fully below the view are always the first ones.
     const kept = river.findIndex(({ rock }) => rock.y + rock.height / 2 >= 0);
     river.splice(0, kept === -1 ? river.length : kept);
     rocks = river.map(({ rock }) => rock);
+  };
+
+  /** Checks each live rock against the launch: a hit, a touch in grace, or a close shave. */
+  const checkRocks = () => {
     const launchBox = (inset = 0) =>
       boxAround(launch.x, launch.y, LAUNCH_WIDTH, LAUNCH_HEIGHT, inset);
     const sprite = launchBox();
@@ -323,6 +346,17 @@ export const createRun = ({
       } else if (contact) {
         rock.spent = true;
         hitstop = feel.hitstopDuration;
+        hull = Math.max(0, hull - 1);
+        const at = { x: (contact.left + contact.right) / 2, y: (contact.bottom + contact.top) / 2 };
+        events.push({ type: 'hit', at, hull });
+        if (hull === 0) {
+          // The third hit sinks the run: no knockback, no grace, and the distance is final.
+          finalDistance = scroll / PX_PER_METRE;
+          launch.vx = 0;
+          launch.vy = 0;
+          events.push({ type: 'sunk', hazard: 'rock' });
+          return;
+        }
         grace = feel.graceDuration;
         // Knockback: away from the rock's centre, straight down if the centres meet.
         const dx = launch.x - rock.x;
@@ -330,12 +364,6 @@ export const createRun = ({
         const length = Math.hypot(dx, dy);
         launch.vx = length > 0 ? (dx / length) * feel.knockbackSpeed : 0;
         launch.vy = length > 0 ? (dy / length) * feel.knockbackSpeed : -feel.knockbackSpeed;
-        hull = Math.max(0, hull - 1);
-        events.push({
-          type: 'hit',
-          at: { x: (contact.left + contact.right) / 2, y: (contact.bottom + contact.top) / 2 },
-          hull,
-        });
       } else if (overlap(sprite, rockBox(rock))) {
         entry.shaving = true;
       } else {
@@ -347,12 +375,30 @@ export const createRun = ({
     }
   };
 
+  /**
+   * A step of the sinking beat: the scroll slows evenly to a stop over the beat
+   * and the rocks ride it; the launch, steering and hits are all done with.
+   */
+  const sinkStep = () => {
+    const warmup = feel.warmupDuration > 0 ? Math.min(1, elapsed / feel.warmupDuration) : 1;
+    sinkSpeed ??= feel.scrollSpeed * warmup;
+    sinkElapsed += TICK;
+    const beat = feel.sinkingBeatDuration;
+    const slowing = beat > 0 ? Math.max(0, 1 - sinkElapsed / beat) : 0;
+    scroll += sinkSpeed * slowing * TICK;
+    spawnRocks();
+    moveRocks();
+  };
+
   return {
     get scroll() {
       return scroll;
     },
     get distance() {
-      return scroll / PX_PER_METRE;
+      return finalDistance ?? scroll / PX_PER_METRE;
+    },
+    get sunk() {
+      return finalDistance !== undefined;
     },
     launch,
     get hull() {
@@ -375,6 +421,10 @@ export const createRun = ({
       // Hitstop: the whole run holds still, timers and all, until it runs out.
       if (hitstop > 0) {
         hitstop = countDown(hitstop);
+        return;
+      }
+      if (finalDistance !== undefined) {
+        sinkStep();
         return;
       }
       grace = countDown(grace);
@@ -401,6 +451,7 @@ export const createRun = ({
       [launch.y, launch.vy] = softWalls(launch.y, launch.vy, bottom, top, bankBounce);
       spawnRocks();
       moveRocks();
+      checkRocks();
     },
     setViewHeight(height) {
       spawnLine = spawnLineFor(height);

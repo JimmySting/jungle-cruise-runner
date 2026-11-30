@@ -22,6 +22,8 @@ const TUNING: Tuning = {
   hitstopDuration: 0.08,
   graceDuration: 1.2,
   knockbackSpeed: 90,
+  sinkingBeatDuration: 1.5,
+  reportLockout: 0.5,
 };
 
 describe('formatTuning', () => {
@@ -46,6 +48,8 @@ describe('formatTuning', () => {
   hitstopDuration: 0.08,
   graceDuration: 1.2,
   knockbackSpeed: 90,
+  sinkingBeatDuration: 1.5,
+  reportLockout: 0.5,
 };
 `,
     );
