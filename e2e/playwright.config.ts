@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const PORT = 4173;
+// SMOKE_PORT lets parallel worktrees each serve their own dist/.
+const PORT = Number(process.env.SMOKE_PORT) || 4173;
 // Must match `base` in vite.config.ts.
 const BASE_PATH = '/jungle-cruise-runner/';
 
@@ -23,6 +24,7 @@ export default defineConfig({
     command: `pnpm preview --port ${PORT} --strictPort`,
     cwd: '..',
     url: `http://localhost:${PORT}${BASE_PATH}`,
-    reuseExistingServer: !process.env.CI,
+    // Never reuse: a server already on the port may be serving another checkout's dist/.
+    reuseExistingServer: false,
   },
 });

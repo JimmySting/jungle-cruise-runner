@@ -10,7 +10,7 @@ import {
   TITLE,
 } from '../../core/copy';
 import type { Report as ReportData, Session, Target } from '../../core/session';
-import { VIEW_WIDTH, type ViewSize } from '../../core/view';
+import { clientToView, VIEW_WIDTH, type ViewSize } from '../../core/view';
 import { playSfx } from '../audio';
 import {
   addAudioToggles,
@@ -293,11 +293,10 @@ export class Report extends Scene {
 
   /** The action or toggle under a point on the page (client px), if any. */
   targetAt(clientX: number, clientY: number): Target | undefined {
-    // shortcut: client px read as page px, fine while the page never scrolls.
-    const { x, y } = this.cameras.main.getWorldPoint(
-      this.scale.transformX(clientX),
-      this.scale.transformY(clientY),
-    );
+    const view = this.handoff.view();
+    const point = clientToView({ x: clientX, y: clientY }, view, window.devicePixelRatio || 1);
+    // The view's y runs up from the bottom; the overlay's world y runs down from the top.
+    const [x, y] = [point.x, view.viewHeight - point.y];
     const hit = this.actions.find(({ face }) => face.getBounds().contains(x, y));
     return hit?.target ?? this.toggles.targetAt(x, y);
   }
