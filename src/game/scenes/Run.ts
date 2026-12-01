@@ -18,6 +18,7 @@ import fontData from '../../assets/fonts/galmuri7/galmuri7.xml?url';
 import { fadeMusic, playMusic, playSfx, stopMusic } from '../audio';
 import { PALETTE } from '../palette';
 import { browserStorage } from '../storage';
+import type { HoldSceneData } from './Hold';
 import type { ReportSceneData } from './Report';
 import type { TitleSceneData } from './Title';
 
@@ -111,6 +112,9 @@ const RECORD_BLINK_MS = 150;
 
 /** Keys that never start the run from the title on their own. */
 const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Fn']);
+
+/** Matches on a touch screen: only there does landscape hold the run, and the hold ask for a tap. */
+const COARSE_POINTER = '(pointer: coarse)';
 
 /** Longest frame the run catches up on; longer stalls drop the rest, so the run never fast-forwards. */
 const MAX_FRAME_S = 0.1;
@@ -286,7 +290,21 @@ export class Run extends Scene {
     });
     this.shownRun = this.run;
     this.shownPhase = undefined;
-    this.showPhase();
+    // Landscape means a touch screen wider than tall; a desktop window never checks orientation.
+    const coarse = window.matchMedia(COARSE_POINTER);
+    const checkLandscape = () => {
+      this.session.setLandscape(coarse.matches && window.innerWidth > window.innerHeight);
+      this.showPhase();
+    };
+    checkLandscape();
+    coarse.addEventListener('change', checkLandscape);
+    const holdData: HoldSceneData = {
+      view: () => this.view,
+      phase: () => this.session.phase,
+      landscape: () => this.session.landscape,
+      touch: () => coarse.matches,
+    };
+    this.scene.launch('Hold', holdData);
     // 'setdata' for the first write, 'changedata' for every one after.
     const onTuning = (_parent: unknown, key: string, tuning: Partial<Tuning>) => {
       if (key === TUNING_KEY) this.session.setTuning(tuning);
@@ -312,6 +330,7 @@ export class Run extends Scene {
     const onResize = () => {
       this.fit();
       this.session.setViewHeight(this.view.viewHeight);
+      checkLandscape();
       this.placeLaunch();
     };
     window.addEventListener('resize', onResize);
@@ -323,8 +342,9 @@ export class Run extends Scene {
       if (event.pointerType === 'mouse' && event.button !== 0) return;
       if (event.target instanceof Element && event.target.closest(`[${NO_STEER_ATTRIBUTE}]`))
         return;
-      // The first tap on the title starts the run in place, and goes on to steer it.
-      if (this.session.start('touch')) this.showPhase();
+      // The first tap on the title starts the run in place, and goes on to steer it;
+      // the tap that ends a hold resumes the run and steers it the same way.
+      if (this.session.start('touch') || this.session.resume()) this.showPhase();
       // Steering is for the run alone; a press on the report never carries over into the next one.
       if (this.session.phase !== 'running') return;
       const at = { x: event.clientX, y: event.clientY };
@@ -338,27 +358,37 @@ export class Run extends Scene {
     const onUp = (event: PointerEvent) => {
       if (event.pointerId === this.touch?.id) this.touch = undefined;
     };
-    // A pointer released outside the window, or a tab switch, would otherwise leave the drag stuck.
-    const onBlur = () => (this.touch = undefined);
-    // The first key press on the title starts the run; a held key steers from the next tick.
+    // Looking away holds the run (sinking and the other phases never hold). The drag ends too,
+    // or a pointer released outside the window would leave it stuck.
+    const lookAway = () => {
+      this.touch = undefined;
+      if (this.session.hold()) this.showPhase();
+    };
+    const onVisibility = () => {
+      if (document.hidden) lookAway();
+    };
+    // The first key press on the title starts the run, and any key ends a hold; a held key steers from the next tick.
     const onKey = (event: KeyboardEvent) => {
       if (event.repeat || MODIFIER_KEYS.has(event.key)) return;
       // Phaser handles keys as they arrive, before this listener: the Esc or Enter
       // that took the report to the title has opened it by now, but must not start a run too.
       if (event.timeStamp < this.titleOpenedAt) return;
-      if (this.session.start('key')) this.showPhase();
+      if (this.session.start('key') || this.session.resume()) this.showPhase();
     };
     window.addEventListener('keydown', onKey);
     window.addEventListener('pointerdown', onDown);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
-    window.addEventListener('blur', onBlur);
+    window.addEventListener('blur', lookAway);
+    document.addEventListener('visibilitychange', onVisibility);
 
     this.events.once('shutdown', () => {
       stopMusic();
       this.scene.stop('Report');
       this.scene.stop('Title');
+      this.scene.stop('Hold');
+      coarse.removeEventListener('change', checkLandscape);
       this.registry.events.off('setdata', onTuning);
       this.registry.events.off('changedata', onTuning);
       window.removeEventListener('resize', onResize);
@@ -367,7 +397,8 @@ export class Run extends Scene {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
-      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('blur', lookAway);
+      document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('keydown', onKey);
     });
   }
@@ -418,10 +449,15 @@ export class Run extends Scene {
     const { phase } = this.session;
     if (phase === 'sinking') fadeMusic(1 - this.session.sinking);
     if (phase === this.shownPhase) return;
+    const resumed = this.shownPhase === 'held';
     this.shownPhase = phase;
     this.game.canvas.parentElement?.setAttribute('data-phase', phase);
     this.bubbles.emitting = phase === 'sinking';
-    if (phase === 'running') playMusic(RUN_MUSIC);
+    // A hold never restarts the music: it plays on through a focus loss, and the page's own
+    // suspend pauses it while hidden.
+    if (phase === 'running' && !resumed) playMusic(RUN_MUSIC);
+    // A thumb down when landscape held the run steers no more; the next tap resumes and steers.
+    if (phase === 'held') this.touch = undefined;
     if (phase === 'title') {
       this.titleOpenedAt = performance.now();
       const data: TitleSceneData = {

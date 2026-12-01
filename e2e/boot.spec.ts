@@ -166,7 +166,8 @@ test.describe('at DPR 2', () => {
 });
 
 test.describe('on a touch screen', () => {
-  test.use({ hasTouch: true });
+  // Upright: a touch screen wider than tall is landscape, which starts no run (TURN ME UPRIGHT).
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
 
   test('a tap on the title starts a run, which plays to the incident report, then a tap on Again starts a new run', async ({
     page,

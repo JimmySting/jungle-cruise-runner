@@ -1,6 +1,7 @@
 import { AUTO, Game, Scale, type Types } from 'phaser';
 import { MIN_VIEW_HEIGHT, VIEW_WIDTH } from '../core/view';
 import { cssColour, PALETTE } from './palette';
+import { Hold } from './scenes/Hold';
 import { Report } from './scenes/Report';
 import { Run } from './scenes/Run';
 import { startAudio } from './audio';
@@ -21,7 +22,8 @@ const config: Types.Core.GameConfig = {
     mode: Scale.NONE,
   },
   // Run starts at load and launches Title over itself; Report is launched over it when a run ends.
-  scene: [Run, Title, Report],
+  // Hold, launched by Run for the whole game, is last so its overlays draw over every other scene.
+  scene: [Run, Title, Report, Hold],
 };
 
 export const startGame = (parent: string): Game => {
