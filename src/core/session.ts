@@ -2,7 +2,7 @@
 // Stepped one fixed tick at a time by the scene, like the run it wraps. Never
 // knows about the DOM; the scene feeds it input and draws what it reports.
 
-import { CAUSES, RANKS, REMARK } from './copy';
+import { CAUSES, HINTS, RANKS, REMARK } from './copy';
 import { createRockSpawner, randomSeed, type RockSpawner } from './rocks';
 import {
   createRun,
@@ -46,6 +46,20 @@ export type Gesture = 'touch' | 'key';
  */
 export type SessionEvent = RunEvent | { readonly type: 'newRecord' };
 
+/** The first-run hint (GLOSSARY.md) as the scene should draw it now. */
+export interface Hint {
+  readonly text: string;
+  /** 0 to 1: fades in from 0, holds at 1, fades out to 0. */
+  readonly opacity: number;
+}
+
+/** The first-run hint's fade in, time at full opacity and fade out, in seconds; it starts with the run, inside the warm-up. */
+const HINT_FADE = 0.5;
+const HINT_HOLD = 2.5;
+const HINT_TOTAL = HINT_FADE + HINT_HOLD + HINT_FADE;
+/** The saved hint-seen value; anything else reads as not seen. */
+const HINT_SEEN = 'seen';
+
 /** What the incident report shows. */
 export interface Report {
   /** The Cause (GLOSSARY.md): the final hit's hazard, in the River Authority's words. */
@@ -83,6 +97,12 @@ export interface Session {
   readonly sfx: boolean;
   /** Mute (GLOSSARY.md): this page only, never saved, and independent of both toggles. */
   readonly muted: boolean;
+  /**
+   * The first-run hint, while it shows: from the start of each run until it has
+   * faded out once, worded for how the run was started. A hold or sink ends it
+   * for that run, unseen, so the next run shows it again.
+   */
+  readonly hint: Hint | undefined;
   /** Whether the scene last reported landscape (`setLandscape`). */
   readonly landscape: boolean;
   /** Advances one `TICK`. Steering reaches the run only while running; on the title nothing moves. */
@@ -172,6 +192,13 @@ export const createSession = ({
     sfx: parseToggle(saved.get(STORAGE_KEYS.sfx)),
   };
   let muted = false;
+  let hintSeen = saved.get(STORAGE_KEYS.hintSeen) === HINT_SEEN;
+  /** Seconds the hint has shown this run, or nothing while it doesn't show. */
+  let hintElapsed: number | undefined;
+  /** Shows the hint from the start of a run, until it has been seen once. */
+  const startHint = () => {
+    hintElapsed = hintSeen ? undefined : 0;
+  };
   let feel: Tuning = { ...DEFAULT_TUNING, ...tuning };
   let height = viewHeight;
   const newRun = () => createRun({ viewHeight: height, tuning: feel, spawner: spawner() });
@@ -196,6 +223,7 @@ export const createSession = ({
   const hold = (): boolean => {
     if (phase !== 'running') return false;
     phase = 'held';
+    hintElapsed = undefined;
     events = [];
     return true;
   };
@@ -207,6 +235,7 @@ export const createSession = ({
     run = newRun();
     recordFlashed = false;
     phase = next;
+    if (next === 'running') startHint();
     events = [];
     report = undefined;
     return true;
@@ -231,6 +260,11 @@ export const createSession = ({
     },
     get events() {
       return events;
+    },
+    get hint() {
+      if (hintElapsed === undefined || startedWith === undefined) return undefined;
+      const fadeOut = (HINT_TOTAL - hintElapsed) / HINT_FADE;
+      return { text: HINTS[startedWith], opacity: Math.min(1, hintElapsed / HINT_FADE, fadeOut) };
     },
     get landscape() {
       return landscape;
@@ -276,8 +310,18 @@ export const createSession = ({
           events = [...events, { type: 'newRecord' }];
         }
         for (const event of events) if (event.type === 'sunk') cause = event.hazard;
+        if (hintElapsed !== undefined) {
+          hintElapsed += TICK;
+          // Seen only once it has fully faded out.
+          if (hintElapsed >= HINT_TOTAL - 1e-9) {
+            hintElapsed = undefined;
+            hintSeen = true;
+            saved.set(STORAGE_KEYS.hintSeen, HINT_SEEN);
+          }
+        }
         if (run.sunk) {
           phase = 'sinking';
+          hintElapsed = undefined;
           sinkElapsed = 0;
           // Saved now, so closing the tab during the sinking beat keeps it.
           const metres = Math.floor(run.distance);
@@ -317,6 +361,7 @@ export const createSession = ({
       if (phase !== 'title' || landscape) return false;
       startedWith = gesture;
       phase = 'running';
+      startHint();
       return true;
     },
     hold,

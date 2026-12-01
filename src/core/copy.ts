@@ -72,3 +72,9 @@ export const ANY_KEY_TO_CONTINUE = 'ANY KEY TO CONTINUE';
 /** The River Authority's notice over the game while a phone is in landscape. */
 export const UPRIGHT_HEADER = 'RIVER AUTHORITY NOTICE';
 export const TURN_ME_UPRIGHT = 'TURN ME UPRIGHT';
+
+/** The first-run hint (GLOSSARY.md), worded for a touch screen and for a keyboard. */
+export const HINTS = {
+  touch: 'DRAG TO STEER',
+  key: 'ARROWS / WASD',
+} as const;

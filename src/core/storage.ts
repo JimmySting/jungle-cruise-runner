@@ -9,7 +9,7 @@ export interface GameStorage {
   set(key: string, value: string): void;
 }
 
-/** Every key the game saves under, one per item. A later ticket adds hint seen. */
+/** Every key the game saves under, one per item. */
 export const STORAGE_KEYS = {
   /** The high score, in whole metres. */
   highScore: 'jungle-cruise-runner.highScore',
@@ -17,6 +17,8 @@ export const STORAGE_KEYS = {
   music: 'jungle-cruise-runner.music',
   /** The SFX toggle, `on` or `off`. */
   sfx: 'jungle-cruise-runner.sfx',
+  /** Whether the first-run hint has finished fading out once: `seen`, or anything else for not yet. */
+  hintSeen: 'jungle-cruise-runner.hintSeen',
 } as const;
 
 /** Storage that lasts as long as the page: for tests, and wherever localStorage is blocked. */
