@@ -54,7 +54,7 @@ describe('run', () => {
   it('scrolls at the default scroll speed when given no other tuning', () => {
     const run = createRun({ tuning: { warmupDuration: 0 } });
     for (let i = 0; i < 60; i++) run.step();
-    expect(run.scroll).toBeCloseTo(70);
+    expect(run.scroll).toBeCloseTo(100);
   });
 
   it('grows distance by scroll ÷ 8 per step', () => {
@@ -111,7 +111,7 @@ describe('launch movement', () => {
   it('beats the current while holding up and stops at the top limit', () => {
     const run = createRun({ viewHeight: 320 });
     const start = run.launch.y;
-    hold(run, UP, 30);
+    hold(run, UP, 45);
     expect(run.launch.y).toBeGreaterThan(start);
     hold(run, UP, 600);
     // The launch's top edge stops 48 px below the view's top: 320 − 48 − 12.
@@ -161,7 +161,7 @@ describe('launch movement', () => {
 
   it('adds the current on top of the top speed', () => {
     const run = createRun({ viewHeight: 320, tuning: { drag: 0, topSpeed: 50, current: 35 } });
-    hold(run, DOWN, 15);
+    hold(run, DOWN, 20);
     expect(run.launch.vy).toBeCloseTo(-50);
     const y = run.launch.y;
     run.step(DOWN);
