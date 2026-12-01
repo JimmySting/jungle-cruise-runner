@@ -628,3 +628,91 @@ describe('Music and SFX toggles and mute', () => {
     expect(onTitle({ storage }).muted).toBe(false);
   });
 });
+
+describe('first-run hint', () => {
+  /** No rock for a long way: the run lasts. */
+  const CLEAR = (): RockSpawner => ({ next: () => ({ x: 90, gap: 1e9 }) });
+  const fresh = (options: SessionOptions = {}) =>
+    createSession({ viewHeight: 320, tuning: QUICK, spawner: CLEAR, ...options });
+
+  it.each([
+    ['touch', 'DRAG TO STEER'],
+    ['key', 'ARROWS / WASD'],
+  ] as const)('is requested on the first run started by %s, worded for it', (gesture, text) => {
+    const session = fresh();
+    expect(session.hint).toBeUndefined();
+    session.start(gesture);
+    expect(session.hint).toEqual({ text, opacity: 0 });
+    tick(session, 15);
+    expect(session.hint!.text).toBe(text);
+    expect(session.hint!.opacity).toBeGreaterThan(0);
+  });
+
+  /** Ticks from the start of a run until the hint has faded out: 3.5 s. */
+  const HINT_TICKS = 210;
+
+  it('fades in, holds, and is marked seen only once it has faded out', () => {
+    const storage = createMemoryStorage();
+    const session = fresh({ storage });
+    session.start('touch');
+    tick(session, 60);
+    expect(session.hint!.opacity).toBe(1);
+    tick(session, HINT_TICKS - 61);
+    expect(session.hint!.opacity).toBeGreaterThan(0);
+    expect(session.hint!.opacity).toBeLessThan(1);
+    expect(storage.get(STORAGE_KEYS.hintSeen)).toBeNull();
+    session.step();
+    expect(session.hint).toBeUndefined();
+    expect(storage.get(STORAGE_KEYS.hintSeen)).toBe('seen');
+  });
+
+  it('never shows again once seen: not on Again, nor in a later session', () => {
+    const storage = createMemoryStorage();
+    const session = createQuickSession({ storage, tuning: QUICK, spawner: CLEAR });
+    tick(session, HINT_TICKS);
+    expect(session.hint).toBeUndefined();
+    const later = createQuickSession({ storage });
+    expect(later.hint).toBeUndefined();
+    until(later, 'report');
+    tick(later, 30);
+    later.again();
+    expect(later.hint).toBeUndefined();
+  });
+
+  it('ends on an early hold, unseen, and shows again on the next run', () => {
+    const storage = createMemoryStorage();
+    const session = fresh({ storage });
+    session.start('key');
+    tick(session, 30);
+    session.hold();
+    expect(session.hint).toBeUndefined();
+    session.resume();
+    tick(session, HINT_TICKS);
+    expect(session.hint).toBeUndefined();
+    expect(storage.get(STORAGE_KEYS.hintSeen)).toBeNull();
+    const next = fresh({ storage });
+    next.start('key');
+    expect(next.hint).toEqual({ text: 'ARROWS / WASD', opacity: 0 });
+  });
+
+  it('ends on an early sink, unseen, and shows again after Again', () => {
+    const storage = createMemoryStorage();
+    // Fast enough to sink well inside the hint.
+    const session = createQuickSession({ storage, tuning: { ...QUICK, scrollSpeed: 400 } });
+    tick(session, 1);
+    expect(session.hint).toBeDefined();
+    until(session, 'sinking');
+    expect(session.hint).toBeUndefined();
+    until(session, 'report');
+    expect(storage.get(STORAGE_KEYS.hintSeen)).toBeNull();
+    tick(session, 30);
+    session.again();
+    expect(session.hint).toEqual({ text: 'DRAG TO STEER', opacity: 0 });
+  });
+
+  it.each(['', 'yes', 'true', 'SEEN'])('reads a saved hint-seen of %j as not seen', (raw) => {
+    const session = fresh({ storage: createMemoryStorage({ [STORAGE_KEYS.hintSeen]: raw }) });
+    session.start('touch');
+    expect(session.hint).toBeDefined();
+  });
+});

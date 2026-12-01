@@ -38,6 +38,8 @@ const BANK_MARK_WIDTH = 4;
 const BANK_MARK_HEIGHT = 2;
 /** Gap between the top of the view and the HUD text, in native px. */
 const HUD_TOP = 1;
+/** Gap between the bottom of the view and the first-run hint, in native px: inside the thumb margin below the Reach. */
+const HINT_BOTTOM = 4;
 /** Grey-box lifebuoy pips: diameter, gap between them and inset from the view's left edge, in native px. */
 const PIP_SIZE = 6;
 const PIP_GAP = 2;
@@ -188,6 +190,8 @@ export class Run extends Scene {
   private shownMetres = -1;
   /** The one-time NEW RECORD flash, centred in the HUD strip. */
   private recordText!: GameObjects.BitmapText;
+  /** The first-run hint, on the bottom edge. */
+  private hintText!: GameObjects.BitmapText;
   /** Scene-clock time the NEW RECORD flash ends at. */
   private recordUntil = 0;
   /** When the title last opened, on the page's clock (`performance.now()`), as key events stamp their time. */
@@ -284,6 +288,11 @@ export class Run extends Scene {
       .bitmapText(VIEW_WIDTH / 2, HUD_TOP, FONT, NEW_RECORD)
       .setOrigin(0.5, 0)
       .setTint(PALETTE.focus)
+      .setVisible(false);
+    this.hintText = this.add
+      .bitmapText(VIEW_WIDTH / 2, 0, FONT, '')
+      .setOrigin(0.5, 1)
+      .setTint(PALETTE.hudText)
       .setVisible(false);
     // Phaser resets these on game blur, so a key held while switching tabs doesn't stick.
     this.keys = this.input.keyboard!.addKeys('UP,DOWN,LEFT,RIGHT,W,A,S,D') as SteerKeys;
@@ -699,7 +708,7 @@ export class Run extends Scene {
     this.smoke.emitting = hull <= 1 && sinking < 0.5;
   }
 
-  /** Hides the HUD on the title, and blinks the NEW RECORD flash while it lasts. */
+  /** Hides the HUD on the title, blinks the NEW RECORD flash while it lasts, and fades the first-run hint. */
   private showHud(): void {
     const inRun = this.session.phase !== 'title';
     this.hud.setVisible(inRun);
@@ -708,6 +717,14 @@ export class Run extends Scene {
     this.recordText.setVisible(
       now < this.recordUntil && Math.floor(now / RECORD_BLINK_MS) % 2 === 0,
     );
+    const { hint } = this.session;
+    this.hintText.setVisible(hint !== undefined);
+    if (hint !== undefined) {
+      this.hintText
+        .setText(hint.text)
+        .setY(this.view.viewHeight - HINT_BOTTOM)
+        .setAlpha(hint.opacity);
+    }
   }
 
   /**
