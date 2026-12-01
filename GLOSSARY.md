@@ -34,9 +34,12 @@
 - **Slapstick beat**: a single comic animation an obstacle performs; purely visual, never changes play.
 - **Palette**: the single locked set of about 32 colours that every piece of art in the game uses. Zones use subsets or tints of it, never new colours.
 - **Sprite grid**: a sprite written as text, one character per pixel, each character standing for a palette colour (`.` is transparent). How all of the game's art is made.
-- **Zone**: a stretch of river of fixed distance with its own look, obstacle mix, and set pieces. Zones never set difficulty.
+- **Zone**: a length of river of fixed distance with its own look, obstacle mix, and set pieces. Zones never set difficulty.
 - **Opener**: the zone every run starts in. Calm and wide; always first.
 - **Difficulty curve**: the single global ramp, driven by distance, that raises scroll speed, then obstacle density, then obstacle mix, each to a cap.
+- **Density**: how many obstacles the river holds per 100 m. Set by the difficulty curve; the same on every phone.
+- **Mix**: which obstacle types the difficulty curve lets appear, and how often each one does.
+- **Stretch**: a length of river laid out as one unit: a set piece, filler, a lone moving hazard, or a breather. A stretch owns its water; nothing from another stretch is placed in it.
 - **Set piece**: a short hand-authored arrangement of obstacles, drawn from a zone's pool, that always leaves a way through.
 - **Filler**: lone obstacles placed between set pieces.
 - **Breather**: the obstacle-free stretch at each zone entry.

@@ -157,7 +157,7 @@ Decided in [Which zones does the river pass through, and how does difficulty ram
 - **Difficulty and zones are separate.** A single global **difficulty curve**, driven by distance, decides _how much and how fast_. Zones decide only _what_: the look, which obstacles they lean on, and their set pieces. A zone seen for the second time in a run is harder than the first time.
 - **What ramps, in order, each up to a cap:**
   1. **Scroll speed**, capped at the fastest speed where every tell stays readable.
-  2. **Density**: more obstacles on screen at once.
+  2. **Density**: more obstacles per 100 m of river. Measured along the river, not per screen, so taller phones that see further ahead don't get a harder river.
   3. **Mix**: moving and reactive types, gag obstacles, and harder set pieces become more common. The catalog unlocks over distance: the early river is mostly static obstacles, and reactive ones like the hippo arrive later.
 
   Runs end because the player makes mistakes, never because the game becomes impossible.
@@ -266,6 +266,7 @@ Decided in [What is the MVP cut?](https://github.com/JimmySting/jungle-cruise-ru
   - Slapstick beats.
   - Ambient bank signs, distance-milestone signs and the crate's bank sign.
   - Optional tell sounds and nuisance sounds.
+  - A placement validator that proves there is always a way through. The MVP keeps the placement rules true by how the river is laid out, and each set piece is checked by playing it at top scroll speed.
   - Per-zone music or music layers.
   - Already deferred elsewhere: a visible skipper, the floating-lifebuoy look for the repair crate.
 - **Done bar.** The MVP has shipped when it is deployed to GitHub Pages and a full run → incident report → Again loop plays on iOS Safari, Android Chrome and desktop Chrome and Firefox, with the local high score and first-run hint working.
