@@ -40,11 +40,14 @@ export type Phase = 'title' | 'running' | 'held' | 'sinking' | 'report';
 export type Gesture = 'touch' | 'key';
 
 /**
- * Something that happened during a step: the run's own events, plus
- * `newRecord` at the one tick the run's whole-metre distance passes a high score
- * that existed before it.
+ * Something that happened: the run's own events, `newRecord` at the one tick
+ * the run's whole-metre distance passes a high score that existed before it,
+ * and `phase` whenever a step or a command changes the phase.
  */
-export type SessionEvent = RunEvent | { readonly type: 'newRecord' };
+export type SessionEvent =
+  | RunEvent
+  | { readonly type: 'newRecord' }
+  | { readonly type: 'phase'; readonly from: Phase; readonly to: Phase };
 
 /** The first-run hint (GLOSSARY.md) as the scene should draw it now. */
 export interface Hint {
@@ -79,8 +82,6 @@ export interface Session {
   readonly phase: Phase;
   /** The run being played, or the one that sank while sinking and on the report. Again replaces it. */
   readonly run: Run;
-  /** What happened during the last step. */
-  readonly events: readonly SessionEvent[];
   /** How far through the sinking beat, 0 to 1; 1 on the report. 0 while running. */
   readonly sinking: number;
   /** The incident report, while on it. */
@@ -105,6 +106,8 @@ export interface Session {
   readonly hint: Hint | undefined;
   /** Whether the scene last reported landscape (`setLandscape`). */
   readonly landscape: boolean;
+  /** Everything that happened since the last call, in order; empties the queue. */
+  takeEvents(): readonly SessionEvent[];
   /** Advances one `TICK`. Steering reaches the run only while running; on the title nothing moves. */
   step(keys?: Steer, touch?: Drag): void;
   /**
@@ -206,7 +209,12 @@ export const createSession = ({
   let phase: Phase = 'title';
   let startedWith: Gesture | undefined;
   let landscape = false;
-  let events: readonly SessionEvent[] = [];
+  let queue: SessionEvent[] = [];
+  /** Changes the phase and queues the change. */
+  const enter = (to: Phase) => {
+    queue.push({ type: 'phase', from: phase, to });
+    phase = to;
+  };
   /** Seconds into the sinking beat. */
   let sinkElapsed = 0;
   let cause: HazardType = 'rock';
@@ -222,9 +230,8 @@ export const createSession = ({
   /** Holds a running run; anywhere else does nothing. */
   const hold = (): boolean => {
     if (phase !== 'running') return false;
-    phase = 'held';
+    enter('held');
     hintElapsed = undefined;
-    events = [];
     return true;
   };
 
@@ -234,9 +241,8 @@ export const createSession = ({
     if (next === 'running' && landscape) return false;
     run = newRun();
     recordFlashed = false;
-    phase = next;
+    enter(next);
     if (next === 'running') startHint();
-    events = [];
     report = undefined;
     return true;
   };
@@ -258,8 +264,10 @@ export const createSession = ({
     get run() {
       return run;
     },
-    get events() {
-      return events;
+    takeEvents() {
+      const taken = queue;
+      queue = [];
+      return taken;
     },
     get hint() {
       if (hintElapsed === undefined || startedWith === undefined) return undefined;
@@ -298,18 +306,15 @@ export const createSession = ({
     },
     step(keys, touch) {
       // The title: the launch idles at its start position, with no scroll. Held: nothing moves.
-      if (phase === 'title' || phase === 'held') {
-        events = [];
-        return;
-      }
+      if (phase === 'title' || phase === 'held') return;
       if (phase === 'running') {
         run.step(keys, touch);
-        events = run.events;
+        queue.push(...run.events);
         if (!recordFlashed && beats(Math.floor(run.distance))) {
           recordFlashed = true;
-          events = [...events, { type: 'newRecord' }];
+          queue.push({ type: 'newRecord' });
         }
-        for (const event of events) if (event.type === 'sunk') cause = event.hazard;
+        for (const event of run.events) if (event.type === 'sunk') cause = event.hazard;
         if (hintElapsed !== undefined) {
           hintElapsed += TICK;
           // Seen only once it has fully faded out.
@@ -320,7 +325,7 @@ export const createSession = ({
           }
         }
         if (run.sunk) {
-          phase = 'sinking';
+          enter('sinking');
           hintElapsed = undefined;
           sinkElapsed = 0;
           // Saved now, so closing the tab during the sinking beat keeps it.
@@ -336,7 +341,7 @@ export const createSession = ({
       // Sinking and the report: the world scene stays live, but no input reaches it.
       const frozen = run.hitstopRemaining > 0;
       run.step();
-      events = run.events;
+      queue.push(...run.events);
       if (phase === 'sinking') {
         // The beat starts when the third hit's hitstop ends, in step with the scroll slowing.
         if (frozen) return;
@@ -352,7 +357,7 @@ export const createSession = ({
           newRecord,
         };
         lockout = feel.reportLockout;
-        phase = 'report';
+        enter('report');
         return;
       }
       lockout = countDown(lockout);
@@ -360,14 +365,14 @@ export const createSession = ({
     start(gesture) {
       if (phase !== 'title' || landscape) return false;
       startedWith = gesture;
-      phase = 'running';
+      enter('running');
       startHint();
       return true;
     },
     hold,
     resume() {
       if (phase !== 'held' || landscape) return false;
-      phase = 'running';
+      enter('running');
       return true;
     },
     setLandscape(turned) {
