@@ -15,14 +15,33 @@ import {
   TICK,
   type Tuning,
 } from './run';
+import {
+  createMemoryStorage,
+  forgiving,
+  type GameStorage,
+  parseMetres,
+  STORAGE_KEYS,
+} from './storage';
 import { MIN_VIEW_HEIGHT } from './view';
 
 /**
- * Where the session is. `running`: the run takes steering. `sinking`: the
- * sinking beat, input ignored. `report`: the incident report, Again ignored
- * until the input lockout ends. (`title` and `held` come in later tickets.)
+ * Where the session is. `title`: the title screen, the launch at its start
+ * position, no scroll and steering ignored, until a start gesture. `running`:
+ * the run takes steering. `sinking`: the sinking beat, input ignored. `report`:
+ * the incident report, Again and Title ignored until the input lockout ends.
+ * (`held` comes in a later ticket.)
  */
-export type Phase = 'running' | 'sinking' | 'report';
+export type Phase = 'title' | 'running' | 'sinking' | 'report';
+
+/** How the run was started from the title: a tap (or click), or a key press. */
+export type Gesture = 'touch' | 'key';
+
+/**
+ * Something that happened during a step: the run's own events, plus
+ * `newRecord` at the one tick the run's whole-metre distance passes a high score
+ * that existed before it.
+ */
+export type SessionEvent = RunEvent | { readonly type: 'newRecord' };
 
 /** What the incident report shows. */
 export interface Report {
@@ -33,27 +52,45 @@ export interface Report {
   readonly distance: number;
   /** The rank (GLOSSARY.md) for that distance. */
   readonly rank: string;
+  /** The high score in whole metres as saved at the sink, so this run's distance if it set or beat it. */
+  readonly highScore: number;
+  /** New record (GLOSSARY.md): this run beat a high score that existed before it. */
+  readonly newRecord: boolean;
 }
 
 export interface Session {
   readonly phase: Phase;
   /** The run being played, or the one that sank while sinking and on the report. Again replaces it. */
   readonly run: Run;
-  /** What happened to the run during the last step. */
-  readonly events: readonly RunEvent[];
+  /** What happened during the last step. */
+  readonly events: readonly SessionEvent[];
   /** How far through the sinking beat, 0 to 1; 1 on the report. 0 while running. */
   readonly sinking: number;
   /** The incident report, while on it. */
   readonly report: Report | undefined;
   /** Seconds of input lockout left on the report; Again is ignored while above 0. */
   readonly lockoutRemaining: number;
-  /** Advances one `TICK`. Steering reaches the run only while running. */
+  /** How the last run was started from the title; nothing until the first start. */
+  readonly startedWith: Gesture | undefined;
+  /** The high score (GLOSSARY.md) in whole metres, as saved: from the tick a run sinks, that run counts. Nothing before any run has sunk. */
+  readonly highScore: number | undefined;
+  /** Advances one `TICK`. Steering reaches the run only while running; on the title nothing moves. */
   step(keys?: Steer, touch?: Drag): void;
+  /**
+   * The first tap or key press on the title: starts the run in place, and
+   * records how. Anywhere else it does nothing. True if it started the run.
+   */
+  start(gesture: Gesture): boolean;
   /**
    * Again (GLOSSARY.md): a fresh run in place, and back to running. Only on the
    * report once the lockout is over; anywhere else it does nothing. True if it started one.
    */
   again(): boolean;
+  /**
+   * Title: a fresh run at its start position, back on the title. Only on the
+   * report once the lockout is over; anywhere else it does nothing. True if it went.
+   */
+  title(): boolean;
   /** Passes a new view height to this run and every later one. */
   setViewHeight(viewHeight: number): void;
   /** Changes the given tuning values from the next step on, for this run and every later one. */
@@ -67,6 +104,8 @@ export interface SessionOptions {
   seed?: number;
   /** Makes each run's rock spawner; wins over `seed`. */
   spawner?: () => RockSpawner;
+  /** Where the high score is kept; in memory if left out. Blocked storage still plays. */
+  storage?: GameStorage;
 }
 
 /** The rank title for `metres` of distance, from the table in the copy. */
@@ -84,18 +123,39 @@ export const createSession = ({
   tuning = {},
   seed,
   spawner = () => createRockSpawner(seed ?? randomSeed()),
+  storage = createMemoryStorage(),
 }: SessionOptions = {}): Session => {
+  const saved = forgiving(storage);
+  let highScore = parseMetres(saved.get(STORAGE_KEYS.highScore));
   let feel: Tuning = { ...DEFAULT_TUNING, ...tuning };
   let height = viewHeight;
   const newRun = () => createRun({ viewHeight: height, tuning: feel, spawner: spawner() });
   let run = newRun();
-  let phase: Phase = 'running';
-  let events: readonly RunEvent[] = [];
+  let phase: Phase = 'title';
+  let startedWith: Gesture | undefined;
+  let events: readonly SessionEvent[] = [];
   /** Seconds into the sinking beat. */
   let sinkElapsed = 0;
   let cause: HazardType = 'rock';
   let report: Report | undefined;
   let lockout = 0;
+  /** Whether the run that sank beat an earlier high score. */
+  let newRecord = false;
+  /** Whether this run's one-time new-record event has fired. */
+  let recordFlashed = false;
+  /** Whether `metres` beats a high score that existed before; with none, nothing does. */
+  const beats = (metres: number) => highScore !== undefined && metres > highScore;
+
+  /** Again or Title: a fresh run in place, to `next`, once the lockout is over. */
+  const leaveReport = (next: 'running' | 'title'): boolean => {
+    if (phase !== 'report' || lockout > 0) return false;
+    run = newRun();
+    recordFlashed = false;
+    phase = next;
+    events = [];
+    report = undefined;
+    return true;
+  };
 
   return {
     get phase() {
@@ -107,8 +167,14 @@ export const createSession = ({
     get events() {
       return events;
     },
+    get startedWith() {
+      return startedWith;
+    },
+    get highScore() {
+      return highScore;
+    },
     get sinking() {
-      if (phase === 'running') return 0;
+      if (phase === 'title' || phase === 'running') return 0;
       if (phase === 'report') return 1;
       const beat = feel.sinkingBeatDuration;
       return beat > 0 ? Math.min(1, sinkElapsed / beat) : 1;
@@ -120,13 +186,29 @@ export const createSession = ({
       return lockout;
     },
     step(keys, touch) {
+      // The title: the launch idles at its start position, with no scroll.
+      if (phase === 'title') {
+        events = [];
+        return;
+      }
       if (phase === 'running') {
         run.step(keys, touch);
         events = run.events;
+        if (!recordFlashed && beats(Math.floor(run.distance))) {
+          recordFlashed = true;
+          events = [...events, { type: 'newRecord' }];
+        }
         for (const event of events) if (event.type === 'sunk') cause = event.hazard;
         if (run.sunk) {
           phase = 'sinking';
           sinkElapsed = 0;
+          // Saved now, so closing the tab during the sinking beat keeps it.
+          const metres = Math.floor(run.distance);
+          newRecord = beats(metres);
+          if (highScore === undefined || newRecord) {
+            highScore = metres;
+            saved.set(STORAGE_KEYS.highScore, String(metres));
+          }
         }
         return;
       }
@@ -140,20 +222,31 @@ export const createSession = ({
         sinkElapsed += TICK;
         if (sinkElapsed < feel.sinkingBeatDuration - 1e-9) return;
         const distance = Math.floor(run.distance);
-        report = { cause: CAUSES[cause], remark: REMARK, distance, rank: rankFor(distance) };
+        report = {
+          cause: CAUSES[cause],
+          remark: REMARK,
+          distance,
+          rank: rankFor(distance),
+          highScore: highScore ?? distance,
+          newRecord,
+        };
         lockout = feel.reportLockout;
         phase = 'report';
         return;
       }
       lockout = countDown(lockout);
     },
-    again() {
-      if (phase !== 'report' || lockout > 0) return false;
-      run = newRun();
+    start(gesture) {
+      if (phase !== 'title') return false;
+      startedWith = gesture;
       phase = 'running';
-      events = [];
-      report = undefined;
       return true;
+    },
+    again() {
+      return leaveReport('running');
+    },
+    title() {
+      return leaveReport('title');
     },
     setViewHeight(viewHeight) {
       height = viewHeight;

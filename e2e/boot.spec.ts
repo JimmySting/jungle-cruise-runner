@@ -42,11 +42,17 @@ test('production build boots without errors', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('distance on the game container grows within 2 s of load', async ({ page }) => {
+test('opens on the title, and a key press starts a run whose distance grows within 2 s', async ({
+  page,
+}) => {
   await page.goto('./');
-  // The scene mirrors whole-metre distance into data-distance (src/game/scenes/Run.ts),
-  // starting at 0, so one 2 s deadline from load covers both appearing and growing.
+  // The scene mirrors the phase into data-phase and whole-metre distance into
+  // data-distance (src/game/scenes/Run.ts).
   const container = page.locator('#game-container');
+  await expect(container).toHaveAttribute('data-phase', 'title');
+  await expect(container).toHaveAttribute('data-distance', '0');
+  await page.keyboard.press('Space');
+  await expect(container).toHaveAttribute('data-phase', 'running');
   await expect
     .poll(async () => Number((await container.getAttribute('data-distance')) ?? NaN), {
       timeout: 2000,
@@ -54,16 +60,33 @@ test('distance on the game container grows within 2 s of load', async ({ page })
     .toBeGreaterThan(0);
 });
 
+test('Esc on the incident report goes to the title, which waits for the next key press', async ({
+  page,
+}) => {
+  // Seed 25 sinks a hands-off run in about 13 s (the pinned-seed test in src/core/session.test.ts).
+  await page.goto('./?seed=25');
+  const container = page.locator('#game-container');
+  await expect(container).toHaveAttribute('data-phase', 'title');
+  await page.keyboard.press('Space');
+  await expect(container).toHaveAttribute('data-phase', 'report', { timeout: 30_000 });
+  // Presses during the input lockout are ignored, so keep pressing until one counts.
+  await expect(async () => {
+    await page.keyboard.press('Escape');
+    await expect(container).toHaveAttribute('data-phase', 'title', { timeout: 200 });
+  }).toPass({ timeout: 5000 });
+  // The Esc that opened the title never starts a run as well.
+  await page.waitForTimeout(500);
+  await expect(container).toHaveAttribute('data-phase', 'title');
+  await expect(container).toHaveAttribute('data-distance', '0');
+  await page.keyboard.press('Space');
+  await expect(container).toHaveAttribute('data-phase', 'running');
+});
+
 test('production build has no tuning panel', async ({ page }) => {
   await page.goto('./');
   await expect(page.locator('#game-container canvas')).toBeVisible();
-  // The panel mounts after the game starts (src/main.ts), so wait for the run to be going first.
-  const container = page.locator('#game-container');
-  await expect
-    .poll(async () => Number((await container.getAttribute('data-distance')) ?? NaN), {
-      timeout: 2000,
-    })
-    .toBeGreaterThan(0);
+  // The panel mounts after the game starts (src/main.ts), so wait for the title first.
+  await expect(page.locator('#game-container')).toHaveAttribute('data-phase', 'title');
   await expect(page.locator('#tuning-panel')).toHaveCount(0);
 });
 
@@ -120,12 +143,16 @@ test.describe('at DPR 2', () => {
 test.describe('on a touch screen', () => {
   test.use({ hasTouch: true });
 
-  test('plays a run to the incident report, then a tap on Again starts a new run', async ({
+  test('a tap on the title starts a run, which plays to the incident report, then a tap on Again starts a new run', async ({
     page,
   }) => {
     // Seed 25 sinks a hands-off run in about 13 s (the pinned-seed test in src/core/session.test.ts).
     await page.goto('./?seed=25');
     const container = page.locator('#game-container');
+    await expect(container).toHaveAttribute('data-phase', 'title');
+    const canvas = await page.locator('#game-container canvas').boundingBox();
+    // A tap anywhere: low on the screen, below the launch, as a thumb would.
+    await page.touchscreen.tap(canvas!.x + canvas!.width / 2, canvas!.y + canvas!.height * 0.9);
     await expect(container).toHaveAttribute('data-phase', 'running');
     await expect(container).toHaveAttribute('data-phase', 'report', { timeout: 30_000 });
 

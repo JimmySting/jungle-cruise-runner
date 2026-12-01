@@ -15,11 +15,12 @@ export const CAUSES: Readonly<Record<HazardType, string>> = {
   rock: 'Unscheduled Geological Contact',
 };
 
-/** The field labels on the incident report. */
+/** The field labels on the incident report; `highScore` also labels it on the title screen. */
 export const LABELS = {
   cause: 'CAUSE',
   distance: 'DISTANCE',
   rank: 'RANK',
+  highScore: 'HIGH SCORE',
 } as const;
 
 /** The deadpan remark on the incident report. A placeholder until M4c. */
@@ -30,6 +31,15 @@ export const STAMP = 'SUNK';
 
 /** The action on the incident report that starts a new run in place. */
 export const AGAIN = 'AGAIN';
+
+/** The action on the incident report that goes back to the title screen. */
+export const TITLE = 'TITLE';
+
+/** The tagline (GLOSSARY.md) under the title. One placeholder until M3's pool. */
+export const TAGLINE = 'Licensed for river use. Mostly.';
+
+/** The one-time HUD flash, and the second stamp on the incident report, for a new record. */
+export const NEW_RECORD = 'NEW RECORD';
 
 /** One rank (GLOSSARY.md): the title for any distance from `from` whole metres up to the next row's. */
 export interface RankRow {

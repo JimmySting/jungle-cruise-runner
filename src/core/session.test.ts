@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { RANKS, REMARK } from './copy';
 import type { RockSpawner } from './rocks';
 import type { Steer, Tuning } from './run';
+import { createMemoryStorage, STORAGE_KEYS } from './storage';
 import { createSession, rankFor, type Session, type SessionOptions } from './session';
 
 const NONE: Steer = { x: 0, y: 0 };
@@ -19,8 +20,17 @@ const QUICK: Partial<Tuning> = {
   reportLockout: 0.5,
 };
 
-const createQuickSession = (options: SessionOptions = {}): Session =>
-  createSession({ viewHeight: 320, tuning: QUICK, spawner: ROCKS_AHEAD, ...options });
+/** A session past the title, started by touch. */
+const createQuickSession = (options: SessionOptions = {}): Session => {
+  const session = createSession({
+    viewHeight: 320,
+    tuning: QUICK,
+    spawner: ROCKS_AHEAD,
+    ...options,
+  });
+  session.start('touch');
+  return session;
+};
 
 /** Steps `ticks` times with the same steer. */
 const hold = (session: Session, ticks: number, steer: Steer = NONE): void => {
@@ -36,8 +46,53 @@ const until = (session: Session, phase: Session['phase']): void => {
   throw new Error(`never reached ${phase}`);
 };
 
+describe('title', () => {
+  it('opens on the title with a fresh run at its start position', () => {
+    const session = createSession({ viewHeight: 320, tuning: QUICK, spawner: ROCKS_AHEAD });
+    expect(session.phase).toBe('title');
+    expect(session.run.hull).toBe(3);
+    expect(session.run.distance).toBe(0);
+    expect(session.run.launch).toMatchObject({ x: 90, y: 80 });
+  });
+
+  it('ignores steering and does not scroll', () => {
+    const session = createSession({ viewHeight: 320, tuning: QUICK, spawner: ROCKS_AHEAD });
+    hold(session, 60, UP);
+    session.step(NONE, { launch: { x: 90, y: 80 }, from: { x: 0, y: 0 }, to: { x: 50, y: 50 } });
+    expect(session.phase).toBe('title');
+    expect(session.run.scroll).toBe(0);
+    expect(session.run.launch).toMatchObject({ x: 90, y: 80 });
+  });
+
+  it.each(['touch', 'key'] as const)(
+    'starts the run in place on a %s gesture and records how it started',
+    (gesture) => {
+      const session = createSession({ viewHeight: 320, tuning: QUICK, spawner: ROCKS_AHEAD });
+      const run = session.run;
+      expect(session.startedWith).toBeUndefined();
+      expect(session.start(gesture)).toBe(true);
+      expect(session.phase).toBe('running');
+      expect(session.startedWith).toBe(gesture);
+      expect(session.run).toBe(run);
+      session.step(UP);
+      expect(session.run.scroll).toBeGreaterThan(0);
+      expect(session.run.launch.vy).toBeGreaterThan(0);
+    },
+  );
+
+  it('takes a start gesture only on the title', () => {
+    const session = createQuickSession();
+    expect(session.start('key')).toBe(false);
+    expect(session.startedWith).toBe('touch');
+    until(session, 'report');
+    hold(session, 30);
+    expect(session.start('key')).toBe(false);
+    expect(session.phase).toBe('report');
+  });
+});
+
 describe('session', () => {
-  it('starts running a fresh run', () => {
+  it('runs a fresh run once started', () => {
     const session = createQuickSession();
     expect(session.phase).toBe('running');
     expect(session.run.hull).toBe(3);
@@ -109,6 +164,37 @@ describe('session', () => {
     expect(session.phase).toBe('running');
   });
 
+  it('ignores Title while running and sinking, and during the input lockout', () => {
+    const session = createQuickSession();
+    expect(session.title()).toBe(false);
+    until(session, 'sinking');
+    expect(session.title()).toBe(false);
+    until(session, 'report');
+    hold(session, 29);
+    expect(session.title()).toBe(false);
+    expect(session.phase).toBe('report');
+  });
+
+  it('goes back to the title on Title, with a fresh run at its start position', () => {
+    const session = createQuickSession();
+    const start = { ...session.run.launch };
+    until(session, 'report');
+    hold(session, 30);
+    const sunk = session.run;
+    expect(session.title()).toBe(true);
+    expect(session.phase).toBe('title');
+    expect(session.run).not.toBe(sunk);
+    expect(session.run.launch).toEqual(start);
+    expect(session.run.hull).toBe(3);
+    expect(session.run.distance).toBe(0);
+    expect(session.report).toBeUndefined();
+    expect(session.title()).toBe(false);
+    // And a start gesture plays on from there.
+    expect(session.start('key')).toBe(true);
+    expect(session.startedWith).toBe('key');
+    until(session, 'report');
+  });
+
   it('resets the run in place on Again: start position, full hull, distance 0', () => {
     const session = createQuickSession();
     const start = { ...session.run.launch };
@@ -128,6 +214,7 @@ describe('session', () => {
 
   it('lays out every run from a fixed seed the same way', () => {
     const session = createSession({ viewHeight: 320, tuning: QUICK, seed: 42 });
+    session.start('key');
     until(session, 'report');
     const first = session.report;
     hold(session, 30);
@@ -162,6 +249,8 @@ describe('incident report', () => {
       remark: REMARK,
       distance: metres,
       rank: 'Bilge Apprentice',
+      highScore: metres,
+      newRecord: false,
     });
   });
 
@@ -169,6 +258,120 @@ describe('incident report', () => {
     const session = createQuickSession();
     until(session, 'sinking');
     expect(session.report).toBeUndefined();
+  });
+});
+
+describe('high score', () => {
+  it('has none on a first-ever session', () => {
+    expect(createQuickSession().highScore).toBeUndefined();
+  });
+
+  it('is saved in whole metres when the run sinks, before the sinking beat ends', () => {
+    const storage = createMemoryStorage();
+    const session = createQuickSession({ storage });
+    until(session, 'sinking');
+    const metres = Math.floor(session.run.distance);
+    expect(metres).toBeGreaterThan(0);
+    expect(session.highScore).toBe(metres);
+    // A session opened now, as after closing the tab mid-beat, has it.
+    expect(createSession({ storage }).highScore).toBe(metres);
+  });
+
+  /** A session whose storage already holds `highScore`. */
+  const withHighScore = (highScore: string) =>
+    createQuickSession({ storage: createMemoryStorage({ [STORAGE_KEYS.highScore]: highScore }) });
+
+  it('is no new record on a first-ever run, which only sets it', () => {
+    const session = createQuickSession();
+    until(session, 'report');
+    expect(session.report).toMatchObject({ highScore: session.report!.distance, newRecord: false });
+  });
+
+  it('is a new record when an earlier high score is beaten', () => {
+    const session = withHighScore('1');
+    until(session, 'report');
+    expect(session.report!.distance).toBeGreaterThan(1);
+    expect(session.report).toMatchObject({ highScore: session.report!.distance, newRecord: true });
+  });
+
+  it('is no new record when the earlier high score stands, and keeps it', () => {
+    const session = withHighScore('5000');
+    until(session, 'report');
+    expect(session.report).toMatchObject({ highScore: 5000, newRecord: false });
+    expect(session.highScore).toBe(5000);
+  });
+
+  it('is no new record on a run that only equals it', () => {
+    const first = createQuickSession();
+    until(first, 'report');
+    const session = withHighScore(String(first.report!.distance));
+    until(session, 'report');
+    expect(session.report).toMatchObject({ newRecord: false });
+  });
+
+  /** Plays to the report, returning the whole metres at each tick a new-record event came. */
+  const newRecordTicks = (session: Session): number[] => {
+    const at: number[] = [];
+    for (let i = 0; i < 3600 && session.phase !== 'report'; i++) {
+      session.step();
+      if (session.events.some(({ type }) => type === 'newRecord')) {
+        at.push(Math.floor(session.run.distance));
+      }
+    }
+    return at;
+  };
+
+  it('fires the new-record event once, at the tick distance passes the earlier high score', () => {
+    expect(newRecordTicks(withHighScore('1'))).toEqual([2]);
+  });
+
+  it('fires no new-record event without an earlier high score, or when it stands', () => {
+    expect(newRecordTicks(createQuickSession())).toEqual([]);
+    expect(newRecordTicks(withHighScore('5000'))).toEqual([]);
+  });
+
+  it("counts the session's own earlier runs", () => {
+    const session = createQuickSession();
+    until(session, 'report');
+    hold(session, 30);
+    session.again();
+    until(session, 'report');
+    // Every run here sinks at the same distance: equal, so no record.
+    expect(session.report).toMatchObject({ newRecord: false });
+  });
+});
+
+describe('storage', () => {
+  it.each(['', 'banana', '-5', '12.5', '1e3', ' 40', '{}', '99999999999999999999'])(
+    'reads a saved high score of %j as none',
+    (raw) => {
+      const storage = createMemoryStorage({ [STORAGE_KEYS.highScore]: raw });
+      const session = createQuickSession({ storage });
+      expect(session.highScore).toBeUndefined();
+      until(session, 'report');
+      expect(session.report).toMatchObject({ newRecord: false });
+      expect(storage.get(STORAGE_KEYS.highScore)).toBe(String(session.report!.distance));
+    },
+  );
+
+  it('still plays where storage is blocked, keeping the high score for the page', () => {
+    const blocked = {
+      get: () => {
+        throw new Error('SecurityError');
+      },
+      set: () => {
+        throw new Error('QuotaExceededError');
+      },
+    };
+    const session = createQuickSession({ storage: blocked });
+    expect(session.highScore).toBeUndefined();
+    until(session, 'report');
+    const metres = session.report!.distance;
+    expect(session.highScore).toBe(metres);
+    hold(session, 30);
+    expect(session.again()).toBe(true);
+    until(session, 'report');
+    expect(session.highScore).toBe(metres);
   });
 });
 
@@ -199,6 +402,7 @@ describe('pinned seed', () => {
     'sinks within about 20 s with no input on a %i px view, on the default tuning',
     (viewHeight) => {
       const session = createSession({ viewHeight, seed: PINNED_SEED });
+      session.start('touch');
       for (let tick = 0; tick < 20 * 60 && session.phase === 'running'; tick++) session.step();
       expect(session.phase).toBe('sinking');
     },
