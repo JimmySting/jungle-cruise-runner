@@ -15,6 +15,7 @@ import { createSession, type Phase, type Session, type SessionEvent } from '../.
 import { clientToView, type Point, sizeView, VIEW_WIDTH, type ViewSize } from '../../core/view';
 import fontImage from '../../assets/fonts/galmuri7/galmuri7.png?url';
 import fontData from '../../assets/fonts/galmuri7/galmuri7.xml?url';
+import { fadeMusic, playMusic, playSfx, stopMusic } from '../audio';
 import { PALETTE } from '../palette';
 import { browserStorage } from '../storage';
 import type { ReportSceneData } from './Report';
@@ -91,6 +92,9 @@ interface PoppedPip {
   /** Seconds left; also its alpha. */
   life: number;
 }
+
+/** The track the run plays, looping, from the start of every run. */
+const RUN_MUSIC = 'run-loop';
 
 /** Tint that leaves a sprite's colours as they are. */
 const NO_TINT = 0xffffff;
@@ -352,6 +356,7 @@ export class Run extends Scene {
     window.addEventListener('blur', onBlur);
 
     this.events.once('shutdown', () => {
+      stopMusic();
       this.scene.stop('Report');
       this.scene.stop('Title');
       this.registry.events.off('setdata', onTuning);
@@ -383,7 +388,11 @@ export class Run extends Scene {
     }
     if (steps > 0) this.climbing = (this.run.launch.y - startY) / (steps * TICK) > BOB_HOLD_CLIMB;
     for (const event of events) {
-      if (event.type === 'hit') this.showHit(event);
+      // Every hit sounds, the third included.
+      if (event.type === 'hit') {
+        this.showHit(event);
+        playSfx('hit');
+      } else if (event.type === 'bump') playSfx('bump');
       if (event.type === 'newRecord') this.recordUntil = this.time.now + RECORD_FLASH_MS;
     }
     this.showPhase();
@@ -401,14 +410,18 @@ export class Run extends Scene {
    * Follows the session's phase: mirrors it into `data-phase` on the game
    * container (a stable hook for the smoke test, in every build), opens the
    * title or the incident report over the river, and tidies up after a new run.
+   * The run loop plays from the top through each run, fades out over the
+   * sinking beat and is silent on the title and the report.
    */
   private showPhase(): void {
     if (this.run !== this.shownRun) this.startedNewRun();
     const { phase } = this.session;
+    if (phase === 'sinking') fadeMusic(1 - this.session.sinking);
     if (phase === this.shownPhase) return;
     this.shownPhase = phase;
     this.game.canvas.parentElement?.setAttribute('data-phase', phase);
     this.bubbles.emitting = phase === 'sinking';
+    if (phase === 'running') playMusic(RUN_MUSIC);
     if (phase === 'title') {
       this.titleOpenedAt = performance.now();
       const data: TitleSceneData = {
@@ -419,15 +432,20 @@ export class Run extends Scene {
       this.scene.launch('Title', data);
     }
     if (phase === 'report') {
+      stopMusic();
       const data: ReportSceneData = {
         report: this.session.report!,
         view: () => this.view,
         lockoutRemaining: () => this.session.lockoutRemaining,
         again: () => {
-          if (this.session.again()) this.showPhase();
+          if (!this.session.again()) return;
+          playSfx('blip');
+          this.showPhase();
         },
         title: () => {
-          if (this.session.title()) this.showPhase();
+          if (!this.session.title()) return;
+          playSfx('blip');
+          this.showPhase();
         },
       };
       this.scene.launch('Report', data);

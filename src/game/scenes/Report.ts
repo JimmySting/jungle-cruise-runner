@@ -11,6 +11,7 @@ import {
 } from '../../core/copy';
 import type { Report as ReportData } from '../../core/session';
 import { VIEW_WIDTH, type ViewSize } from '../../core/view';
+import { playSfx } from '../audio';
 import { PALETTE } from '../palette';
 
 /** Key of the bitmap font the Run scene loads. */
@@ -201,6 +202,8 @@ export class Report extends Scene {
             duration: SLAM_MS,
             ease: 'Quad.easeIn',
             onStart: () => stamp.setVisible(true),
+            // As it lands.
+            onComplete: () => playSfx('stamp'),
           });
         });
       },
