@@ -39,15 +39,30 @@ export type Phase = 'title' | 'running' | 'held' | 'sinking' | 'report';
 /** How the run was started from the title: a tap (or click), or a key press. */
 export type Gesture = 'touch' | 'key';
 
+/** What a press landed on: the river itself, a report button, or a toggle. */
+export type Target = 'world' | 'again' | 'title' | 'music' | 'sfx';
+
+/** A key press as the scene saw it: `KeyboardEvent.key`, whether it is a held key's repeat, and whether Cmd, Ctrl or Alt was down. */
+export interface KeyPress {
+  readonly key: string;
+  readonly repeat: boolean;
+  readonly mods: boolean;
+}
+
+/** Keys that never count on their own. */
+const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Fn']);
+
 /**
  * Something that happened: the run's own events, `newRecord` at the one tick
  * the run's whole-metre distance passes a high score that existed before it,
- * and `phase` whenever a step or a command changes the phase.
+ * `phase` whenever a step or an input changes the phase, and `toggled` whenever
+ * a toggle or mute flips.
  */
 export type SessionEvent =
   | RunEvent
   | { readonly type: 'newRecord' }
-  | { readonly type: 'phase'; readonly from: Phase; readonly to: Phase };
+  | { readonly type: 'phase'; readonly from: Phase; readonly to: Phase }
+  | { readonly type: 'toggled'; readonly toggle: 'music' | 'sfx' | 'mute' };
 
 /** The first-run hint (GLOSSARY.md) as the scene should draw it now. */
 export interface Hint {
@@ -86,8 +101,10 @@ export interface Session {
   readonly sinking: number;
   /** The incident report, while on it. */
   readonly report: Report | undefined;
-  /** Seconds of input lockout left on the report; Again is ignored while above 0. */
+  /** Seconds of input lockout left on the report; Again, Title, the toggles and focus moves are ignored while above 0. */
   readonly lockoutRemaining: number;
+  /** The report action Space and Enter activate: Again when the report opens; nothing off the report. */
+  readonly focused: 'again' | 'title' | undefined;
   /** How the last run was started from the title; nothing until the first start. */
   readonly startedWith: Gesture | undefined;
   /** The high score (GLOSSARY.md) in whole metres, as saved: from the tick a run sinks, that run counts. Nothing before any run has sunk. */
@@ -111,41 +128,26 @@ export interface Session {
   /** Advances one `TICK`. Steering reaches the run only while running; on the title nothing moves. */
   step(keys?: Steer, touch?: Drag): void;
   /**
-   * The first tap or key press on the title: starts the run in place, and
-   * records how. Anywhere else it does nothing. True if it started the run.
+   * A tap or click on `target`. `world` starts the run from the title (by
+   * touch) or resumes a held one; `again` and `title` leave the report once
+   * the lockout is over; `music` and `sfx` flip their toggle on the title, or
+   * on the report once the lockout is over, never starting a run. True only
+   * when it's `world` and the run is running after it: the press then steers.
    */
-  start(gesture: Gesture): boolean;
+  press(target: Target): boolean;
   /**
-   * Again (GLOSSARY.md): a fresh run in place, and back to running. Only on the
-   * report once the lockout is over; anywhere else it does nothing. True if it started one.
+   * A key press. Repeats and modifier keys alone never count. M mutes in every
+   * phase (not with Cmd, Ctrl or Alt). On the title any other key starts the
+   * run, and while held it resumes. On the report Space and Enter activate the
+   * focused action, Esc is Title, and Left, Right and Tab move focus, which
+   * holds still through the lockout. True if the key was handled.
    */
-  again(): boolean;
-  /**
-   * Title: a fresh run at its start position, back on the title. Only on the
-   * report once the lockout is over; anywhere else it does nothing. True if it went.
-   */
-  title(): boolean;
-  /**
-   * Flips the Music toggle and saves it. Only on the title, or on the report
-   * once the lockout is over; anywhere else it does nothing. Never starts a run.
-   * True if it flipped.
-   */
-  toggleMusic(): boolean;
-  /** Flips the SFX toggle and saves it, where and as `toggleMusic` does. True if it flipped. */
-  toggleSfx(): boolean;
-  /** Mutes or unmutes, in every phase. Never saved, never changes either toggle, never starts a run. */
-  toggleMute(): void;
+  key(press: KeyPress): boolean;
   /**
    * The hold (GLOSSARY.md): the player looked away (tab hidden, focus lost).
    * Only while running; anywhere else it does nothing. True if it held.
    */
   hold(): boolean;
-  /**
-   * The next input after a hold: back to running, and that input steers from
-   * the next step (a touch-down as the drag anchor, held keys as they are).
-   * Only while held and not in landscape; anywhere else it does nothing. True if it resumed.
-   */
-  resume(): boolean;
   /**
    * The scene's report of landscape (a touch screen wider than tall). Turning
    * to landscape holds a running run, which stays held after portrait returns
@@ -220,6 +222,7 @@ export const createSession = ({
   let cause: HazardType = 'rock';
   let report: Report | undefined;
   let lockout = 0;
+  let focused: 'again' | 'title' | undefined;
   /** Whether the run that sank beat an earlier high score. */
   let newRecord = false;
   /** Whether this run's one-time new-record event has fired. */
@@ -244,6 +247,34 @@ export const createSession = ({
     enter(next);
     if (next === 'running') startHint();
     report = undefined;
+    focused = undefined;
+    return true;
+  };
+
+  /** The first tap or key press on the title: starts the run in place, and records how. */
+  const start = (gesture: Gesture): boolean => {
+    if (phase !== 'title' || landscape) return false;
+    startedWith = gesture;
+    enter('running');
+    startHint();
+    return true;
+  };
+
+  /** The next input after a hold: back to running, unless in landscape. */
+  const resume = (): boolean => {
+    if (phase !== 'held' || landscape) return false;
+    enter('running');
+    return true;
+  };
+
+  /** Space, Enter, Esc and focus moves on the report. True if `key` is one of them. */
+  const reportKey = (key: string): boolean => {
+    if (key === ' ' || key === 'Enter') leaveReport(focused === 'title' ? 'title' : 'running');
+    else if (key === 'Escape') leaveReport('title');
+    else if (key === 'ArrowLeft' || key === 'ArrowRight' || key === 'Tab') {
+      // Two actions, so every move flips focus; it holds still through the lockout.
+      if (lockout <= 0) focused = focused === 'again' ? 'title' : 'again';
+    } else return false;
     return true;
   };
 
@@ -254,6 +285,7 @@ export const createSession = ({
     if (!togglesOpen()) return false;
     toggles[which] = !toggles[which];
     saved.set(STORAGE_KEYS[which], formatToggle(toggles[which]));
+    queue.push({ type: 'toggled', toggle: which });
     return true;
   };
 
@@ -303,6 +335,9 @@ export const createSession = ({
     },
     get lockoutRemaining() {
       return lockout;
+    },
+    get focused() {
+      return focused;
     },
     step(keys, touch) {
       // The title: the launch idles at its start position, with no scroll. Held: nothing moves.
@@ -357,38 +392,37 @@ export const createSession = ({
           newRecord,
         };
         lockout = feel.reportLockout;
+        focused = 'again';
         enter('report');
         return;
       }
       lockout = countDown(lockout);
     },
-    start(gesture) {
-      if (phase !== 'title' || landscape) return false;
-      startedWith = gesture;
-      enter('running');
-      startHint();
-      return true;
+    press(target) {
+      if (target === 'world') {
+        if (!start('touch')) resume();
+        return phase === 'running';
+      }
+      if (target === 'music' || target === 'sfx') flip(target);
+      else leaveReport(target === 'again' ? 'running' : 'title');
+      return false;
+    },
+    key({ key, repeat, mods }) {
+      if (repeat || MODIFIER_KEYS.has(key)) return false;
+      // Not with a modifier: Cmd+M minimises the window.
+      if (key.toLowerCase() === 'm') {
+        if (mods) return false;
+        muted = !muted;
+        queue.push({ type: 'toggled', toggle: 'mute' });
+        return true;
+      }
+      if (phase === 'report') return reportKey(key);
+      return start('key') || resume();
     },
     hold,
-    resume() {
-      if (phase !== 'held' || landscape) return false;
-      enter('running');
-      return true;
-    },
     setLandscape(turned) {
       landscape = turned;
       if (landscape) hold();
-    },
-    again() {
-      return leaveReport('running');
-    },
-    title() {
-      return leaveReport('title');
-    },
-    toggleMusic: () => flip('music'),
-    toggleSfx: () => flip('sfx'),
-    toggleMute() {
-      muted = !muted;
     },
     setViewHeight(viewHeight) {
       height = viewHeight;

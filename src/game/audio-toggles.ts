@@ -1,4 +1,5 @@
 import type { GameObjects, Scene } from 'phaser';
+import type { Target } from '../core/session';
 import { MUTED, TOGGLES } from '../core/copy';
 import { VIEW_WIDTH } from '../core/view';
 import { PALETTE } from './palette';
@@ -17,14 +18,11 @@ const MUTED_Y = 1;
 export const MUSIC_TOGGLE_NAME = 'music-toggle';
 export const SFX_TOGGLE_NAME = 'sfx-toggle';
 
-/** What a scene showing the toggles reads and asks the Run scene for. */
+/** What a scene showing the toggles reads from the Run scene. */
 export interface AudioControls {
   readonly music: () => boolean;
   readonly sfx: () => boolean;
   readonly muted: () => boolean;
-  /** Asks to flip a toggle; the session ignores it where toggles don't count (the report's lockout). */
-  readonly toggleMusic: () => void;
-  readonly toggleSfx: () => void;
 }
 
 /** The Music and SFX toggles side by side, and the MUTED marker, in one scene. */
@@ -35,29 +33,28 @@ export interface AudioToggles {
   readonly marker: GameObjects.BitmapText;
   /** Relabels the toggles, shows the marker while muted, and dims the toggles when `dimmed`. */
   refresh(dimmed?: boolean): void;
-  /** Whether a point in the scene's world (native px, y down) lands on either toggle. */
-  hits(x: number, y: number): boolean;
+  /** The toggle under a point in the scene's world (native px, y down), if any. */
+  targetAt(x: number, y: number): Extract<Target, 'music' | 'sfx'> | undefined;
 }
 
 /**
- * Builds the toggles in `scene`. Each flips on release, like the report's
- * buttons, so a press never starts or steers anything. The MUTED marker is
- * centred at the top of the view, over the river and clear of any overlay.
+ * Builds the toggles in `scene`. They take no input themselves: the Run scene
+ * asks the overlay what a press landed on. The MUTED marker is centred at the
+ * top of the view, over the river and clear of any overlay.
  */
 export const addAudioToggles = (scene: Scene, controls: AudioControls): AudioToggles => {
-  const button = (x: number, name: string, ask: () => void) => {
+  const button = (x: number, name: string) => {
     const face = scene.add
       .rectangle(0, 0, BUTTON_WIDTH, TOGGLE_HEIGHT, PALETTE.darkest)
       .setStrokeStyle(1, PALETTE.reportRule)
       .setName(name)
       .setInteractive({ useHandCursor: true });
-    face.on('pointerup', ask);
     const label = scene.add.bitmapText(0, 0, FONT, '').setTint(PALETTE.hudText).setOrigin(0.5);
     return { face, label, container: scene.add.container(x, 0, [face, label]) };
   };
   const offset = (BUTTON_WIDTH + BUTTON_GAP) / 2;
-  const music = button(-offset, MUSIC_TOGGLE_NAME, controls.toggleMusic);
-  const sfx = button(offset, SFX_TOGGLE_NAME, controls.toggleSfx);
+  const music = button(-offset, MUSIC_TOGGLE_NAME);
+  const sfx = button(offset, SFX_TOGGLE_NAME);
   const row = scene.add.container(0, 0, [music.container, sfx.container]);
   const marker = scene.add
     .bitmapText(VIEW_WIDTH / 2, MUTED_Y, FONT, MUTED)
@@ -74,8 +71,10 @@ export const addAudioToggles = (scene: Scene, controls: AudioControls): AudioTog
       row.setAlpha(dimmed ? 0.5 : 1);
       marker.setVisible(controls.muted());
     },
-    hits(x, y) {
-      return [music.face, sfx.face].some((face) => face.getBounds().contains(x, y));
+    targetAt(x, y) {
+      if (music.face.getBounds().contains(x, y)) return 'music';
+      if (sfx.face.getBounds().contains(x, y)) return 'sfx';
+      return undefined;
     },
   };
 };

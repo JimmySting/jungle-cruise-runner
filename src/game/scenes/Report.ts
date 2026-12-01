@@ -9,7 +9,7 @@ import {
   STAMP,
   TITLE,
 } from '../../core/copy';
-import type { Report as ReportData } from '../../core/session';
+import type { Report as ReportData, Session, Target } from '../../core/session';
 import { VIEW_WIDTH, type ViewSize } from '../../core/view';
 import { playSfx } from '../audio';
 import {
@@ -88,37 +88,31 @@ export interface ReportSceneData {
   readonly view: () => ViewSize;
   /** Seconds of input lockout left. */
   readonly lockoutRemaining: () => number;
-  /** Asks for Again; the Run scene stops this scene if it starts a new run. */
-  readonly again: () => void;
-  /** Asks for Title; the Run scene stops this scene if it goes. */
-  readonly title: () => void;
+  /** The action the focus ring is round. */
+  readonly focused: () => Session['focused'];
   /** The Music and SFX toggles and mute; the session ignores the toggles through the lockout. */
   readonly audio: AudioControls;
 }
 
-/** One of the report's actions: its button and what it asks for. */
+/** One of the report's actions: its button, and the target a press on it is. */
 interface Action {
+  readonly target: 'again' | 'title';
   readonly button: GameObjects.Container;
+  readonly face: GameObjects.Rectangle;
   readonly ring: GameObjects.Rectangle;
-  /** Asks the Run scene for this action. */
-  readonly ask: () => void;
 }
 
 /**
  * The incident report: an overlay on the live world scene. The paper slides
- * up, then the stamps slam down. Again is focused from the start; Left/Right
- * or Tab moves focus to Title and back, Space or Enter asks for the focused
- * one, Esc asks for Title, and a tap asks for the one tapped. Under the paper,
- * a tap flips the Music or SFX toggle. The Run scene's session ignores the
- * asks and the toggles through the input lockout, and focus holds still too.
+ * up, then the stamps slam down. It takes no input itself: the session owns
+ * the keys and focus, and the Run scene asks `targetAt` what a press landed
+ * on, Again, Title or a toggle under the paper. Both dim through the lockout.
  */
 export class Report extends Scene {
   private handoff!: ReportSceneData;
   private paper!: GameObjects.Container;
   private actions: Action[] = [];
   private toggles!: AudioToggles;
-  /** Which of `actions` is focused. */
-  private focused = 0;
   /** How far up the paper has slid, 0 (below the view) to 1 (centred). */
   private slide = 0;
 
@@ -129,7 +123,6 @@ export class Report extends Scene {
   init(data: ReportSceneData): void {
     this.handoff = data;
     this.slide = 0;
-    this.focused = 0;
   }
 
   create(): void {
@@ -166,8 +159,8 @@ export class Report extends Scene {
     const buttonY = BUTTON_Y + BUTTON_HEIGHT / 2;
     const offset = (BUTTON_WIDTH + BUTTON_GAP) / 2;
     this.actions = [
-      this.action(PAPER_WIDTH / 2 - offset, buttonY, AGAIN, AGAIN_NAME, () => this.handoff.again()),
-      this.action(PAPER_WIDTH / 2 + offset, buttonY, TITLE, TITLE_NAME, () => this.handoff.title()),
+      this.action(PAPER_WIDTH / 2 - offset, buttonY, AGAIN, AGAIN_NAME, 'again'),
+      this.action(PAPER_WIDTH / 2 + offset, buttonY, TITLE, TITLE_NAME, 'title'),
     ];
 
     const stamps = [SUNK_STAMP, ...(report.newRecord ? [RECORD_STAMP] : [])].map((spec) =>
@@ -225,35 +218,17 @@ export class Report extends Scene {
       },
     });
 
-    const keyboard = this.input.keyboard!;
-    // A key held through the lockout repeats; only a fresh press counts.
-    const fresh = (use: () => void) => (event: KeyboardEvent) => {
-      if (!event.repeat) use();
-    };
-    const activate = fresh(() => this.actions[this.focused]!.ask());
-    const moveFocus = fresh(() => {
-      // Focus holds still through the lockout, like every other input here.
-      if (this.handoff.lockoutRemaining() > 0) return;
-      this.focused = (this.focused + 1) % this.actions.length;
-    });
-    keyboard.on('keydown-SPACE', activate);
-    keyboard.on('keydown-ENTER', activate);
-    keyboard.on('keydown-LEFT', moveFocus);
-    keyboard.on('keydown-RIGHT', moveFocus);
-    keyboard.on('keydown-TAB', moveFocus);
-    keyboard.on(
-      'keydown-ESC',
-      fresh(() => this.handoff.title()),
-    );
-    // Tab moves focus between the two actions, never out of the page.
-    keyboard.addCapture('TAB');
-    this.events.once('shutdown', () => keyboard.removeCapture('TAB'));
-
     this.fit();
   }
 
-  /** A button centred at (x, y) on the paper, with a focus ring round it, that calls `ask` when tapped. */
-  private action(x: number, y: number, words: string, name: string, ask: () => void): Action {
+  /** A button centred at (x, y) on the paper, with a focus ring round it. */
+  private action(
+    x: number,
+    y: number,
+    words: string,
+    name: string,
+    target: Action['target'],
+  ): Action {
     const ring = this.add
       .rectangle(0, 0, BUTTON_WIDTH + 4, BUTTON_HEIGHT + 4)
       .setStrokeStyle(1, PALETTE.focus);
@@ -265,9 +240,7 @@ export class Report extends Scene {
       .bitmapText(0, 0, FONT, words)
       .setTint(PALETTE.reportPaper)
       .setOrigin(0.5);
-    // On release, so the press can't start drag steering in the new run.
-    face.on('pointerup', ask);
-    return { button: this.add.container(x, y, [ring, face, label]), ring, ask };
+    return { target, button: this.add.container(x, y, [ring, face, label]), face, ring };
   }
 
   /** A rubber stamp, hidden and oversized until it slams down. */
@@ -318,6 +291,17 @@ export class Report extends Scene {
     this.fit();
   }
 
+  /** The action or toggle under a point on the page (client px), if any. */
+  targetAt(clientX: number, clientY: number): Target | undefined {
+    // shortcut: client px read as page px, fine while the page never scrolls.
+    const { x, y } = this.cameras.main.getWorldPoint(
+      this.scale.transformX(clientX),
+      this.scale.transformY(clientY),
+    );
+    const hit = this.actions.find(({ face }) => face.getBounds().contains(x, y));
+    return hit?.target ?? this.toggles.targetAt(x, y);
+  }
+
   /** Matches the Run scene's camera, places the paper on its slide, rings the focused action and dims both through the lockout. */
   private fit(): void {
     const { scale, viewWidth, viewHeight } = this.handoff.view();
@@ -329,8 +313,9 @@ export class Report extends Scene {
     const rest = Math.round((viewHeight - PAPER_HEIGHT) / 2);
     this.paper.setY(Math.round(viewHeight + (rest - viewHeight) * this.slide));
     const locked = this.handoff.lockoutRemaining() > 0;
-    this.actions.forEach(({ button, ring }, i) => {
-      ring.setVisible(i === this.focused);
+    const focused = this.handoff.focused();
+    this.actions.forEach(({ target, button, ring }) => {
+      ring.setVisible(target === focused);
       button.setAlpha(locked ? 0.5 : 1);
     });
     this.toggles.refresh(locked);

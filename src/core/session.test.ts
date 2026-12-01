@@ -3,7 +3,14 @@ import { RANKS, REMARK } from './copy';
 import type { RockSpawner } from './rocks';
 import type { Steer, Tuning } from './run';
 import { createMemoryStorage, STORAGE_KEYS } from './storage';
-import { createSession, rankFor, type Session, type SessionOptions } from './session';
+import {
+  createSession,
+  type Gesture,
+  rankFor,
+  type Session,
+  type SessionOptions,
+  type Target,
+} from './session';
 
 const NONE: Steer = { x: 0, y: 0 };
 const UP: Steer = { x: 0, y: 1 };
@@ -28,7 +35,7 @@ const createQuickSession = (options: SessionOptions = {}): Session => {
     spawner: ROCKS_AHEAD,
     ...options,
   });
-  session.start('touch');
+  session.press('world');
   return session;
 };
 
@@ -44,6 +51,34 @@ const until = (session: Session, phase: Session['phase']): void => {
     session.step();
   }
   throw new Error(`never reached ${phase}`);
+};
+
+/** A fresh press of `key`, no modifiers; `x` by default, a key with no meaning of its own. */
+const press = (key = 'x', more: { repeat?: boolean; mods?: boolean } = {}) => ({
+  key,
+  repeat: false,
+  mods: false,
+  ...more,
+});
+const KEY = press();
+const M = press('m');
+
+/** Starts the run from the title the way `gesture` does. */
+const startBy = (session: Session, gesture: Gesture): boolean =>
+  gesture === 'touch' ? session.press('world') : session.key(KEY);
+
+/** Presses `target`; true if the phase changed. */
+const moved = (session: Session, target: Target): boolean => {
+  const before = session.phase;
+  session.press(target);
+  return session.phase !== before;
+};
+
+/** Presses a toggle; true if it flipped. */
+const flips = (session: Session, which: 'music' | 'sfx'): boolean => {
+  const before = session[which];
+  session.press(which);
+  return session[which] !== before;
 };
 
 describe('title', () => {
@@ -70,7 +105,7 @@ describe('title', () => {
       const session = createSession({ viewHeight: 320, tuning: QUICK, spawner: ROCKS_AHEAD });
       const run = session.run;
       expect(session.startedWith).toBeUndefined();
-      expect(session.start(gesture)).toBe(true);
+      expect(startBy(session, gesture)).toBe(true);
       expect(session.phase).toBe('running');
       expect(session.startedWith).toBe(gesture);
       expect(session.run).toBe(run);
@@ -82,11 +117,11 @@ describe('title', () => {
 
   it('takes a start gesture only on the title', () => {
     const session = createQuickSession();
-    expect(session.start('key')).toBe(false);
+    expect(session.key(KEY)).toBe(false);
     expect(session.startedWith).toBe('touch');
     until(session, 'report');
     tick(session, 30);
-    expect(session.start('key')).toBe(false);
+    expect(session.key(KEY)).toBe(false);
     expect(session.phase).toBe('report');
   });
 });
@@ -144,9 +179,9 @@ describe('session', () => {
 
   it('ignores Again while running and sinking', () => {
     const session = createQuickSession();
-    expect(session.again()).toBe(false);
+    expect(moved(session, 'again')).toBe(false);
     until(session, 'sinking');
-    expect(session.again()).toBe(false);
+    expect(moved(session, 'again')).toBe(false);
     expect(session.phase).toBe('sinking');
   });
 
@@ -156,22 +191,22 @@ describe('session', () => {
     expect(session.lockoutRemaining).toBe(0.5);
     // Half a second of lockout is 30 ticks.
     tick(session, 29);
-    expect(session.again()).toBe(false);
+    expect(moved(session, 'again')).toBe(false);
     expect(session.phase).toBe('report');
     session.step();
     expect(session.lockoutRemaining).toBe(0);
-    expect(session.again()).toBe(true);
+    expect(moved(session, 'again')).toBe(true);
     expect(session.phase).toBe('running');
   });
 
   it('ignores Title while running and sinking, and during the input lockout', () => {
     const session = createQuickSession();
-    expect(session.title()).toBe(false);
+    expect(moved(session, 'title')).toBe(false);
     until(session, 'sinking');
-    expect(session.title()).toBe(false);
+    expect(moved(session, 'title')).toBe(false);
     until(session, 'report');
     tick(session, 29);
-    expect(session.title()).toBe(false);
+    expect(moved(session, 'title')).toBe(false);
     expect(session.phase).toBe('report');
   });
 
@@ -181,16 +216,16 @@ describe('session', () => {
     until(session, 'report');
     tick(session, 30);
     const sunk = session.run;
-    expect(session.title()).toBe(true);
+    expect(moved(session, 'title')).toBe(true);
     expect(session.phase).toBe('title');
     expect(session.run).not.toBe(sunk);
     expect(session.run.launch).toEqual(start);
     expect(session.run.hull).toBe(3);
     expect(session.run.distance).toBe(0);
     expect(session.report).toBeUndefined();
-    expect(session.title()).toBe(false);
+    expect(moved(session, 'title')).toBe(false);
     // And a start gesture plays on from there.
-    expect(session.start('key')).toBe(true);
+    expect(session.key(KEY)).toBe(true);
     expect(session.startedWith).toBe('key');
     until(session, 'report');
   });
@@ -201,7 +236,7 @@ describe('session', () => {
     until(session, 'report');
     tick(session, 30);
     const sunk = session.run;
-    session.again();
+    session.press('again');
     expect(session.run).not.toBe(sunk);
     expect(session.run.launch).toEqual(start);
     expect(session.run.hull).toBe(3);
@@ -214,11 +249,11 @@ describe('session', () => {
 
   it('lays out every run from a fixed seed the same way', () => {
     const session = createSession({ viewHeight: 320, tuning: QUICK, seed: 42 });
-    session.start('key');
+    session.key(KEY);
     until(session, 'report');
     const first = session.report;
     tick(session, 30);
-    session.again();
+    session.press('again');
     until(session, 'report');
     expect(session.report).toEqual(first);
   });
@@ -229,7 +264,7 @@ describe('session', () => {
     tick(session, 30);
     session.setTuning({ scrollSpeed: 120 });
     session.setViewHeight(400);
-    session.again();
+    session.press('again');
     // The launch starts a quarter of the way up the 400 px view.
     expect(session.run.launch.y).toBe(100);
     session.step();
@@ -259,7 +294,7 @@ describe('hold', () => {
     const session = createSession({ viewHeight: 320, tuning: QUICK, spawner: ROCKS_AHEAD });
     expect(session.hold()).toBe(false);
     expect(session.phase).toBe('title');
-    session.start('touch');
+    session.press('world');
     until(session, 'sinking');
     expect(session.hold()).toBe(false);
     expect(session.phase).toBe('sinking');
@@ -272,7 +307,7 @@ describe('hold', () => {
     const session = createQuickSession();
     tick(session, 10);
     session.hold();
-    expect(session.resume()).toBe(true);
+    expect(session.press('world')).toBe(true);
     expect(session.phase).toBe('running');
     session.step(UP);
     expect(session.run.launch.vy).toBeGreaterThan(0);
@@ -282,7 +317,7 @@ describe('hold', () => {
     const session = createQuickSession();
     tick(session, 10);
     session.hold();
-    session.resume();
+    session.press('world');
     const { x, y } = session.run.launch;
     const thumb = { x: 40, y: 300 };
     session.step(NONE, { launch: { x, y }, from: thumb, to: thumb });
@@ -297,10 +332,8 @@ describe('hold', () => {
 
   it('resumes only while held', () => {
     const session = createSession({ viewHeight: 320, tuning: QUICK, spawner: ROCKS_AHEAD });
-    expect(session.resume()).toBe(false);
-    expect(session.phase).toBe('title');
-    session.start('key');
-    expect(session.resume()).toBe(false);
+    session.key(KEY);
+    expect(session.key(KEY)).toBe(false);
     expect(session.phase).toBe('running');
   });
 
@@ -318,12 +351,12 @@ describe('landscape', () => {
     tick(session, 10);
     session.setLandscape(true);
     expect(session.phase).toBe('held');
-    expect(session.resume()).toBe(false);
+    expect(session.press('world')).toBe(false);
     expect(session.phase).toBe('held');
     session.setLandscape(false);
     tick(session, 60);
     expect(session.phase).toBe('held');
-    expect(session.resume()).toBe(true);
+    expect(session.press('world')).toBe(true);
     expect(session.phase).toBe('running');
   });
 
@@ -332,7 +365,7 @@ describe('landscape', () => {
     session.setLandscape(true);
     expect(session.phase).toBe('title');
     session.setLandscape(false);
-    session.start('touch');
+    session.press('world');
     until(session, 'sinking');
     session.setLandscape(true);
     until(session, 'report');
@@ -344,17 +377,17 @@ describe('landscape', () => {
   it('starts no run in landscape, from the title or on Again', () => {
     const session = createSession({ viewHeight: 320, tuning: QUICK, spawner: ROCKS_AHEAD });
     session.setLandscape(true);
-    expect(session.start('touch')).toBe(false);
+    expect(session.press('world')).toBe(false);
     expect(session.phase).toBe('title');
     session.setLandscape(false);
-    session.start('touch');
+    session.press('world');
     until(session, 'report');
     tick(session, 60);
     session.setLandscape(true);
-    expect(session.again()).toBe(false);
+    expect(moved(session, 'again')).toBe(false);
     expect(session.phase).toBe('report');
     session.setLandscape(false);
-    expect(session.again()).toBe(true);
+    expect(moved(session, 'again')).toBe(true);
   });
 
   it('reports whether it is in landscape', () => {
@@ -384,18 +417,18 @@ describe('phase events', () => {
   it('emits one phase event per successful command', () => {
     const session = createSession({ viewHeight: 320, tuning: QUICK, spawner: ROCKS_AHEAD });
     expect(phases(session)).toEqual([]);
-    session.start('key');
+    session.key(KEY);
     expect(phases(session)).toEqual(['title>running']);
     session.hold();
     expect(phases(session)).toEqual(['running>held']);
-    session.resume();
+    session.press('world');
     expect(phases(session)).toEqual(['held>running']);
 
     const again = onReport();
-    again.again();
+    again.press('again');
     expect(phases(again)).toEqual(['report>running']);
     const title = onReport();
-    title.title();
+    title.press('title');
     expect(phases(title)).toEqual(['report>title']);
   });
 
@@ -403,17 +436,17 @@ describe('phase events', () => {
     const session = createQuickSession();
     session.hold();
     session.takeEvents();
-    expect(session.start('touch')).toBe(false);
     expect(session.hold()).toBe(false);
     session.setLandscape(true);
-    expect(session.resume()).toBe(false);
+    expect(session.press('world')).toBe(false);
+    expect(session.key(KEY)).toBe(false);
     expect(phases(session)).toEqual([]);
 
     const report = createQuickSession();
     until(report, 'report');
     report.takeEvents();
-    expect(report.again()).toBe(false);
-    expect(report.title()).toBe(false);
+    expect(moved(report, 'again')).toBe(false);
+    expect(moved(report, 'title')).toBe(false);
     expect(phases(report)).toEqual([]);
   });
 
@@ -452,7 +485,7 @@ describe('phase events', () => {
 
     const held = createQuickSession();
     held.hold();
-    held.resume();
+    held.press('world');
     held.hold();
     expect(phases(held)).toEqual(['title>running', 'running>held', 'held>running', 'running>held']);
 
@@ -461,11 +494,11 @@ describe('phase events', () => {
     const hitTo = (hull: number) => {
       for (let i = 0; i < 3600 && mixed.run.hull > hull; i++) mixed.step();
     };
-    mixed.start('key');
+    mixed.key(KEY);
     hitTo(2);
     mixed.hold();
     tick(mixed, 5);
-    mixed.resume();
+    mixed.press('world');
     hitTo(1);
     const order = mixed
       .takeEvents()
@@ -578,7 +611,7 @@ describe('high score', () => {
     const session = createQuickSession();
     until(session, 'report');
     tick(session, 30);
-    session.again();
+    session.press('again');
     until(session, 'report');
     // Every run here sinks at the same distance: equal, so no record.
     expect(session.report).toMatchObject({ newRecord: false });
@@ -613,7 +646,7 @@ describe('storage', () => {
     const metres = session.report!.distance;
     expect(session.highScore).toBe(metres);
     tick(session, 30);
-    expect(session.again()).toBe(true);
+    expect(moved(session, 'again')).toBe(true);
     until(session, 'report');
     expect(session.highScore).toBe(metres);
   });
@@ -646,7 +679,7 @@ describe('pinned seed', () => {
     'sinks within about 20 s with no input on a %i px view, on the default tuning',
     (viewHeight) => {
       const session = createSession({ viewHeight, seed: PINNED_SEED });
-      session.start('touch');
+      session.press('world');
       for (let tick = 0; tick < 20 * 60 && session.phase === 'running'; tick++) session.step();
       expect(session.phase).toBe('sinking');
     },
@@ -671,7 +704,8 @@ describe('Music and SFX toggles and mute', () => {
     (which) => {
       const storage = createMemoryStorage();
       const session = onTitle({ storage });
-      const toggle = which === 'music' ? () => session.toggleMusic() : () => session.toggleSfx();
+      const toggle =
+        which === 'music' ? () => flips(session, 'music') : () => flips(session, 'sfx');
       const other = which === 'music' ? 'sfx' : 'music';
       expect(toggle()).toBe(true);
       expect(session[which]).toBe(false);
@@ -704,21 +738,21 @@ describe('Music and SFX toggles and mute', () => {
     };
     const session = onTitle({ storage: blocked });
     expect([session.music, session.sfx]).toEqual([true, true]);
-    expect(session.toggleMusic()).toBe(true);
+    expect(flips(session, 'music')).toBe(true);
     expect(session.music).toBe(false);
   });
 
   it('ignores the toggles mid-run, through the sinking beat and through the report lockout', () => {
     const session = createQuickSession();
-    expect([session.toggleMusic(), session.toggleSfx()]).toEqual([false, false]);
+    expect([flips(session, 'music'), flips(session, 'sfx')]).toEqual([false, false]);
     until(session, 'sinking');
-    expect([session.toggleMusic(), session.toggleSfx()]).toEqual([false, false]);
+    expect([flips(session, 'music'), flips(session, 'sfx')]).toEqual([false, false]);
     until(session, 'report');
     expect(session.lockoutRemaining).toBeGreaterThan(0);
-    expect([session.toggleMusic(), session.toggleSfx()]).toEqual([false, false]);
+    expect([flips(session, 'music'), flips(session, 'sfx')]).toEqual([false, false]);
     expect([session.music, session.sfx]).toEqual([true, true]);
     tick(session, 30);
-    expect([session.toggleMusic(), session.toggleSfx()]).toEqual([true, true]);
+    expect([flips(session, 'music'), flips(session, 'sfx')]).toEqual([true, true]);
     expect([session.music, session.sfx]).toEqual([false, false]);
     // A toggle on the report leaves it on the report.
     expect(session.phase).toBe('report');
@@ -727,20 +761,20 @@ describe('Music and SFX toggles and mute', () => {
   it('mutes and unmutes in every phase, never saved and never changing the toggles', () => {
     const storage = createMemoryStorage();
     const session = onTitle({ storage });
-    session.toggleSfx();
-    session.toggleMute();
+    session.press('sfx');
+    session.key(M);
     expect(session.muted).toBe(true);
     expect([session.music, session.sfx]).toEqual([true, false]);
     expect(session.phase).toBe('title');
-    session.start('key');
-    session.toggleMute();
+    session.key(KEY);
+    session.key(M);
     expect(session.muted).toBe(false);
-    session.toggleMute();
+    session.key(M);
     expect(session.muted).toBe(true);
     until(session, 'report');
-    session.toggleMute();
+    session.key(M);
     expect(session.muted).toBe(false);
-    session.toggleMute();
+    session.key(M);
     expect([session.music, session.sfx]).toEqual([true, false]);
     // A fresh page load comes back unmuted, whatever the last one left.
     expect(onTitle({ storage }).muted).toBe(false);
@@ -759,7 +793,7 @@ describe('first-run hint', () => {
   ] as const)('is requested on the first run started by %s, worded for it', (gesture, text) => {
     const session = fresh();
     expect(session.hint).toBeUndefined();
-    session.start(gesture);
+    startBy(session, gesture);
     expect(session.hint).toEqual({ text, opacity: 0 });
     tick(session, 15);
     expect(session.hint!.text).toBe(text);
@@ -772,7 +806,7 @@ describe('first-run hint', () => {
   it('fades in, holds, and is marked seen only once it has faded out', () => {
     const storage = createMemoryStorage();
     const session = fresh({ storage });
-    session.start('touch');
+    session.press('world');
     tick(session, 60);
     expect(session.hint!.opacity).toBe(1);
     tick(session, HINT_TICKS - 61);
@@ -793,23 +827,23 @@ describe('first-run hint', () => {
     expect(later.hint).toBeUndefined();
     until(later, 'report');
     tick(later, 30);
-    later.again();
+    later.press('again');
     expect(later.hint).toBeUndefined();
   });
 
   it('ends on an early hold, unseen, and shows again on the next run', () => {
     const storage = createMemoryStorage();
     const session = fresh({ storage });
-    session.start('key');
+    session.key(KEY);
     tick(session, 30);
     session.hold();
     expect(session.hint).toBeUndefined();
-    session.resume();
+    session.press('world');
     tick(session, HINT_TICKS);
     expect(session.hint).toBeUndefined();
     expect(storage.get(STORAGE_KEYS.hintSeen)).toBeNull();
     const next = fresh({ storage });
-    next.start('key');
+    next.key(KEY);
     expect(next.hint).toEqual({ text: 'ARROWS / WASD', opacity: 0 });
   });
 
@@ -824,13 +858,202 @@ describe('first-run hint', () => {
     until(session, 'report');
     expect(storage.get(STORAGE_KEYS.hintSeen)).toBeNull();
     tick(session, 30);
-    session.again();
+    session.press('again');
     expect(session.hint).toEqual({ text: 'DRAG TO STEER', opacity: 0 });
   });
 
   it.each(['', 'yes', 'true', 'SEEN'])('reads a saved hint-seen of %j as not seen', (raw) => {
     const session = fresh({ storage: createMemoryStorage({ [STORAGE_KEYS.hintSeen]: raw }) });
-    session.start('touch');
+    session.press('world');
     expect(session.hint).toBeDefined();
+  });
+});
+
+describe('input', () => {
+  const onTitle = () => createSession({ viewHeight: 320, tuning: QUICK, spawner: ROCKS_AHEAD });
+  /** A quick session on the report, `lockout` true to stay inside the input lockout. */
+  const onReport = (lockout = false): Session => {
+    const session = createQuickSession();
+    until(session, 'report');
+    if (!lockout) tick(session, 30);
+    session.takeEvents();
+    return session;
+  };
+  /** The toggled events taken since the last take. */
+  const toggled = (session: Session): string[] =>
+    session.takeEvents().flatMap((event) => (event.type === 'toggled' ? [event.toggle] : []));
+
+  describe('press', () => {
+    it("starts the run on 'world' from the title, by touch, and steers it", () => {
+      const session = onTitle();
+      expect(session.press('world')).toBe(true);
+      expect(session.phase).toBe('running');
+      expect(session.startedWith).toBe('touch');
+    });
+
+    it("resumes a held run on 'world', and steers it while running", () => {
+      const session = createQuickSession();
+      expect(session.press('world')).toBe(true);
+      session.hold();
+      expect(session.press('world')).toBe(true);
+      expect(session.phase).toBe('running');
+    });
+
+    it("refuses 'world' where it leaves no run running: sinking, the report, landscape", () => {
+      const session = createQuickSession();
+      session.setLandscape(true);
+      expect(session.press('world')).toBe(false);
+      expect(session.phase).toBe('held');
+      session.setLandscape(false);
+      session.press('world');
+      until(session, 'sinking');
+      expect(session.press('world')).toBe(false);
+      const report = onReport();
+      expect(report.press('world')).toBe(false);
+      expect(report.phase).toBe('report');
+    });
+
+    it('never starts the run on a toggle press on the title', () => {
+      const session = onTitle();
+      expect(session.press('music')).toBe(false);
+      expect(session.press('sfx')).toBe(false);
+      expect(session.phase).toBe('title');
+      expect([session.music, session.sfx]).toEqual([false, false]);
+    });
+
+    it('takes Again and Title only on the report, and never steers the next run', () => {
+      const session = onTitle();
+      expect(moved(session, 'again')).toBe(false);
+      expect(moved(session, 'title')).toBe(false);
+      const again = onReport();
+      expect(again.press('again')).toBe(false);
+      expect(again.phase).toBe('running');
+      const title = onReport();
+      expect(title.press('title')).toBe(false);
+      expect(title.phase).toBe('title');
+    });
+
+    it('ignores the toggles during the lockout', () => {
+      const session = onReport(true);
+      expect([flips(session, 'music'), flips(session, 'sfx')]).toEqual([false, false]);
+    });
+  });
+
+  describe('key', () => {
+    it('starts the run from the title by key, and resumes a held run', () => {
+      const session = onTitle();
+      expect(session.key(KEY)).toBe(true);
+      expect(session.startedWith).toBe('key');
+      session.hold();
+      expect(session.key(press('Enter'))).toBe(true);
+      expect(session.phase).toBe('running');
+    });
+
+    it.each(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Fn'])('ignores %s alone', (key) => {
+      const session = onTitle();
+      expect(session.key(press(key))).toBe(false);
+      expect(session.phase).toBe('title');
+    });
+
+    it('ignores repeats', () => {
+      const session = onTitle();
+      expect(session.key(press('x', { repeat: true }))).toBe(false);
+      expect(session.key(press('m', { repeat: true }))).toBe(false);
+      expect(session.phase).toBe('title');
+      expect(session.muted).toBe(false);
+    });
+
+    it.each(['m', 'M'])('mutes on %s in every phase, never starting or resuming', (key) => {
+      const session = onTitle();
+      expect(session.key(press(key))).toBe(true);
+      expect(session.muted).toBe(true);
+      expect(session.phase).toBe('title');
+      session.key(KEY);
+      session.hold();
+      expect(session.key(press(key))).toBe(true);
+      expect(session.muted).toBe(false);
+      expect(session.phase).toBe('held');
+      const report = onReport(true);
+      expect(report.key(press(key))).toBe(true);
+      expect(report.muted).toBe(true);
+    });
+
+    it('does nothing on M with Cmd, Ctrl or Alt', () => {
+      const session = onTitle();
+      expect(session.key(press('m', { mods: true }))).toBe(false);
+      expect(session.muted).toBe(false);
+      expect(session.phase).toBe('title');
+    });
+
+    it('moves focus on Left, Right and Tab, and activates it on Space and Enter', () => {
+      const session = onReport();
+      expect(session.focused).toBe('again');
+      expect(session.key(press('ArrowRight'))).toBe(true);
+      expect(session.focused).toBe('title');
+      expect(session.key(press('ArrowLeft'))).toBe(true);
+      expect(session.focused).toBe('again');
+      expect(session.key(press('Tab'))).toBe(true);
+      expect(session.focused).toBe('title');
+      // Enter on Title lands on the title, and starts no run.
+      expect(session.key(press('Enter'))).toBe(true);
+      expect(session.phase).toBe('title');
+      const again = onReport();
+      expect(again.key(press(' '))).toBe(true);
+      expect(again.phase).toBe('running');
+    });
+
+    it('goes to Title on Esc, starting no run', () => {
+      const session = onReport();
+      expect(session.key(press('Escape'))).toBe(true);
+      expect(session.phase).toBe('title');
+    });
+
+    it('holds focus and ignores the actions through the lockout, still taking Tab', () => {
+      const session = onReport(true);
+      for (const key of ['ArrowRight', 'ArrowLeft', 'Tab']) {
+        expect(session.key(press(key))).toBe(true);
+        expect(session.focused).toBe('again');
+      }
+      for (const key of [' ', 'Enter', 'Escape']) session.key(press(key));
+      expect(session.phase).toBe('report');
+    });
+
+    it('ignores any other key on the report, and every key but M while running', () => {
+      const session = onReport();
+      expect(session.key(KEY)).toBe(false);
+      expect(session.phase).toBe('report');
+      const running = createQuickSession();
+      expect(running.key(press('Tab'))).toBe(false);
+      expect(running.phase).toBe('running');
+    });
+  });
+
+  it('focuses Again each time the report opens, and nothing elsewhere', () => {
+    const session = createQuickSession();
+    expect(session.focused).toBeUndefined();
+    until(session, 'report');
+    expect(session.focused).toBe('again');
+    tick(session, 30);
+    session.key(press('Tab'));
+    session.press('again');
+    expect(session.focused).toBeUndefined();
+    until(session, 'report');
+    expect(session.focused).toBe('again');
+    tick(session, 30);
+    session.press('title');
+    expect(session.focused).toBeUndefined();
+  });
+
+  it('emits toggled only when a toggle or mute flips', () => {
+    const session = onTitle();
+    session.press('music');
+    session.press('sfx');
+    session.key(M);
+    session.key(press('m', { mods: true }));
+    expect(toggled(session)).toEqual(['music', 'sfx', 'mute']);
+    const locked = onReport(true);
+    locked.press('music');
+    locked.press('sfx');
+    expect(toggled(locked)).toEqual([]);
   });
 });
