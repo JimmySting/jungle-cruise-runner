@@ -3,6 +3,8 @@ import {
   createRun as createAnyRun,
   type Drag,
   type Obstacle,
+  PX_PER_METRE,
+  ROCK_SIZE,
   type Run,
   type RunEvent,
   type RunOptions,
@@ -10,17 +12,11 @@ import {
   type Tuning,
 } from './run';
 import { createPlanner, type Planner } from './planner';
+import { NO_ROCKS, rowsAt } from './stub-planners';
 
-/** Endless empty water: a run nothing can hit, so random rocks never knock a test's launch about. */
-const NO_ROCKS: Planner = { next: () => ({ kind: 'breather', length: Infinity, placements: [] }) };
-/** A run with no rocks in the way unless the test brings its own planner. */
+/** A run with no rocks in the way unless the test brings its own planner, so random rocks never knock a test's launch about. */
 const createRun = (options: RunOptions = {}): Run =>
   createAnyRun({ planner: NO_ROCKS, ...options });
-
-/** A planner laying one rock at `x` per stretch, from the stretch's bottom edge, `gap` px of clear water between rocks. */
-const rowsAt = (x: number, gap: number): Planner => ({
-  next: () => ({ kind: 'filler', length: 16 + gap, placements: [{ type: 'rock', x, y: 0 }] }),
-});
 
 /** Steps the run `ticks` times holding the same steer. */
 const hold = (run: Run, steer: Steer, ticks: number): void => {
@@ -463,13 +459,14 @@ describe('rock spawning', () => {
   const NO_WARMUP = { warmupDuration: 0, breatherLength: 0, graceDuration: Infinity };
 
   it("spawns no rock during the opener's breather", () => {
-    const run = createRun({ viewHeight: 320, tuning: { breatherLength: 40 }, planner: planner() });
-    while (run.distance < 40) {
+    const breatherLength = 40;
+    const run = createRun({ viewHeight: 320, tuning: { breatherLength }, planner: planner() });
+    while (run.distance < breatherLength) {
       expect(run.obstacles).toEqual([]);
       run.step();
     }
-    // The first filler rock sits on the breather's top edge: a rock's height (2 m) on, it's in.
-    while (run.distance < 42) run.step();
+    // The first filler rock sits on the breather's top edge, so it spawns a rock's height later.
+    while (run.distance < breatherLength + ROCK_SIZE / PX_PER_METRE) run.step();
     expect(run.obstacles).toHaveLength(1);
   });
 

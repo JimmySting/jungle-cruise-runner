@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RANKS, REMARK } from './copy';
-import type { Planner } from './planner';
+import { rowsAt } from './stub-planners';
 import type { Steer, Tuning } from './run';
 import { createMemoryStorage, STORAGE_KEYS } from './storage';
 import {
@@ -16,9 +16,7 @@ const NONE: Steer = { x: 0, y: 0 };
 const UP: Steer = { x: 0, y: 1 };
 
 /** A rock straight at the launch's start column every 4 px, with no grace: three quick hits. */
-const ROCKS_AHEAD = (): Planner => ({
-  next: () => ({ kind: 'filler', length: 20, placements: [{ type: 'rock', x: 90, y: 0 }] }),
-});
+const ROCKS_AHEAD = () => rowsAt(90, 4);
 
 const QUICK: Partial<Tuning> = {
   warmupDuration: 0,
@@ -783,10 +781,8 @@ describe('Music and SFX toggles and mute', () => {
 });
 
 describe('first-run hint', () => {
-  /** No rock for a long way: the run lasts. */
-  const CLEAR = (): Planner => ({
-    next: () => ({ kind: 'filler', length: 1e9, placements: [{ type: 'rock', x: 90, y: 0 }] }),
-  });
+  /** One rock straight at the launch's start column, then none for a long way: the run lasts. */
+  const CLEAR = () => rowsAt(90, 1e9);
   const fresh = (options: SessionOptions = {}) =>
     createSession({ viewHeight: 320, tuning: QUICK, planner: CLEAR, ...options });
 

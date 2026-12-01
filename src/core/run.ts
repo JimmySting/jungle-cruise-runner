@@ -68,12 +68,12 @@ export interface Tuning {
   rockGapMax: number;
   /** Seconds the warm-up takes to bring the scroll from 0 up to scroll speed. */
   warmupDuration: number;
-  /** Length of the opener's breather, in metres: obstacle-free river from the view's top edge at the start. */
+  /** Length of the opener's breather, in metres: obstacle-free river from the spawn line (a rock's height above the view's top edge) at the start. */
   breatherLength: number;
   /** A filler stretch adds rows until another would take it past this many metres. */
   fillerLength: number;
-  /** Clear water beyond the launch's width that a filler stretch's open lane keeps, in px. */
-  laneMargin: number;
+  /** Clear water beyond the launch's width that a filler stretch's way through keeps, in px. */
+  wayThroughMargin: number;
   /** Hitstop: seconds the whole run freezes on a hit. */
   hitstopDuration: number;
   /** Grace period: seconds after a hit's hitstop when no obstacle can hit the launch. */
@@ -104,7 +104,7 @@ export const DEFAULT_TUNING: Readonly<Tuning> = {
   warmupDuration: 1.5,
   breatherLength: 30,
   fillerLength: 50,
-  laneMargin: 16,
+  wayThroughMargin: 16,
   hitstopDuration: 0.06,
   graceDuration: 1,
   knockbackSpeed: 95,
@@ -151,7 +151,9 @@ export type ObstacleKind = 'hazard' | 'nuisance';
 
 /** An obstacle on the river: its centre and sprite size, in native px, `y` up from the view's bottom edge. */
 export interface Obstacle {
+  /** Which obstacle this is; for a hazard, it picks the Cause. */
   readonly type: ObstacleType;
+  /** Whether touching it costs hull. */
   readonly kind: ObstacleKind;
   readonly x: number;
   readonly y: number;
@@ -325,7 +327,7 @@ export const createRun = ({
   /** River position of the next stretch's bottom edge; the first starts at the spawn line. */
   let nextStretch = spawnLine;
   /** Planned obstacles not yet at the spawn line, lowest first. */
-  let pending: { placement: Placement; riverY: number }[] = [];
+  let planned: { placement: Placement; riverY: number }[] = [];
   const launch = { x: VIEW_WIDTH / 2, y: Math.round(viewHeight * START_HEIGHT), vx: 0, vy: 0 };
   /** Steers in proportion to how far the launch is from the drag's target, full at `fullSteerDistance`. */
   const steerToward = ({ launch: start, from, to }: Drag): Steer => {
@@ -340,13 +342,13 @@ export const createRun = ({
     while (nextStretch - scroll <= spawnLine) {
       const { length, placements } = planner.next(feel);
       for (const placement of placements) {
-        pending.push({ placement, riverY: nextStretch + placement.y });
+        planned.push({ placement, riverY: nextStretch + placement.y });
       }
       nextStretch += length;
     }
     let due = 0;
-    while (due < pending.length && pending[due]!.riverY - scroll <= spawnLine) due++;
-    for (const { placement, riverY } of pending.splice(0, due)) {
+    while (due < planned.length && planned[due]!.riverY - scroll <= spawnLine) due++;
+    for (const { placement, riverY } of planned.splice(0, due)) {
       const { kind, size } = OBSTACLE_TYPES[placement.type];
       river.push({
         obstacle: {
@@ -508,7 +510,7 @@ export const createRun = ({
     setViewHeight(height) {
       spawnLine = spawnLineFor(height);
       // Obstacles a taller view would already show are dropped, and the next stretch starts at the new spawn line, so nothing pops in.
-      pending = pending.filter(({ riverY }) => riverY - scroll >= spawnLine);
+      planned = planned.filter(({ riverY }) => riverY - scroll >= spawnLine);
       nextStretch = Math.max(nextStretch, scroll + spawnLine);
       top = topFor(height);
       launch.y = Math.min(launch.y, top);
