@@ -534,3 +534,97 @@ describe('pinned seed', () => {
     },
   );
 });
+
+describe('Music and SFX toggles and mute', () => {
+  const onTitle = (options: SessionOptions = {}) =>
+    createSession({ viewHeight: 320, tuning: QUICK, spawner: ROCKS_AHEAD, ...options });
+
+  it('starts with both toggles on and unmuted', () => {
+    const session = onTitle();
+    expect({ music: session.music, sfx: session.sfx, muted: session.muted }).toEqual({
+      music: true,
+      sfx: true,
+      muted: false,
+    });
+  });
+
+  it.each(['music', 'sfx'] as const)(
+    'toggles %s on the title, saved for the next page load',
+    (which) => {
+      const storage = createMemoryStorage();
+      const session = onTitle({ storage });
+      const toggle = which === 'music' ? () => session.toggleMusic() : () => session.toggleSfx();
+      const other = which === 'music' ? 'sfx' : 'music';
+      expect(toggle()).toBe(true);
+      expect(session[which]).toBe(false);
+      expect(session[other]).toBe(true);
+      expect(session.phase).toBe('title');
+      expect(onTitle({ storage })[which]).toBe(false);
+      expect(toggle()).toBe(true);
+      expect(session[which]).toBe(true);
+      expect(onTitle({ storage })[which]).toBe(true);
+    },
+  );
+
+  it.each(['', 'banana', 'false', '0', 'OFF', ' off'])(
+    'reads a saved toggle of %j as on',
+    (raw) => {
+      const storage = createMemoryStorage({ [STORAGE_KEYS.music]: raw, [STORAGE_KEYS.sfx]: raw });
+      const session = onTitle({ storage });
+      expect([session.music, session.sfx]).toEqual([true, true]);
+    },
+  );
+
+  it('reads both toggles as on where storage is blocked, and still flips them for the page', () => {
+    const blocked = {
+      get: () => {
+        throw new Error('SecurityError');
+      },
+      set: () => {
+        throw new Error('QuotaExceededError');
+      },
+    };
+    const session = onTitle({ storage: blocked });
+    expect([session.music, session.sfx]).toEqual([true, true]);
+    expect(session.toggleMusic()).toBe(true);
+    expect(session.music).toBe(false);
+  });
+
+  it('ignores the toggles mid-run, through the sinking beat and through the report lockout', () => {
+    const session = createQuickSession();
+    expect([session.toggleMusic(), session.toggleSfx()]).toEqual([false, false]);
+    until(session, 'sinking');
+    expect([session.toggleMusic(), session.toggleSfx()]).toEqual([false, false]);
+    until(session, 'report');
+    expect(session.lockoutRemaining).toBeGreaterThan(0);
+    expect([session.toggleMusic(), session.toggleSfx()]).toEqual([false, false]);
+    expect([session.music, session.sfx]).toEqual([true, true]);
+    tick(session, 30);
+    expect([session.toggleMusic(), session.toggleSfx()]).toEqual([true, true]);
+    expect([session.music, session.sfx]).toEqual([false, false]);
+    // A toggle on the report leaves it on the report.
+    expect(session.phase).toBe('report');
+  });
+
+  it('mutes and unmutes in every phase, never saved and never changing the toggles', () => {
+    const storage = createMemoryStorage();
+    const session = onTitle({ storage });
+    session.toggleSfx();
+    session.toggleMute();
+    expect(session.muted).toBe(true);
+    expect([session.music, session.sfx]).toEqual([true, false]);
+    expect(session.phase).toBe('title');
+    session.start('key');
+    session.toggleMute();
+    expect(session.muted).toBe(false);
+    session.toggleMute();
+    expect(session.muted).toBe(true);
+    until(session, 'report');
+    session.toggleMute();
+    expect(session.muted).toBe(false);
+    session.toggleMute();
+    expect([session.music, session.sfx]).toEqual([true, false]);
+    // A fresh page load comes back unmuted, whatever the last one left.
+    expect(onTitle({ storage }).muted).toBe(false);
+  });
+});

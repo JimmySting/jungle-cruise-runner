@@ -2,6 +2,12 @@ import { type GameObjects, Scene } from 'phaser';
 import { LABELS, TAGLINE } from '../../core/copy';
 import { GAME_TITLE } from '../../core/index';
 import { VIEW_WIDTH, type ViewSize } from '../../core/view';
+import {
+  addAudioToggles,
+  type AudioControls,
+  type AudioToggles,
+  TOGGLE_HEIGHT,
+} from '../audio-toggles';
 import { PALETTE } from '../palette';
 
 /** Key of the bitmap font the Run scene loads. */
@@ -10,12 +16,14 @@ const FONT = 'galmuri7';
 /** Where the title band starts, as a share of the view height down from the top: clear of the launch below. */
 const BAND_TOP = 0.22;
 /** The band behind the words, in native px tall, and how much of the river shows through it. */
-const BAND_HEIGHT = 58;
+const BAND_HEIGHT = 72;
 const BAND_ALPHA = 0.75;
 /** Rows inside the band, in native px from its top. */
 const TITLE_Y = 8;
 const TAGLINE_Y = 31;
 const HIGH_SCORE_Y = 43;
+/** The Music and SFX toggles' row, by its centre. */
+const TOGGLES_Y = 56 + TOGGLE_HEIGHT / 2;
 /** The title is the font drawn this many times over. */
 const TITLE_SCALE = 2;
 /** Widest the tagline runs before it wraps, in native px. */
@@ -31,16 +39,20 @@ export interface TitleSceneData {
   readonly view: () => ViewSize;
   /** Whether the session is still on the title; once it isn't, the title fades out and stops. */
   readonly isOnTitle: () => boolean;
+  /** The Music and SFX toggles and mute. */
+  readonly audio: AudioControls;
 }
 
 /**
  * The title screen: an overlay on the live world scene, where the Probably
- * Fine idles on still water. It takes no input itself; the Run scene starts
- * the run on the first tap or key press, and the title fades out over it.
+ * Fine idles on still water. Its only input is the Music and SFX toggles; the
+ * Run scene starts the run on the first tap anywhere else or key press, and
+ * the title fades out over it.
  */
 export class Title extends Scene {
   private handoff!: TitleSceneData;
   private overlay!: GameObjects.Container;
+  private toggles!: AudioToggles;
   private fading = false;
 
   constructor() {
@@ -66,26 +78,39 @@ export class Title extends Scene {
     const tagline = centred(TAGLINE_Y, TAGLINE, PALETTE.reportRule)
       .setMaxWidth(TAGLINE_WIDTH)
       .setCenterAlign();
-    const parts: GameObjects.GameObject[] = [band, title, tagline];
+    this.toggles = addAudioToggles(this, this.handoff.audio);
+    this.toggles.row.setPosition(VIEW_WIDTH / 2, TOGGLES_Y);
+    const parts: GameObjects.GameObject[] = [band, title, tagline, this.toggles.row];
     // Only once a run has set one: a first-ever visit shows none.
     if (highScore !== undefined) {
       parts.push(centred(HIGH_SCORE_Y, `${LABELS.highScore} ${highScore}m`, PALETTE.focus));
     }
     this.overlay = this.add.container(0, 0, parts);
     this.fit();
+    this.toggles.refresh();
   }
 
   update(): void {
     this.fit();
+    this.toggles.refresh();
     if (this.fading || this.handoff.isOnTitle()) return;
     // The run has started under it: fade out over the launch already on the water.
     this.fading = true;
     this.tweens.add({
-      targets: this.overlay,
+      targets: [this.overlay, this.toggles.marker],
       alpha: 0,
       duration: FADE_MS,
       onComplete: () => this.scene.stop(),
     });
+  }
+
+  /**
+   * Whether a point in the view (native px, y up from the bottom edge) lands on
+   * a toggle, so the Run scene doesn't take a tap there as the start.
+   */
+  hitsToggle(x: number, y: number): boolean {
+    if (this.fading) return false;
+    return this.toggles.hits(x, this.handoff.view().viewHeight - y);
   }
 
   /** Matches the Run scene's camera and keeps the band at its share of the view height. */

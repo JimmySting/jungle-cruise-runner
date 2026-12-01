@@ -54,6 +54,17 @@ export const RANKS: readonly RankRow[] = [
   { from: 2000, title: 'Admiral of Damp' },
 ];
 
+/** The Music and SFX toggles' labels on the title and the report, followed by `on` or `off`. */
+export const TOGGLES = {
+  music: 'MUSIC',
+  sfx: 'SFX',
+  on: 'ON',
+  off: 'OFF',
+} as const;
+
+/** The marker on the title and the report while muted. */
+export const MUTED = 'MUTED';
+
 /** Shown while the run is held (GLOSSARY.md), worded for a touch screen and for a keyboard. */
 export const TAP_TO_CONTINUE = 'TAP TO CONTINUE';
 export const ANY_KEY_TO_CONTINUE = 'ANY KEY TO CONTINUE';

@@ -12,6 +12,12 @@ import {
 import type { Report as ReportData } from '../../core/session';
 import { VIEW_WIDTH, type ViewSize } from '../../core/view';
 import { playSfx } from '../audio';
+import {
+  addAudioToggles,
+  type AudioControls,
+  type AudioToggles,
+  TOGGLE_HEIGHT,
+} from '../audio-toggles';
 import { PALETTE } from '../palette';
 
 /** Key of the bitmap font the Run scene loads. */
@@ -46,6 +52,8 @@ const BUTTON_GAP = 8;
 /** Clear paper between the buttons' foot and the foot row's centre, in native px. */
 const BUTTON_FOOT_GAP = 10;
 const BUTTON_Y = FOOT_Y - BUTTON_FOOT_GAP - BUTTON_HEIGHT;
+/** The Music and SFX toggles' row, by its centre: just under the paper, riding up with it. */
+const TOGGLES_Y = PAPER_HEIGHT + SHADOW + 4 + TOGGLE_HEIGHT / 2;
 /** A rubber stamp, set in from the paper's right margin. */
 interface StampSpec {
   readonly words: string;
@@ -84,6 +92,8 @@ export interface ReportSceneData {
   readonly again: () => void;
   /** Asks for Title; the Run scene stops this scene if it goes. */
   readonly title: () => void;
+  /** The Music and SFX toggles and mute; the session ignores the toggles through the lockout. */
+  readonly audio: AudioControls;
 }
 
 /** One of the report's actions: its button and what it asks for. */
@@ -98,13 +108,15 @@ interface Action {
  * The incident report: an overlay on the live world scene. The paper slides
  * up, then the stamps slam down. Again is focused from the start; Left/Right
  * or Tab moves focus to Title and back, Space or Enter asks for the focused
- * one, Esc asks for Title, and a tap asks for the one tapped. The Run scene's
- * session ignores the asks through the input lockout, and focus holds still too.
+ * one, Esc asks for Title, and a tap asks for the one tapped. Under the paper,
+ * a tap flips the Music or SFX toggle. The Run scene's session ignores the
+ * asks and the toggles through the input lockout, and focus holds still too.
  */
 export class Report extends Scene {
   private handoff!: ReportSceneData;
   private paper!: GameObjects.Container;
   private actions: Action[] = [];
+  private toggles!: AudioToggles;
   /** Which of `actions` is focused. */
   private focused = 0;
   /** How far up the paper has slid, 0 (below the view) to 1 (centred). */
@@ -171,6 +183,9 @@ export class Report extends Scene {
       PALETTE.reportRule,
     ).setOrigin(1, 0.5);
 
+    this.toggles = addAudioToggles(this, this.handoff.audio);
+    this.toggles.row.setPosition(PAPER_WIDTH / 2, TOGGLES_Y);
+
     this.paper = this.add.container(PAPER_LEFT, 0, [
       this.drawSheet(),
       header,
@@ -182,6 +197,7 @@ export class Report extends Scene {
       formRevision,
       ...this.actions.map(({ button }) => button),
       ...stamps,
+      this.toggles.row,
     ]);
 
     // Slides up, then the stamps slam down one after another: rect slam tweens.
@@ -317,5 +333,6 @@ export class Report extends Scene {
       ring.setVisible(i === this.focused);
       button.setAlpha(locked ? 0.5 : 1);
     });
+    this.toggles.refresh(locked);
   }
 }

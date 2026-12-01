@@ -12,15 +12,17 @@ import {
 import { NEW_RECORD } from '../../core/copy';
 import { hudDistance } from '../../core/hud';
 import { createSession, type Phase, type Session, type SessionEvent } from '../../core/session';
+import { formatToggle } from '../../core/storage';
 import { clientToView, type Point, sizeView, VIEW_WIDTH, type ViewSize } from '../../core/view';
 import fontImage from '../../assets/fonts/galmuri7/galmuri7.png?url';
 import fontData from '../../assets/fonts/galmuri7/galmuri7.xml?url';
-import { fadeMusic, playMusic, playSfx, stopMusic } from '../audio';
+import { fadeMusic, playMusic, playSfx, setMix, stopMusic } from '../audio';
+import type { AudioControls } from '../audio-toggles';
 import { PALETTE } from '../palette';
 import { browserStorage } from '../storage';
 import type { HoldSceneData } from './Hold';
 import type { ReportSceneData } from './Report';
-import type { TitleSceneData } from './Title';
+import type { Title, TitleSceneData } from './Title';
 
 /** Key of the one texture built from every sprite grid (ADR 0003). */
 const ATLAS = 'atlas';
@@ -110,6 +112,9 @@ const jitter = (max: number) => Math.floor(Math.random() * (max * 2 + 1)) - max;
 const RECORD_FLASH_MS = 1500;
 const RECORD_BLINK_MS = 150;
 
+/** The key that toggles mute, on desktop, in every phase. */
+const MUTE_KEY = 'm';
+
 /** Keys that never start the run from the title on their own. */
 const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Fn']);
 
@@ -191,6 +196,8 @@ export class Run extends Scene {
   private bobbed = false;
   /** Whether the launch climbed faster than `BOB_HOLD_CLIMB` over the last frame that stepped. */
   private climbing = false;
+  /** The mix last mirrored into the game container's data attributes. */
+  private shownMix = '';
   /** The pointer doing drag steering, if one is down. */
   private touch: Touch | undefined;
 
@@ -290,6 +297,8 @@ export class Run extends Scene {
     });
     this.shownRun = this.run;
     this.shownPhase = undefined;
+    this.shownMix = '';
+    this.showMix();
     // Landscape means a touch screen wider than tall; a desktop window never checks orientation.
     const coarse = window.matchMedia(COARSE_POINTER);
     const checkLandscape = () => {
@@ -342,6 +351,8 @@ export class Run extends Scene {
       if (event.pointerType === 'mouse' && event.button !== 0) return;
       if (event.target instanceof Element && event.target.closest(`[${NO_STEER_ATTRIBUTE}]`))
         return;
+      // A tap on a toggle flips only that toggle (on release), never starting the run.
+      if (this.session.phase === 'title' && this.onTitleToggle(event)) return;
       // The first tap on the title starts the run in place, and goes on to steer it;
       // the tap that ends a hold resumes the run and steers it the same way.
       if (this.session.start('touch') || this.session.resume()) this.showPhase();
@@ -370,6 +381,13 @@ export class Run extends Scene {
     // The first key press on the title starts the run, and any key ends a hold; a held key steers from the next tick.
     const onKey = (event: KeyboardEvent) => {
       if (event.repeat || MODIFIER_KEYS.has(event.key)) return;
+      // Mute, in every phase; never the start of a run nor the end of a hold. Not with a modifier (Cmd+M minimises).
+      if (event.key.toLowerCase() === MUTE_KEY) {
+        if (event.metaKey || event.ctrlKey || event.altKey) return;
+        this.session.toggleMute();
+        this.showMix();
+        return;
+      }
       // Phaser handles keys as they arrive, before this listener: the Esc or Enter
       // that took the report to the title has opened it by now, but must not start a run too.
       if (event.timeStamp < this.titleOpenedAt) return;
@@ -426,6 +444,7 @@ export class Run extends Scene {
       } else if (event.type === 'bump') playSfx('bump');
       if (event.type === 'newRecord') this.recordUntil = this.time.now + RECORD_FLASH_MS;
     }
+    this.showMix();
     this.showPhase();
     this.movePoppedPips(Math.min(delta / 1000, MAX_FRAME_S));
     this.shake();
@@ -464,6 +483,7 @@ export class Run extends Scene {
         highScore: this.session.highScore,
         view: () => this.view,
         isOnTitle: () => this.session.phase === 'title',
+        audio: this.audioControls(),
       };
       this.scene.launch('Title', data);
     }
@@ -483,9 +503,56 @@ export class Run extends Scene {
           playSfx('blip');
           this.showPhase();
         },
+        audio: this.audioControls(),
       };
       this.scene.launch('Report', data);
     }
+  }
+
+  /** The toggles and mute as the title and the report read them; a flip that counts is heard at once. */
+  private audioControls(): AudioControls {
+    const flip = (toggle: () => boolean) => () => {
+      if (!toggle()) return;
+      this.showMix();
+      // Heard only once the SFX are on.
+      playSfx('blip');
+    };
+    return {
+      music: () => this.session.music,
+      sfx: () => this.session.sfx,
+      muted: () => this.session.muted,
+      toggleMusic: flip(() => this.session.toggleMusic()),
+      toggleSfx: flip(() => this.session.toggleSfx()),
+    };
+  }
+
+  /** Whether a pointer event lands on one of the title's toggles. */
+  private onTitleToggle(event: PointerEvent): boolean {
+    if (!this.scene.isActive('Title')) return false;
+    const title = this.scene.get('Title') as Title;
+    const { x, y } = clientToView(
+      { x: event.clientX, y: event.clientY },
+      this.view,
+      window.devicePixelRatio || 1,
+    );
+    return title.hitsToggle(x, y);
+  }
+
+  /**
+   * Sets the audio engine to the session's toggles and mute, and mirrors them
+   * into `data-music`, `data-sfx` and `data-muted` on the game container, a
+   * stable hook for the smoke test.
+   */
+  private showMix(): void {
+    const { music, sfx, muted } = this.session;
+    setMix({ music, sfx, muted });
+    const shown = `${music}${sfx}${muted}`;
+    if (shown === this.shownMix) return;
+    this.shownMix = shown;
+    const container = this.game.canvas.parentElement;
+    container?.setAttribute('data-music', formatToggle(music));
+    container?.setAttribute('data-sfx', formatToggle(sfx));
+    container?.setAttribute('data-muted', String(muted));
   }
 
   /** Again or Title: the report goes, and the new run starts with none of the last one's looks. */
@@ -579,14 +646,16 @@ export class Run extends Scene {
 
     // Scale.NONE sets the canvas CSS size to game size × zoom, but only setZoom
     // always writes it: resize skips it when zoom is 1 (DPR 1), which would leave
-    // the CSS size from before. So resize first, then setZoom, whose refresh also
-    // re-reads the canvas bounds that pointer input maps through.
+    // the CSS size from before. So resize first, then setZoom.
     this.scale.resize(width, height);
     this.scale.setZoom(1 / devicePixelRatio);
     const { style } = this.scale.canvas;
     style.position = 'absolute';
     style.left = `${barWidth / devicePixelRatio}px`;
     style.top = `${barHeight / devicePixelRatio}px`;
+    // setZoom read the canvas bounds before it moved; pointer input maps through
+    // them, so without this the first press after a fit lands off by the bars.
+    this.scale.updateBounds();
 
     this.cameras.main.setSize(width, height).setOrigin(0, 0).setZoom(scale).setScroll(0, 0);
   }
