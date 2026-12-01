@@ -31,9 +31,10 @@ import { MIN_VIEW_HEIGHT } from './view';
  * position, no scroll and steering ignored, until a start gesture. `running`:
  * the run takes steering. `sinking`: the sinking beat, input ignored. `report`:
  * the incident report, Again and Title ignored until the input lockout ends.
- * (`held` comes in a later ticket.)
+ * `held`: the hold (GLOSSARY.md), entered only from running; nothing steps
+ * until the next input resumes it.
  */
-export type Phase = 'title' | 'running' | 'sinking' | 'report';
+export type Phase = 'title' | 'running' | 'held' | 'sinking' | 'report';
 
 /** How the run was started from the title: a tap (or click), or a key press. */
 export type Gesture = 'touch' | 'key';
@@ -82,6 +83,8 @@ export interface Session {
   readonly sfx: boolean;
   /** Mute (GLOSSARY.md): this page only, never saved, and independent of both toggles. */
   readonly muted: boolean;
+  /** Whether the scene last reported landscape (`setLandscape`). */
+  readonly landscape: boolean;
   /** Advances one `TICK`. Steering reaches the run only while running; on the title nothing moves. */
   step(keys?: Steer, touch?: Drag): void;
   /**
@@ -109,6 +112,24 @@ export interface Session {
   toggleSfx(): boolean;
   /** Mutes or unmutes, in every phase. Never saved, never changes either toggle, never starts a run. */
   toggleMute(): void;
+  /**
+   * The hold (GLOSSARY.md): the player looked away (tab hidden, focus lost).
+   * Only while running; anywhere else it does nothing. True if it held.
+   */
+  hold(): boolean;
+  /**
+   * The next input after a hold: back to running, and that input steers from
+   * the next step (a touch-down as the drag anchor, held keys as they are).
+   * Only while held and not in landscape; anywhere else it does nothing. True if it resumed.
+   */
+  resume(): boolean;
+  /**
+   * The scene's report of landscape (a touch screen wider than tall). Turning
+   * to landscape holds a running run, which stays held after portrait returns
+   * until the next input. No run starts in landscape, from the title or on
+   * Again; nothing else is frozen.
+   */
+  setLandscape(landscape: boolean): void;
   /** Passes a new view height to this run and every later one. */
   setViewHeight(viewHeight: number): void;
   /** Changes the given tuning values from the next step on, for this run and every later one. */
@@ -157,6 +178,7 @@ export const createSession = ({
   let run = newRun();
   let phase: Phase = 'title';
   let startedWith: Gesture | undefined;
+  let landscape = false;
   let events: readonly SessionEvent[] = [];
   /** Seconds into the sinking beat. */
   let sinkElapsed = 0;
@@ -170,9 +192,18 @@ export const createSession = ({
   /** Whether `metres` beats a high score that existed before; with none, nothing does. */
   const beats = (metres: number) => highScore !== undefined && metres > highScore;
 
+  /** Holds a running run; anywhere else does nothing. */
+  const hold = (): boolean => {
+    if (phase !== 'running') return false;
+    phase = 'held';
+    events = [];
+    return true;
+  };
+
   /** Again or Title: a fresh run in place, to `next`, once the lockout is over. */
   const leaveReport = (next: 'running' | 'title'): boolean => {
     if (phase !== 'report' || lockout > 0) return false;
+    if (next === 'running' && landscape) return false;
     run = newRun();
     recordFlashed = false;
     phase = next;
@@ -201,6 +232,9 @@ export const createSession = ({
     get events() {
       return events;
     },
+    get landscape() {
+      return landscape;
+    },
     get startedWith() {
       return startedWith;
     },
@@ -217,7 +251,7 @@ export const createSession = ({
       return muted;
     },
     get sinking() {
-      if (phase === 'title' || phase === 'running') return 0;
+      if (phase === 'title' || phase === 'running' || phase === 'held') return 0;
       if (phase === 'report') return 1;
       const beat = feel.sinkingBeatDuration;
       return beat > 0 ? Math.min(1, sinkElapsed / beat) : 1;
@@ -229,8 +263,8 @@ export const createSession = ({
       return lockout;
     },
     step(keys, touch) {
-      // The title: the launch idles at its start position, with no scroll.
-      if (phase === 'title') {
+      // The title: the launch idles at its start position, with no scroll. Held: nothing moves.
+      if (phase === 'title' || phase === 'held') {
         events = [];
         return;
       }
@@ -280,10 +314,20 @@ export const createSession = ({
       lockout = countDown(lockout);
     },
     start(gesture) {
-      if (phase !== 'title') return false;
+      if (phase !== 'title' || landscape) return false;
       startedWith = gesture;
       phase = 'running';
       return true;
+    },
+    hold,
+    resume() {
+      if (phase !== 'held' || landscape) return false;
+      phase = 'running';
+      return true;
+    },
+    setLandscape(turned) {
+      landscape = turned;
+      if (landscape) hold();
     },
     again() {
       return leaveReport('running');

@@ -64,3 +64,11 @@ export const TOGGLES = {
 
 /** The marker on the title and the report while muted. */
 export const MUTED = 'MUTED';
+
+/** Shown while the run is held (GLOSSARY.md), worded for a touch screen and for a keyboard. */
+export const TAP_TO_CONTINUE = 'TAP TO CONTINUE';
+export const ANY_KEY_TO_CONTINUE = 'ANY KEY TO CONTINUE';
+
+/** The River Authority's notice over the game while a phone is in landscape. */
+export const UPRIGHT_HEADER = 'RIVER AUTHORITY NOTICE';
+export const TURN_ME_UPRIGHT = 'TURN ME UPRIGHT';
