@@ -233,11 +233,6 @@ const rockBox = ({ x, y, width, height }: Rock, inset = 0): Box =>
   boxAround(x, y, width, height, inset);
 
 /**
- * Clamps one axis inside [min, max]. Speed into a wall turns back out, weakened
- * by `bounce`; speed already heading away is kept, so the launch can steer off
- * a wall the current is pressing it against.
- */
-/**
  * Slowest the launch can meet a bank, in px/s across it, and still bump. Held
  * against a bank it touches again every few ticks at a crawl, well under this.
  */
@@ -249,6 +244,11 @@ export const BUMP_MIN_SPEED = 20;
  */
 export const BUMP_COOLDOWN = 0.4;
 
+/**
+ * Clamps one axis inside [min, max]. Speed into a wall turns back out, weakened
+ * by `bounce`; speed already heading away is kept, so the launch can steer off
+ * a wall the current is pressing it against.
+ */
 const softWalls = (
   position: number,
   speed: number,

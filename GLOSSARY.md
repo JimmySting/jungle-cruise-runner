@@ -2,6 +2,7 @@
 
 - **Launch**: the player's boat, a small 1950s-style steam launch.
 - **Banks**: the left and right edges of the river. Soft walls the launch can't pass.
+- **Bump**: the launch meeting a bank at speed. Harmless: it bounces off and costs no hull. Held against a bank, it bumps once, not again.
 - **View**: the slice of river on screen. Always 180 px wide and 320–400 px tall; taller phones see further ahead, never a wider river.
 - **Reach**: the part of the water the launch can move in: between the banks, from a margin above the bottom edge of the view (room for a thumb below the launch) up to a fixed margin below its top. Its edges are soft walls, like the banks.
 - **Current**: the river's constant push on the launch toward the bottom of the screen.

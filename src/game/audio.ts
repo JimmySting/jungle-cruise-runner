@@ -29,16 +29,17 @@ const GESTURES = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'] as
 /** Time constant of the music fade's smoothing between frames, in seconds. */
 const FADE_SMOOTHING = 0.02;
 
-/** Whether a gesture has resumed the context, so showing the page may resume it again. */
+/**
+ * Whether the context has ever run, after a gesture or because the browser let
+ * it start, so showing the page may resume it again.
+ */
 let unlocked = false;
+context.addEventListener('statechange', () => (unlocked ||= context.state === 'running'));
 
 /** Resumes the context, unless the page is hidden, where it stays suspended. */
 const resume = () => {
   if (document.hidden || context.state === 'running') return;
-  context.resume().then(
-    () => (unlocked ||= context.state === 'running'),
-    (error: unknown) => console.warn('Audio did not resume', error),
-  );
+  context.resume().catch((error: unknown) => console.warn('Audio did not resume', error));
 };
 
 /** A track decoded once, by name. */
