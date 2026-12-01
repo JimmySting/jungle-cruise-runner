@@ -12,6 +12,14 @@ Default five-role vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `
 
 Single-context: one `GLOSSARY.md` + `docs/adr/` at repo root. See `docs/agents/domain.md`.
 
+### Browser checks
+
+Verifying a change in `src/game/` in the browser pane: see `docs/agents/browser-checks.md`.
+
+### Coding standards
+
+Review against `CODING_STANDARDS.md`.
+
 ## Dev commands
 
 Toolchain: Node from `.nvmrc`, pnpm from `packageManager` (via Corepack).
@@ -26,7 +34,7 @@ Toolchain: Node from `.nvmrc`, pnpm from `packageManager` (via Corepack).
 - `pnpm format:check`: Prettier, check only.
 - `pnpm test`: Vitest unit tests for the core and `scripts/`, single run.
 - `pnpm test <file>`: run one test file.
-- `pnpm test:smoke`: Playwright smoke test (Chromium) of the production build in `dist/`, served at `/jungle-cruise-runner/`. Run `pnpm build` first. One-time setup: `pnpm exec playwright install chromium`.
+- `pnpm test:smoke`: Playwright smoke test (Chromium) of the production build in `dist/`, served at `/jungle-cruise-runner/`. Run `pnpm build` first. Fails if port 4173 is taken; set `SMOKE_PORT` to use another. One-time setup: `pnpm exec playwright install chromium`.
 - `node music/<track>/generate.ts`: run a track's generator. Rewrites `music/<track>/song.json` and prints a `beepbox.co/#…` link to listen to it.
 - `pnpm audio:encode <track>`: local only, needs ffmpeg (`brew install ffmpeg`). Encodes `music/wav/<track>.wav` (exported by hand from BeepBox from bar 1 with the intro, one loop and no outro; gitignored) into `src/assets/audio/<track>.webm` (Opus) and `.mp3`, plus `<track>.loop.json` with the loop points from `song.json`. Commit those three files; CI never runs ffmpeg.
 - `pnpm art:preview <sprite>`: renders every frame of `art/<sprite>.grid` at 8×, once over a water tile and once over a checkerboard, into `art/preview/<sprite>/` (gitignored). Review it, then clean up by editing the grid text and rerunning.

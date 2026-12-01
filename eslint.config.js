@@ -30,6 +30,19 @@ export default tseslint.config(
     },
   },
   {
+    files: ['src/game/**'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'MemberExpression[property.name=/^transform[XY]$/]',
+          message:
+            'Map pointer client px with clientToView (src/core/view.ts), the one tested conversion.',
+        },
+      ],
+    },
+  },
+  {
     files: ['**/*.js'],
     extends: [tseslint.configs.disableTypeChecked],
   },
