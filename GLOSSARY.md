@@ -44,7 +44,7 @@
 - **Run**: one trip down the river, from the start in the opener until the launch sinks.
 - **Distance**: how far the river has scrolled during a run, in metres. The launch's own movement up or down the screen never counts. The score.
 - **Hull**: the launch's health. Three points per run; each hazard hit costs one. Shown in the HUD as lifebuoy pips.
-- **HUD**: the in-run display of hull and distance, kept over the banks and never over the water.
+- **HUD**: the in-run display of hull and distance, kept over the banks and never over the water. Only the brief NEW RECORD flash crosses it.
 - **Hold**: the run freezing because the player looked away (tab hidden, focus lost, phone turned to landscape). Not a pause; the player can't choose it, and it ends on the next input.
 - **Hit**: a hazard touching the launch's hitbox outside the grace period. Costs one hull.
 - **Grace period**: the short window after a hit when the launch blinks and can't be hit again.

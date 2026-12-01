@@ -9,13 +9,17 @@ import {
   type RunEvent,
   type Tuning,
 } from '../../core/run';
-import { createSession, type Phase, type Session } from '../../core/session';
+import { NEW_RECORD } from '../../core/copy';
+import { hudDistance } from '../../core/hud';
+import { createSession, type Phase, type Session, type SessionEvent } from '../../core/session';
 import { clientToView, type Point, sizeView, VIEW_WIDTH, type ViewSize } from '../../core/view';
 import fontImage from '../../assets/fonts/galmuri7/galmuri7.png?url';
 import fontData from '../../assets/fonts/galmuri7/galmuri7.xml?url';
 import { fadeMusic, playMusic, playSfx, stopMusic } from '../audio';
 import { PALETTE } from '../palette';
+import { browserStorage } from '../storage';
 import type { ReportSceneData } from './Report';
+import type { TitleSceneData } from './Title';
 
 /** Key of the one texture built from every sprite grid (ADR 0003). */
 const ATLAS = 'atlas';
@@ -101,6 +105,13 @@ const pipX = (i: number) => PIP_LEFT + PIP_SIZE / 2 + i * (PIP_SIZE + PIP_GAP);
 /** A whole number from -`max` to `max`. */
 const jitter = (max: number) => Math.floor(Math.random() * (max * 2 + 1)) - max;
 
+/** The one-time NEW RECORD flash in the HUD: how long it shows, and how fast it blinks, in ms. */
+const RECORD_FLASH_MS = 1500;
+const RECORD_BLINK_MS = 150;
+
+/** Keys that never start the run from the title on their own. */
+const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Fn']);
+
 /** Longest frame the run catches up on; longer stalls drop the rest, so the run never fast-forwards. */
 const MAX_FRAME_S = 0.1;
 
@@ -166,6 +177,12 @@ export class Run extends Scene {
   private distanceText!: GameObjects.BitmapText;
   /** Whole metres last shown, so the HUD and `data-distance` change only when it does. */
   private shownMetres = -1;
+  /** The one-time NEW RECORD flash, centred in the HUD strip. */
+  private recordText!: GameObjects.BitmapText;
+  /** Scene-clock time the NEW RECORD flash ends at. */
+  private recordUntil = 0;
+  /** When the title last opened, on the page's clock (`performance.now()`), as key events stamp their time. */
+  private titleOpenedAt = 0;
   private keys!: SteerKeys;
   private bobbed = false;
   /** Whether the launch climbed faster than `BOB_HOLD_CLIMB` over the last frame that stepped. */
@@ -194,6 +211,7 @@ export class Run extends Scene {
     this.climbing = false;
     this.shakeUntil = 0;
     this.flashUntil = 0;
+    this.recordUntil = 0;
     this.poppedPips = [];
     this.lastHitHull = START_HULL;
     if (!this.textures.exists(PIXEL)) {
@@ -244,11 +262,18 @@ export class Run extends Scene {
     });
     this.hud = this.add.graphics();
     // Right-aligned to the view's right edge, so it grows leftward into the
-    // 26 px right bank; "9999m" is the widest that stays off the water.
+    // 26 px right bank; the unit drops from 10,000 m on so it stays off the water (src/core/hud.ts).
     this.distanceText = this.add
       .bitmapText(VIEW_WIDTH, HUD_TOP, FONT, '')
       .setOrigin(1, 0)
       .setTint(PALETTE.hudText);
+    // Too wide for a bank slot, so it flashes briefly at the top edge, above the Reach: the HUD's
+    // one exception to staying off the water (CONTEXT.md, Game flow and HUD).
+    this.recordText = this.add
+      .bitmapText(VIEW_WIDTH / 2, HUD_TOP, FONT, NEW_RECORD)
+      .setOrigin(0.5, 0)
+      .setTint(PALETTE.focus)
+      .setVisible(false);
     // Phaser resets these on game blur, so a key held while switching tabs doesn't stick.
     this.keys = this.input.keyboard!.addKeys('UP,DOWN,LEFT,RIGHT,W,A,S,D') as SteerKeys;
 
@@ -257,6 +282,7 @@ export class Run extends Scene {
       viewHeight: this.view.viewHeight,
       tuning: this.registry.get(TUNING_KEY) as Partial<Tuning> | undefined,
       seed: SEED,
+      storage: browserStorage(),
     });
     this.shownRun = this.run;
     this.shownPhase = undefined;
@@ -293,11 +319,14 @@ export class Run extends Scene {
 
     // On the whole page, so a thumb in the bars steers too. Only the first pointer steers.
     const onDown = (event: PointerEvent) => {
-      // Steering is for the run alone; a press on the report never carries over into the next one.
-      if (this.touch || this.session.phase !== 'running') return;
+      if (this.touch) return;
       if (event.pointerType === 'mouse' && event.button !== 0) return;
       if (event.target instanceof Element && event.target.closest(`[${NO_STEER_ATTRIBUTE}]`))
         return;
+      // The first tap on the title starts the run in place, and goes on to steer it.
+      if (this.session.start('touch')) this.showPhase();
+      // Steering is for the run alone; a press on the report never carries over into the next one.
+      if (this.session.phase !== 'running') return;
       const at = { x: event.clientX, y: event.clientY };
       const { x, y } = this.run.launch;
       this.touch = { id: event.pointerId, launch: { x, y }, from: at, to: at };
@@ -311,6 +340,15 @@ export class Run extends Scene {
     };
     // A pointer released outside the window, or a tab switch, would otherwise leave the drag stuck.
     const onBlur = () => (this.touch = undefined);
+    // The first key press on the title starts the run; a held key steers from the next tick.
+    const onKey = (event: KeyboardEvent) => {
+      if (event.repeat || MODIFIER_KEYS.has(event.key)) return;
+      // Phaser handles keys as they arrive, before this listener: the Esc or Enter
+      // that took the report to the title has opened it by now, but must not start a run too.
+      if (event.timeStamp < this.titleOpenedAt) return;
+      if (this.session.start('key')) this.showPhase();
+    };
+    window.addEventListener('keydown', onKey);
     window.addEventListener('pointerdown', onDown);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
@@ -320,6 +358,7 @@ export class Run extends Scene {
     this.events.once('shutdown', () => {
       stopMusic();
       this.scene.stop('Report');
+      this.scene.stop('Title');
       this.registry.events.off('setdata', onTuning);
       this.registry.events.off('changedata', onTuning);
       window.removeEventListener('resize', onResize);
@@ -329,6 +368,7 @@ export class Run extends Scene {
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
       window.removeEventListener('blur', onBlur);
+      window.removeEventListener('keydown', onKey);
     });
   }
 
@@ -339,7 +379,7 @@ export class Run extends Scene {
     const startY = this.run.launch.y;
     let steps = 0;
     // Several steps can run in one frame; every one's events count.
-    const events: RunEvent[] = [];
+    const events: SessionEvent[] = [];
     while (this.pending >= TICK) {
       this.session.step(steer, drag);
       events.push(...this.session.events);
@@ -353,6 +393,7 @@ export class Run extends Scene {
         this.showHit(event);
         playSfx('hit');
       } else if (event.type === 'bump') playSfx('bump');
+      if (event.type === 'newRecord') this.recordUntil = this.time.now + RECORD_FLASH_MS;
     }
     this.showPhase();
     this.movePoppedPips(Math.min(delta / 1000, MAX_FRAME_S));
@@ -362,17 +403,18 @@ export class Run extends Scene {
     this.placeLaunch();
     this.showDistance();
     this.drawHull();
+    this.showHud();
   }
 
   /**
    * Follows the session's phase: mirrors it into `data-phase` on the game
    * container (a stable hook for the smoke test, in every build), opens the
-   * incident report over the river, and tidies up after Again. The run loop
-   * plays from the top through each run, fades out over the sinking beat and
-   * is silent on the report.
+   * title or the incident report over the river, and tidies up after a new run.
+   * The run loop plays from the top through each run, fades out over the
+   * sinking beat and is silent on the title and the report.
    */
   private showPhase(): void {
-    if (this.run !== this.shownRun) this.startedAgain();
+    if (this.run !== this.shownRun) this.startedNewRun();
     const { phase } = this.session;
     if (phase === 'sinking') fadeMusic(1 - this.session.sinking);
     if (phase === this.shownPhase) return;
@@ -380,6 +422,15 @@ export class Run extends Scene {
     this.game.canvas.parentElement?.setAttribute('data-phase', phase);
     this.bubbles.emitting = phase === 'sinking';
     if (phase === 'running') playMusic(RUN_MUSIC);
+    if (phase === 'title') {
+      this.titleOpenedAt = performance.now();
+      const data: TitleSceneData = {
+        highScore: this.session.highScore,
+        view: () => this.view,
+        isOnTitle: () => this.session.phase === 'title',
+      };
+      this.scene.launch('Title', data);
+    }
     if (phase === 'report') {
       stopMusic();
       const data: ReportSceneData = {
@@ -391,13 +442,18 @@ export class Run extends Scene {
           playSfx('blip');
           this.showPhase();
         },
+        title: () => {
+          if (!this.session.title()) return;
+          playSfx('blip');
+          this.showPhase();
+        },
       };
       this.scene.launch('Report', data);
     }
   }
 
-  /** Again: the report goes, and the new run starts with none of the last one's looks. */
-  private startedAgain(): void {
+  /** Again or Title: the report goes, and the new run starts with none of the last one's looks. */
+  private startedNewRun(): void {
     this.shownRun = this.run;
     this.scene.stop('Report');
     this.touch = undefined;
@@ -405,6 +461,7 @@ export class Run extends Scene {
     this.lastHitHull = START_HULL;
     this.shakeUntil = 0;
     this.flashUntil = 0;
+    this.recordUntil = 0;
     this.pending = 0;
     this.bubbles.killAll();
     this.puffs.killAll();
@@ -537,15 +594,26 @@ export class Run extends Scene {
     this.smoke.emitting = hull <= 1 && sinking < 0.5;
   }
 
+  /** Hides the HUD on the title, and blinks the NEW RECORD flash while it lasts. */
+  private showHud(): void {
+    const inRun = this.session.phase !== 'title';
+    this.hud.setVisible(inRun);
+    this.distanceText.setVisible(inRun);
+    const now = this.time.now;
+    this.recordText.setVisible(
+      now < this.recordUntil && Math.floor(now / RECORD_BLINK_MS) % 2 === 0,
+    );
+  }
+
   /**
-   * Shows the distance as whole metres ("1240m") in the HUD and mirrors it into
+   * Shows the distance as whole metres ("1240m", "12400" from 10,000 m on) in the HUD and mirrors it into
    * `data-distance` on the game container, a stable hook for the smoke test.
    */
   private showDistance(): void {
     const metres = Math.floor(this.run.distance);
     if (metres === this.shownMetres) return;
     this.shownMetres = metres;
-    this.distanceText.setText(`${metres}m`);
+    this.distanceText.setText(hudDistance(metres));
     this.game.canvas.parentElement?.setAttribute('data-distance', String(metres));
   }
 

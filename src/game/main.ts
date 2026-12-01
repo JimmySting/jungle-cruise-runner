@@ -4,6 +4,7 @@ import { cssColour, PALETTE } from './palette';
 import { Report } from './scenes/Report';
 import { Run } from './scenes/Run';
 import { startAudio } from './audio';
+import { Title } from './scenes/Title';
 
 // Scale.NONE: the Run scene sizes the canvas itself, in whole device pixels
 // per native pixel (src/core/view.ts), on load and on every resize.
@@ -19,8 +20,8 @@ const config: Types.Core.GameConfig = {
   scale: {
     mode: Scale.NONE,
   },
-  // Run starts at load; Report is launched over it when a run ends.
-  scene: [Run, Report],
+  // Run starts at load and launches Title over itself; Report is launched over it when a run ends.
+  scene: [Run, Title, Report],
 };
 
 export const startGame = (parent: string): Game => {
