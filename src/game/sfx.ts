@@ -32,6 +32,8 @@ export const SFX = {
   stamp: [
     1.2, 0.05, 110, 0, 0.01, 0.12, 4, 2, -4, 0, 0, 0, 0, 3, 0, 0.15, 0.02, 0.5, 0.01, 0, -1800,
   ],
+  /** A UI button takes a press: one short, plain square-wave tick. A placeholder until M4b's UI sounds. */
+  blip: [0.4, 0, 660, 0, 0.02, 0.04, 5, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0],
 } satisfies Record<string, ZzfxParams>;
 
 /** Name of a sound in `SFX`. */

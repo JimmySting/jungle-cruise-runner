@@ -54,6 +54,31 @@ test('distance on the game container grows within 2 s of load', async ({ page })
     .toBeGreaterThan(0);
 });
 
+test('plays through one AudioContext of its own, with Phaser audio off', async ({ page }) => {
+  // Counts every AudioContext the page builds, ZzFX's included (ADR 0004).
+  await page.addInitScript(() => {
+    const Native = window.AudioContext;
+    const counted = window as unknown as { audioContexts: number };
+    counted.audioContexts = 0;
+    window.AudioContext = class extends Native {
+      constructor(options?: AudioContextOptions) {
+        super(options);
+        counted.audioContexts++;
+      }
+    };
+  });
+  await page.goto('./');
+  const container = page.locator('#game-container');
+  await expect(container).toHaveAttribute('data-phase', 'running');
+  // A first gesture unlocks the sound; still the one context after it.
+  await page.mouse.click(10, 10);
+  const audio = await page.evaluate(() => ({
+    contexts: (window as unknown as { audioContexts: number }).audioContexts,
+    phaserNoAudio: window.game?.config.audio.noAudio,
+  }));
+  expect(audio).toEqual({ contexts: 1, phaserNoAudio: true });
+});
+
 test('production build has no tuning panel', async ({ page }) => {
   await page.goto('./');
   await expect(page.locator('#game-container canvas')).toBeVisible();
