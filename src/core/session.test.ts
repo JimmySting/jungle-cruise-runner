@@ -238,6 +238,132 @@ describe('session', () => {
   });
 });
 
+describe('hold', () => {
+  it('holds a running run, and nothing steps while held', () => {
+    const session = createQuickSession();
+    hold(session, 10, UP);
+    const { scroll, distance } = session.run;
+    const launch = { ...session.run.launch };
+    expect(session.hold()).toBe(true);
+    expect(session.phase).toBe('held');
+    hold(session, 120, UP);
+    expect(session.phase).toBe('held');
+    expect(session.events).toEqual([]);
+    expect(session.run.scroll).toBe(scroll);
+    expect(session.run.distance).toBe(distance);
+    expect(session.run.launch).toEqual(launch);
+  });
+
+  it('is entered only from running: not on the title, the sinking beat or the report', () => {
+    const session = createSession({ viewHeight: 320, tuning: QUICK, spawner: ROCKS_AHEAD });
+    expect(session.hold()).toBe(false);
+    expect(session.phase).toBe('title');
+    session.start('touch');
+    until(session, 'sinking');
+    expect(session.hold()).toBe(false);
+    expect(session.phase).toBe('sinking');
+    until(session, 'report');
+    expect(session.hold()).toBe(false);
+    expect(session.phase).toBe('report');
+  });
+
+  it('resumes on the next input, and held keys steer from the next tick', () => {
+    const session = createQuickSession();
+    hold(session, 10);
+    session.hold();
+    expect(session.resume()).toBe(true);
+    expect(session.phase).toBe('running');
+    session.step(UP);
+    expect(session.run.launch.vy).toBeGreaterThan(0);
+  });
+
+  it('takes the resuming touch-down as the drag anchor, so the launch does not jump', () => {
+    const session = createQuickSession();
+    hold(session, 10);
+    session.hold();
+    session.resume();
+    const { x, y } = session.run.launch;
+    const thumb = { x: 40, y: 300 };
+    session.step(NONE, { launch: { x, y }, from: thumb, to: thumb });
+    expect(Math.abs(session.run.launch.x - x)).toBeLessThan(1);
+    expect(Math.abs(session.run.launch.y - y)).toBeLessThan(1);
+    // The thumb moving on from there steers, as any drag does.
+    hold(session, 30);
+    for (let i = 0; i < 30; i++)
+      session.step(NONE, { launch: { x, y }, from: thumb, to: { x: thumb.x + 30, y: thumb.y } });
+    expect(session.run.launch.x).toBeGreaterThan(x + 10);
+  });
+
+  it('resumes only while held', () => {
+    const session = createSession({ viewHeight: 320, tuning: QUICK, spawner: ROCKS_AHEAD });
+    expect(session.resume()).toBe(false);
+    expect(session.phase).toBe('title');
+    session.start('key');
+    expect(session.resume()).toBe(false);
+    expect(session.phase).toBe('running');
+  });
+
+  it('never resumes by itself', () => {
+    const session = createQuickSession();
+    session.hold();
+    hold(session, 600, UP);
+    expect(session.phase).toBe('held');
+  });
+});
+
+describe('landscape', () => {
+  it('holds a running run, which stays held until portrait returns and an input arrives', () => {
+    const session = createQuickSession();
+    hold(session, 10);
+    session.setLandscape(true);
+    expect(session.phase).toBe('held');
+    expect(session.resume()).toBe(false);
+    expect(session.phase).toBe('held');
+    session.setLandscape(false);
+    hold(session, 60);
+    expect(session.phase).toBe('held');
+    expect(session.resume()).toBe(true);
+    expect(session.phase).toBe('running');
+  });
+
+  it('freezes nothing on the title, the sinking beat or the report', () => {
+    const session = createSession({ viewHeight: 320, tuning: QUICK, spawner: ROCKS_AHEAD });
+    session.setLandscape(true);
+    expect(session.phase).toBe('title');
+    session.setLandscape(false);
+    session.start('touch');
+    until(session, 'sinking');
+    session.setLandscape(true);
+    until(session, 'report');
+    hold(session, 60);
+    expect(session.lockoutRemaining).toBe(0);
+    expect(session.phase).toBe('report');
+  });
+
+  it('starts no run in landscape, from the title or on Again', () => {
+    const session = createSession({ viewHeight: 320, tuning: QUICK, spawner: ROCKS_AHEAD });
+    session.setLandscape(true);
+    expect(session.start('touch')).toBe(false);
+    expect(session.phase).toBe('title');
+    session.setLandscape(false);
+    session.start('touch');
+    until(session, 'report');
+    hold(session, 60);
+    session.setLandscape(true);
+    expect(session.again()).toBe(false);
+    expect(session.phase).toBe('report');
+    session.setLandscape(false);
+    expect(session.again()).toBe(true);
+  });
+
+  it('reports whether it is in landscape', () => {
+    const session = createQuickSession();
+    expect(session.landscape).toBe(false);
+    session.setLandscape(true);
+    expect(session.landscape).toBe(true);
+  });
+});
+
 describe('incident report', () => {
   it('names the Cause, the remark, the final distance in whole metres and its rank', () => {
     const session = createQuickSession();
