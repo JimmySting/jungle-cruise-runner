@@ -1,6 +1,7 @@
 import { type GameObjects, Scene } from 'phaser';
 import { LABELS, TAGLINE } from '../../core/copy';
 import { GAME_TITLE } from '../../core/index';
+import type { Target } from '../../core/session';
 import { VIEW_WIDTH, type ViewSize } from '../../core/view';
 import {
   addAudioToggles,
@@ -45,9 +46,9 @@ export interface TitleSceneData {
 
 /**
  * The title screen: an overlay on the live world scene, where the Probably
- * Fine idles on still water. Its only input is the Music and SFX toggles; the
- * Run scene starts the run on the first tap anywhere else or key press, and
- * the title fades out over it.
+ * Fine idles on still water. Its only targets are the Music and SFX toggles;
+ * a tap anywhere else or a key press starts the run, and the title fades out
+ * over it.
  */
 export class Title extends Scene {
   private handoff!: TitleSceneData;
@@ -104,13 +105,15 @@ export class Title extends Scene {
     });
   }
 
-  /**
-   * Whether a point in the view (native px, y up from the bottom edge) lands on
-   * a toggle, so the Run scene doesn't take a tap there as the start.
-   */
-  hitsToggle(x: number, y: number): boolean {
-    if (this.fading) return false;
-    return this.toggles.hits(x, this.handoff.view().viewHeight - y);
+  /** The toggle under a point on the page (client px), if any, so the Run scene doesn't take a tap there as the start. */
+  targetAt(clientX: number, clientY: number): Target | undefined {
+    if (this.fading) return undefined;
+    // shortcut: client px read as page px, fine while the page never scrolls.
+    const { x, y } = this.cameras.main.getWorldPoint(
+      this.scale.transformX(clientX),
+      this.scale.transformY(clientY),
+    );
+    return this.toggles.targetAt(x, y);
   }
 
   /** Matches the Run scene's camera and keeps the band at its share of the view height. */
