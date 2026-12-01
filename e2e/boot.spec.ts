@@ -107,6 +107,116 @@ test('Esc on the incident report goes to the title, which waits for the next key
   await expect(container).toHaveAttribute('data-phase', 'running');
 });
 
+/**
+ * Where a named game object in `sceneKey` is on the page, in CSS px, or
+ * nothing while it isn't there. Searches inside containers too.
+ */
+const findNamed = (page: Page, sceneKey: string, name: string) =>
+  page.evaluate(
+    ({ sceneKey, name }) => {
+      const game = window.game;
+      if (!game?.scene.isActive(sceneKey)) return undefined;
+      const scene = game.scene.getScene(sceneKey);
+      const canvas = game.canvas;
+      if (!scene || !canvas) return undefined;
+      type Node = Phaser.GameObjects.GameObject & { list?: Node[] };
+      const find = (nodes: Node[]): Node | undefined => {
+        for (const node of nodes) {
+          if (node.name === name) return node;
+          const inside = node.list && find(node.list);
+          if (inside) return inside;
+        }
+        return undefined;
+      };
+      const object = find(scene.children.list) as Phaser.GameObjects.Rectangle | undefined;
+      if (!object) return undefined;
+      // World (native px) to backing-store px through the scene's camera, then to CSS px.
+      const bounds = object.getBounds();
+      const camera = scene.cameras.main;
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x:
+          rect.left + (bounds.centerX - camera.scrollX) * camera.zoom * (rect.width / canvas.width),
+        y:
+          rect.top +
+          (bounds.centerY - camera.scrollY) * camera.zoom * (rect.height / canvas.height),
+      };
+    },
+    { sceneKey, name },
+  );
+
+/** Whether the MUTED marker shows in `sceneKey`. */
+const mutedMarkerShows = (page: Page, sceneKey: string) =>
+  page.evaluate((sceneKey) => {
+    const scene = window.game?.scene.getScene(sceneKey);
+    return (
+      scene?.children.list.some(
+        (node) =>
+          node instanceof Object &&
+          'text' in node &&
+          (node as Phaser.GameObjects.BitmapText).text === 'MUTED' &&
+          (node as Phaser.GameObjects.BitmapText).visible,
+      ) ?? false
+    );
+  }, sceneKey);
+
+for (const [name, attribute, other] of [
+  ['music-toggle', 'data-music', 'data-sfx'],
+  ['sfx-toggle', 'data-sfx', 'data-music'],
+] as const) {
+  test(`a click on the ${name} flips it without starting the run, and it survives a reload`, async ({
+    page,
+  }) => {
+    await page.goto('./');
+    const container = page.locator('#game-container');
+    await expect(container).toHaveAttribute('data-phase', 'title');
+    await expect(container).toHaveAttribute(attribute, 'on');
+    await expect(container).toHaveAttribute(other, 'on');
+    const toggle = await findNamed(page, 'Title', name);
+    expect(toggle).toBeDefined();
+    await page.mouse.click(toggle!.x, toggle!.y);
+    await expect(container).toHaveAttribute(attribute, 'off');
+    await expect(container).toHaveAttribute(other, 'on');
+    await page.waitForTimeout(300);
+    await expect(container).toHaveAttribute('data-phase', 'title');
+    await expect(container).toHaveAttribute('data-distance', '0');
+
+    await page.reload();
+    await expect(container).toHaveAttribute('data-phase', 'title');
+    await expect(container).toHaveAttribute(attribute, 'off');
+  });
+}
+
+test('M mutes on the title without starting the run, and mutes and unmutes mid-run and on the report', async ({
+  page,
+}) => {
+  // Seed 25 sinks a hands-off run in about 13 s (the pinned-seed test in src/core/session.test.ts).
+  await page.goto('./?seed=25');
+  const container = page.locator('#game-container');
+  await expect(container).toHaveAttribute('data-phase', 'title');
+  await expect(container).toHaveAttribute('data-muted', 'false');
+  expect(await mutedMarkerShows(page, 'Title')).toBe(false);
+  await page.keyboard.press('m');
+  await expect(container).toHaveAttribute('data-muted', 'true');
+  await expect.poll(() => mutedMarkerShows(page, 'Title')).toBe(true);
+  await expect(container).toHaveAttribute('data-phase', 'title');
+
+  await page.keyboard.press('Space');
+  await expect(container).toHaveAttribute('data-phase', 'running');
+  await page.keyboard.press('m');
+  await expect(container).toHaveAttribute('data-muted', 'false');
+  await page.keyboard.press('m');
+  await expect(container).toHaveAttribute('data-muted', 'true');
+  await expect(container).toHaveAttribute('data-music', 'on');
+  await expect(container).toHaveAttribute('data-sfx', 'on');
+
+  await expect(container).toHaveAttribute('data-phase', 'report', { timeout: 30_000 });
+  await expect.poll(() => mutedMarkerShows(page, 'Report')).toBe(true);
+  await page.keyboard.press('m');
+  await expect(container).toHaveAttribute('data-muted', 'false');
+  await expect.poll(() => mutedMarkerShows(page, 'Report')).toBe(false);
+});
+
 test('production build has no tuning panel', async ({ page }) => {
   await page.goto('./');
   await expect(page.locator('#game-container canvas')).toBeVisible();
@@ -182,36 +292,7 @@ test.describe('on a touch screen', () => {
     await expect(container).toHaveAttribute('data-phase', 'report', { timeout: 30_000 });
 
     // Where the Again button is on the page now: it moves while the report slides up.
-    const findAgain = () =>
-      page.evaluate(() => {
-        const scene = window.game?.scene.getScene('Report');
-        const canvas = window.game?.canvas;
-        if (!scene || !canvas) return undefined;
-        // The button sits inside the paper's containers, so search them all.
-        type Node = Phaser.GameObjects.GameObject & { list?: Node[] };
-        const find = (nodes: Node[]): Node | undefined => {
-          for (const node of nodes) {
-            if (node.name === 'again') return node;
-            const inside = node.list && find(node.list);
-            if (inside) return inside;
-          }
-          return undefined;
-        };
-        const button = find(scene.children.list) as Phaser.GameObjects.Rectangle | undefined;
-        if (!button) return undefined;
-        // World (native px) to backing-store px through the report's camera, then to CSS px.
-        const bounds = button.getBounds();
-        const camera = scene.cameras.main;
-        const rect = canvas.getBoundingClientRect();
-        return {
-          x:
-            rect.left +
-            (bounds.centerX - camera.scrollX) * camera.zoom * (rect.width / canvas.width),
-          y:
-            rect.top +
-            (bounds.centerY - camera.scrollY) * camera.zoom * (rect.height / canvas.height),
-        };
-      });
+    const findAgain = () => findNamed(page, 'Report', 'again');
 
     // Taps during the input lockout (and before the paper has slid up) are ignored, so keep tapping until one counts.
     await expect(async () => {

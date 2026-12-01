@@ -18,8 +18,10 @@ import {
 import {
   createMemoryStorage,
   forgiving,
+  formatToggle,
   type GameStorage,
   parseMetres,
+  parseToggle,
   STORAGE_KEYS,
 } from './storage';
 import { MIN_VIEW_HEIGHT } from './view';
@@ -74,6 +76,12 @@ export interface Session {
   readonly startedWith: Gesture | undefined;
   /** The high score (GLOSSARY.md) in whole metres, as saved: from the tick a run sinks, that run counts. Nothing before any run has sunk. */
   readonly highScore: number | undefined;
+  /** The Music toggle (GLOSSARY.md): saved, on unless turned off. */
+  readonly music: boolean;
+  /** The SFX toggle (GLOSSARY.md): saved, on unless turned off. */
+  readonly sfx: boolean;
+  /** Mute (GLOSSARY.md): this page only, never saved, and independent of both toggles. */
+  readonly muted: boolean;
   /** Advances one `TICK`. Steering reaches the run only while running; on the title nothing moves. */
   step(keys?: Steer, touch?: Drag): void;
   /**
@@ -91,6 +99,16 @@ export interface Session {
    * report once the lockout is over; anywhere else it does nothing. True if it went.
    */
   title(): boolean;
+  /**
+   * Flips the Music toggle and saves it. Only on the title, or on the report
+   * once the lockout is over; anywhere else it does nothing. Never starts a run.
+   * True if it flipped.
+   */
+  toggleMusic(): boolean;
+  /** Flips the SFX toggle and saves it, where and as `toggleMusic` does. True if it flipped. */
+  toggleSfx(): boolean;
+  /** Mutes or unmutes, in every phase. Never saved, never changes either toggle, never starts a run. */
+  toggleMute(): void;
   /** Passes a new view height to this run and every later one. */
   setViewHeight(viewHeight: number): void;
   /** Changes the given tuning values from the next step on, for this run and every later one. */
@@ -127,6 +145,12 @@ export const createSession = ({
 }: SessionOptions = {}): Session => {
   const saved = forgiving(storage);
   let highScore = parseMetres(saved.get(STORAGE_KEYS.highScore));
+  /** The Music and SFX toggles, by the key each is saved under. */
+  const toggles = {
+    music: parseToggle(saved.get(STORAGE_KEYS.music)),
+    sfx: parseToggle(saved.get(STORAGE_KEYS.sfx)),
+  };
+  let muted = false;
   let feel: Tuning = { ...DEFAULT_TUNING, ...tuning };
   let height = viewHeight;
   const newRun = () => createRun({ viewHeight: height, tuning: feel, spawner: spawner() });
@@ -157,6 +181,16 @@ export const createSession = ({
     return true;
   };
 
+  /** Whether the toggles take a tap now: on the title, or on the report once the lockout is over. */
+  const togglesOpen = () => phase === 'title' || (phase === 'report' && lockout <= 0);
+  /** Flips one toggle and saves it, where the toggles take a tap. */
+  const flip = (which: keyof typeof toggles): boolean => {
+    if (!togglesOpen()) return false;
+    toggles[which] = !toggles[which];
+    saved.set(STORAGE_KEYS[which], formatToggle(toggles[which]));
+    return true;
+  };
+
   return {
     get phase() {
       return phase;
@@ -172,6 +206,15 @@ export const createSession = ({
     },
     get highScore() {
       return highScore;
+    },
+    get music() {
+      return toggles.music;
+    },
+    get sfx() {
+      return toggles.sfx;
+    },
+    get muted() {
+      return muted;
     },
     get sinking() {
       if (phase === 'title' || phase === 'running') return 0;
@@ -247,6 +290,11 @@ export const createSession = ({
     },
     title() {
       return leaveReport('title');
+    },
+    toggleMusic: () => flip('music'),
+    toggleSfx: () => flip('sfx'),
+    toggleMute() {
+      muted = !muted;
     },
     setViewHeight(viewHeight) {
       height = viewHeight;

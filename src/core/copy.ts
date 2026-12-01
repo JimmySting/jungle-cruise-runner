@@ -53,3 +53,14 @@ export const RANKS: readonly RankRow[] = [
   { from: 500, title: 'Deckhand of Some Note' },
   { from: 2000, title: 'Admiral of Damp' },
 ];
+
+/** The Music and SFX toggles' labels on the title and the report, followed by `on` or `off`. */
+export const TOGGLES = {
+  music: 'MUSIC',
+  sfx: 'SFX',
+  on: 'ON',
+  off: 'OFF',
+} as const;
+
+/** The marker on the title and the report while muted. */
+export const MUTED = 'MUTED';

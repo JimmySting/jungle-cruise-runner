@@ -148,3 +148,34 @@ export const playSfx = (name: SfxName): void => {
   source.onended = () => volume.disconnect();
   source.start();
 };
+
+/** What the player has the sound set to: the Music and SFX toggles, and mute. */
+export interface Mix {
+  readonly music: boolean;
+  readonly sfx: boolean;
+  readonly muted: boolean;
+}
+
+/** The mix last applied, so a call that changes nothing schedules nothing. */
+let applied: Mix | undefined;
+
+/** Follows the player's mix: the toggles set the music and SFX gains, mute the master. Cheap to call every frame. */
+export const setMix = (mix: Mix): void => {
+  if (
+    applied &&
+    applied.music === mix.music &&
+    applied.sfx === mix.sfx &&
+    applied.muted === mix.muted
+  )
+    return;
+  applied = { music: mix.music, sfx: mix.sfx, muted: mix.muted };
+  const at = context.currentTime;
+  for (const [gain, on] of [
+    [musicBus.gain, mix.music],
+    [sfxBus.gain, mix.sfx],
+    [master.gain, !mix.muted],
+  ] as const) {
+    gain.cancelScheduledValues(at);
+    gain.setValueAtTime(on ? 1 : 0, at);
+  }
+};
