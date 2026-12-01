@@ -86,13 +86,13 @@ export class Hold extends Scene {
       .setZoom(scale)
       .setScroll(0, 0);
 
+    const middle = Math.round(viewHeight / 2);
     const landscape = this.handoff.landscape();
     this.noticeBack.setVisible(landscape).setSize(VIEW_WIDTH, viewHeight);
-    this.notice.setVisible(landscape).setY(Math.round(viewHeight / 2));
+    this.notice.setVisible(landscape).setY(middle);
 
     // Under the notice, the held run waits for portrait before it asks for a tap.
     const prompting = !landscape && this.handoff.phase() === 'held';
-    const middle = Math.round(viewHeight / 2);
     this.band.setVisible(prompting).setY(middle - Math.floor(BAND_HEIGHT / 2));
     this.prompt
       .setVisible(prompting)

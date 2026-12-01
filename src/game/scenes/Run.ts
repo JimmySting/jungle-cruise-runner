@@ -298,13 +298,13 @@ export class Run extends Scene {
     };
     checkLandscape();
     coarse.addEventListener('change', checkLandscape);
-    const hold: HoldSceneData = {
+    const holdData: HoldSceneData = {
       view: () => this.view,
       phase: () => this.session.phase,
       landscape: () => this.session.landscape,
       touch: () => coarse.matches,
     };
-    this.scene.launch('Hold', hold);
+    this.scene.launch('Hold', holdData);
     // 'setdata' for the first write, 'changedata' for every one after.
     const onTuning = (_parent: unknown, key: string, tuning: Partial<Tuning>) => {
       if (key === TUNING_KEY) this.session.setTuning(tuning);

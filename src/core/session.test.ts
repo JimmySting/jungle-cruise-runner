@@ -33,7 +33,7 @@ const createQuickSession = (options: SessionOptions = {}): Session => {
 };
 
 /** Steps `ticks` times with the same steer. */
-const hold = (session: Session, ticks: number, steer: Steer = NONE): void => {
+const tick = (session: Session, ticks: number, steer: Steer = NONE): void => {
   for (let i = 0; i < ticks; i++) session.step(steer);
 };
 
@@ -57,7 +57,7 @@ describe('title', () => {
 
   it('ignores steering and does not scroll', () => {
     const session = createSession({ viewHeight: 320, tuning: QUICK, spawner: ROCKS_AHEAD });
-    hold(session, 60, UP);
+    tick(session, 60, UP);
     session.step(NONE, { launch: { x: 90, y: 80 }, from: { x: 0, y: 0 }, to: { x: 50, y: 50 } });
     expect(session.phase).toBe('title');
     expect(session.run.scroll).toBe(0);
@@ -85,7 +85,7 @@ describe('title', () => {
     expect(session.start('key')).toBe(false);
     expect(session.startedWith).toBe('touch');
     until(session, 'report');
-    hold(session, 30);
+    tick(session, 30);
     expect(session.start('key')).toBe(false);
     expect(session.phase).toBe('report');
   });
@@ -104,7 +104,7 @@ describe('session', () => {
     until(session, 'sinking');
     expect(session.run.sunk).toBe(true);
     // One second of beat is 60 ticks.
-    hold(session, 59);
+    tick(session, 59);
     expect(session.phase).toBe('sinking');
     session.step();
     expect(session.phase).toBe('report');
@@ -114,7 +114,7 @@ describe('session', () => {
     // 6 ticks of hitstop, then the one-second beat.
     const session = createQuickSession({ tuning: { ...QUICK, hitstopDuration: 0.1 } });
     until(session, 'sinking');
-    hold(session, 6 + 59);
+    tick(session, 6 + 59);
     expect(session.phase).toBe('sinking');
     session.step();
     expect(session.phase).toBe('report');
@@ -125,9 +125,9 @@ describe('session', () => {
     const still = createQuickSession();
     until(steered, 'sinking');
     until(still, 'sinking');
-    hold(steered, 30, UP);
+    tick(steered, 30, UP);
     steered.step(NONE, { launch: { x: 90, y: 50 }, from: { x: 0, y: 0 }, to: { x: 50, y: 50 } });
-    hold(still, 31);
+    tick(still, 31);
     expect(steered.run.launch).toEqual(still.run.launch);
     expect(steered.phase).toBe('sinking');
   });
@@ -136,7 +136,7 @@ describe('session', () => {
     const session = createQuickSession();
     expect(session.sinking).toBe(0);
     until(session, 'sinking');
-    hold(session, 30);
+    tick(session, 30);
     expect(session.sinking).toBeCloseTo(0.5);
     until(session, 'report');
     expect(session.sinking).toBe(1);
@@ -155,7 +155,7 @@ describe('session', () => {
     until(session, 'report');
     expect(session.lockoutRemaining).toBe(0.5);
     // Half a second of lockout is 30 ticks.
-    hold(session, 29);
+    tick(session, 29);
     expect(session.again()).toBe(false);
     expect(session.phase).toBe('report');
     session.step();
@@ -170,7 +170,7 @@ describe('session', () => {
     until(session, 'sinking');
     expect(session.title()).toBe(false);
     until(session, 'report');
-    hold(session, 29);
+    tick(session, 29);
     expect(session.title()).toBe(false);
     expect(session.phase).toBe('report');
   });
@@ -179,7 +179,7 @@ describe('session', () => {
     const session = createQuickSession();
     const start = { ...session.run.launch };
     until(session, 'report');
-    hold(session, 30);
+    tick(session, 30);
     const sunk = session.run;
     expect(session.title()).toBe(true);
     expect(session.phase).toBe('title');
@@ -199,7 +199,7 @@ describe('session', () => {
     const session = createQuickSession();
     const start = { ...session.run.launch };
     until(session, 'report');
-    hold(session, 30);
+    tick(session, 30);
     const sunk = session.run;
     session.again();
     expect(session.run).not.toBe(sunk);
@@ -217,7 +217,7 @@ describe('session', () => {
     session.start('key');
     until(session, 'report');
     const first = session.report;
-    hold(session, 30);
+    tick(session, 30);
     session.again();
     until(session, 'report');
     expect(session.report).toEqual(first);
@@ -226,7 +226,7 @@ describe('session', () => {
   it('keeps the view height and tuning it was given for the next run', () => {
     const session = createQuickSession();
     until(session, 'report');
-    hold(session, 30);
+    tick(session, 30);
     session.setTuning({ scrollSpeed: 120 });
     session.setViewHeight(400);
     session.again();
@@ -241,12 +241,12 @@ describe('session', () => {
 describe('hold', () => {
   it('holds a running run, and nothing steps while held', () => {
     const session = createQuickSession();
-    hold(session, 10, UP);
+    tick(session, 10, UP);
     const { scroll, distance } = session.run;
     const launch = { ...session.run.launch };
     expect(session.hold()).toBe(true);
     expect(session.phase).toBe('held');
-    hold(session, 120, UP);
+    tick(session, 120, UP);
     expect(session.phase).toBe('held');
     expect(session.events).toEqual([]);
     expect(session.run.scroll).toBe(scroll);
@@ -269,7 +269,7 @@ describe('hold', () => {
 
   it('resumes on the next input, and held keys steer from the next tick', () => {
     const session = createQuickSession();
-    hold(session, 10);
+    tick(session, 10);
     session.hold();
     expect(session.resume()).toBe(true);
     expect(session.phase).toBe('running');
@@ -279,7 +279,7 @@ describe('hold', () => {
 
   it('takes the resuming touch-down as the drag anchor, so the launch does not jump', () => {
     const session = createQuickSession();
-    hold(session, 10);
+    tick(session, 10);
     session.hold();
     session.resume();
     const { x, y } = session.run.launch;
@@ -288,7 +288,7 @@ describe('hold', () => {
     expect(Math.abs(session.run.launch.x - x)).toBeLessThan(1);
     expect(Math.abs(session.run.launch.y - y)).toBeLessThan(1);
     // The thumb moving on from there steers, as any drag does.
-    hold(session, 30);
+    tick(session, 30);
     for (let i = 0; i < 30; i++)
       session.step(NONE, { launch: { x, y }, from: thumb, to: { x: thumb.x + 30, y: thumb.y } });
     expect(session.run.launch.x).toBeGreaterThan(x + 10);
@@ -306,7 +306,7 @@ describe('hold', () => {
   it('never resumes by itself', () => {
     const session = createQuickSession();
     session.hold();
-    hold(session, 600, UP);
+    tick(session, 600, UP);
     expect(session.phase).toBe('held');
   });
 });
@@ -314,13 +314,13 @@ describe('hold', () => {
 describe('landscape', () => {
   it('holds a running run, which stays held until portrait returns and an input arrives', () => {
     const session = createQuickSession();
-    hold(session, 10);
+    tick(session, 10);
     session.setLandscape(true);
     expect(session.phase).toBe('held');
     expect(session.resume()).toBe(false);
     expect(session.phase).toBe('held');
     session.setLandscape(false);
-    hold(session, 60);
+    tick(session, 60);
     expect(session.phase).toBe('held');
     expect(session.resume()).toBe(true);
     expect(session.phase).toBe('running');
@@ -335,7 +335,7 @@ describe('landscape', () => {
     until(session, 'sinking');
     session.setLandscape(true);
     until(session, 'report');
-    hold(session, 60);
+    tick(session, 60);
     expect(session.lockoutRemaining).toBe(0);
     expect(session.phase).toBe('report');
   });
@@ -348,7 +348,7 @@ describe('landscape', () => {
     session.setLandscape(false);
     session.start('touch');
     until(session, 'report');
-    hold(session, 60);
+    tick(session, 60);
     session.setLandscape(true);
     expect(session.again()).toBe(false);
     expect(session.phase).toBe('report');
@@ -459,7 +459,7 @@ describe('high score', () => {
   it("counts the session's own earlier runs", () => {
     const session = createQuickSession();
     until(session, 'report');
-    hold(session, 30);
+    tick(session, 30);
     session.again();
     until(session, 'report');
     // Every run here sinks at the same distance: equal, so no record.
@@ -494,7 +494,7 @@ describe('storage', () => {
     until(session, 'report');
     const metres = session.report!.distance;
     expect(session.highScore).toBe(metres);
-    hold(session, 30);
+    tick(session, 30);
     expect(session.again()).toBe(true);
     until(session, 'report');
     expect(session.highScore).toBe(metres);
