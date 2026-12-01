@@ -199,11 +199,12 @@ Decided in [What are the game flow screens and HUD?](https://github.com/JimmySti
 - **Incident report contents:** the _Cause_, the deadpan remark, distance, rank, high score with a "NEW RECORD" stamp when beaten, the Music and SFX toggles, and two actions: **Again** and **Title**. Nothing else (no close shaves, zones reached or time survived).
 - **Tight restart loop.** After a short input lockout so the report can't be skipped by accident, one tap or Space/Enter on **Again** starts a new run in place, the same way Title → Run does. Players never go back through the title screen to retry.
 - **Mute:** `M` toggles mute on desktop at any time, mid-run included. Otherwise the toggles live on the Title and Incident report.
-- **HUD:** a thin top strip that sits only over the bank columns, never over the 128 px of water.
+- **HUD:** a thin top strip that sits only over the bank columns, never over the 128 px of water. The one exception is the NEW RECORD flash (below).
   - **Left bank:** hull as 3 small lifebuoy pips.
   - **Right bank:** current distance in whole metres, no space ("1240m"), right-aligned in Galmuri7.
   - **Past 9,999 m** the "m" is dropped ("12400"), so the 26 px right-bank slot fits up to 99,999. The incident report always shows the unit.
   - No high score during the run; a one-time "NEW RECORD" flash shows when it is passed. The bottom of the screen stays clear for the thumb.
+  - **NEW RECORD exception:** the flash is too wide for a 26 px bank slot (46 px in Galmuri7), so it blinks for about 1.5 s centred in the top strip, over the water above the Reach, where the launch can never be. Playtesting at the M2 scroll speed found it not distracting. Revisit once scroll speed and obstacle density ramp up ([#88](https://github.com/JimmySting/jungle-cruise-runner/issues/88)).
 - **Rejected:** a pause feature (with its overlay, countdown resume and pause button), resuming instantly after the tab returns, ending the run when the tab is hidden, playing letterboxed in landscape, a separate tap-to-enable-sound step, a countdown before each run, a high score in the in-run HUD, a bottom HUD strip, extra stats on the report, joke distance units.
 
 Lockout and beat durations, HUD sizes and hint wording are tuned during the build, not here.

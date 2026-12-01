@@ -263,7 +263,8 @@ export class Run extends Scene {
       .bitmapText(VIEW_WIDTH, HUD_TOP, FONT, '')
       .setOrigin(1, 0)
       .setTint(PALETTE.hudText);
-    // Too wide for a bank slot, so it flashes briefly at the top edge, above the Reach.
+    // Too wide for a bank slot, so it flashes briefly at the top edge, above the Reach: the HUD's
+    // one exception to staying off the water (CONTEXT.md, Game flow and HUD).
     this.recordText = this.add
       .bitmapText(VIEW_WIDTH / 2, HUD_TOP, FONT, NEW_RECORD)
       .setOrigin(0.5, 0)
