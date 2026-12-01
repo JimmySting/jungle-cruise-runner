@@ -148,7 +148,9 @@ export type RunEvent =
   /** Close shave (GLOSSARY.md): sprites overlapped, hitboxes didn't. Once per rock per pass. */
   | { readonly type: 'closeShave' }
   /** The third hit, straight after its `hit` event: the run is sunk. `hazard` dealt it, so it is the Cause. */
-  | { readonly type: 'sunk'; readonly hazard: HazardType };
+  | { readonly type: 'sunk'; readonly hazard: HazardType }
+  /** The launch met a bank at `BUMP_MIN_SPEED` or more. Harmless; it only bounces. */
+  | { readonly type: 'bump' };
 
 export interface Run {
   /** Total river scrolled since the start, in native px. */
@@ -231,6 +233,18 @@ const rockBox = ({ x, y, width, height }: Rock, inset = 0): Box =>
   boxAround(x, y, width, height, inset);
 
 /**
+ * Slowest the launch can meet a bank, in px/s across it, and still bump. Held
+ * against a bank it touches again every few ticks at a crawl, well under this.
+ */
+export const BUMP_MIN_SPEED = 20;
+/**
+ * Seconds after a bump when the launch can't bump again. The bank bounce sends
+ * it back out, and held into the bank it comes straight back in fast enough to
+ * bump, so this keeps one meeting with a bank to one bump.
+ */
+export const BUMP_COOLDOWN = 0.4;
+
+/**
  * Clamps one axis inside [min, max]. Speed into a wall turns back out, weakened
  * by `bounce`; speed already heading away is kept, so the launch can steer off
  * a wall the current is pressing it against.
@@ -280,6 +294,8 @@ export const createRun = ({
   /** The scroll speed at the moment the sinking beat began slowing it, and seconds slowed since. */
   let sinkSpeed: number | undefined;
   let sinkElapsed = 0;
+  /** Seconds until the launch can bump a bank again. */
+  let bumpCooldown = 0;
   const river: RiverRock[] = [];
   /** The rocks as the run shows them, in `river`'s order. */
   let rocks: Rock[] = [];
@@ -447,7 +463,13 @@ export const createRun = ({
       }
       launch.x += launch.vx * TICK;
       launch.y += (launch.vy - current) * TICK;
+      const vxIn = launch.vx;
       [launch.x, launch.vx] = softWalls(launch.x, launch.vx, left, right, bankBounce);
+      bumpCooldown = countDown(bumpCooldown);
+      if (launch.vx !== vxIn && Math.abs(vxIn) >= BUMP_MIN_SPEED && bumpCooldown === 0) {
+        events.push({ type: 'bump' });
+        bumpCooldown = BUMP_COOLDOWN;
+      }
       [launch.y, launch.vy] = softWalls(launch.y, launch.vy, bottom, top, bankBounce);
       spawnRocks();
       moveRocks();

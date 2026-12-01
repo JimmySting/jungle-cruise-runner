@@ -181,6 +181,34 @@ describe('launch movement', () => {
     expect(run.launch.vx).toBeCloseTo(bounced);
   });
 
+  it.each([
+    { bank: 'right', steer: RIGHT },
+    { bank: 'left', steer: LEFT },
+  ])('bumps the $bank bank once when it meets it, not again while held against it', ({ steer }) => {
+    const run = createRun({ viewHeight: 320 });
+    let bumps = 0;
+    // 5 s holding into the bank: it gets there in about 1 s and then stays pressed against it.
+    for (let i = 0; i < 300; i++) {
+      run.step(steer);
+      bumps += run.events.filter((event) => event.type === 'bump').length;
+    }
+    expect(bumps).toBe(1);
+  });
+
+  it('never bumps the bottom wall or the top limit', () => {
+    const run = createRun({ viewHeight: 320 });
+    const types: string[] = [];
+    for (let i = 0; i < 300; i++) {
+      run.step(NONE);
+      types.push(...run.events.map((event) => event.type));
+    }
+    for (let i = 0; i < 300; i++) {
+      run.step(UP);
+      types.push(...run.events.map((event) => event.type));
+    }
+    expect(types).not.toContain('bump');
+  });
+
   it('bounces off the top limit too', () => {
     const run = createRun({ viewHeight: 320, tuning: { drag: 0, topSpeed: 60, bankBounce: 0.5 } });
     for (let i = 0; i < 600 && run.launch.y !== 260; i++) run.step(UP);
@@ -398,7 +426,8 @@ describe('rocks', () => {
     { bank: 'left', steer: LEFT, rockX: 149 },
   ])('never costs hull at the $bank bank', ({ steer, rockX }) => {
     const run = createRun({ viewHeight: 320, tuning: NO_WARMUP, spawner: oneRockAt(rockX) });
-    expect(collect(run, 1200, steer)).toEqual([]);
+    // Meeting the bank bumps it, harmlessly; nothing else happens there.
+    expect(collect(run, 1200, steer).filter((event) => event.type !== 'bump')).toEqual([]);
     expect(run.hull).toBe(3);
   });
 });

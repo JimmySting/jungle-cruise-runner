@@ -2,6 +2,7 @@ import { type GameObjects, Scene } from 'phaser';
 import { AGAIN, FORM_HEADER, FORM_NUMBER, FORM_REVISION, LABELS, STAMP } from '../../core/copy';
 import type { Report as ReportData } from '../../core/session';
 import { VIEW_WIDTH, type ViewSize } from '../../core/view';
+import { playSfx } from '../audio';
 import { PALETTE } from '../palette';
 
 /** Key of the bitmap font the Run scene loads. */
@@ -166,6 +167,8 @@ export class Report extends Scene {
           alpha: 1,
           duration: SLAM_MS,
           ease: 'Quad.easeIn',
+          // As it lands.
+          onComplete: () => playSfx('stamp'),
         });
       },
     });

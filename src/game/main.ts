@@ -3,9 +3,7 @@ import { MIN_VIEW_HEIGHT, VIEW_WIDTH } from '../core/view';
 import { cssColour, PALETTE } from './palette';
 import { Report } from './scenes/Report';
 import { Run } from './scenes/Run';
-// Nothing plays audio until M2; importing the music globs is what makes the
-// build emit the encoded tracks hashed.
-import './music';
+import { startAudio } from './audio';
 
 // Scale.NONE: the Run scene sizes the canvas itself, in whole device pixels
 // per native pixel (src/core/view.ts), on load and on every resize.
@@ -16,6 +14,8 @@ const config: Types.Core.GameConfig = {
   height: MIN_VIEW_HEIGHT,
   backgroundColor: cssColour(PALETTE.darkest),
   pixelArt: true,
+  // All audio goes through our own engine, `audio.ts` (ADR 0004).
+  audio: { noAudio: true },
   scale: {
     mode: Scale.NONE,
   },
@@ -23,4 +23,7 @@ const config: Types.Core.GameConfig = {
   scene: [Run, Report],
 };
 
-export const startGame = (parent: string): Game => new Game({ ...config, parent });
+export const startGame = (parent: string): Game => {
+  startAudio();
+  return new Game({ ...config, parent });
+};
