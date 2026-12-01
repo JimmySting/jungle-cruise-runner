@@ -246,9 +246,10 @@ describe('hold', () => {
     const launch = { ...session.run.launch };
     expect(session.hold()).toBe(true);
     expect(session.phase).toBe('held');
+    session.takeEvents();
     tick(session, 120, UP);
     expect(session.phase).toBe('held');
-    expect(session.events).toEqual([]);
+    expect(session.takeEvents()).toEqual([]);
     expect(session.run.scroll).toBe(scroll);
     expect(session.run.distance).toBe(distance);
     expect(session.run.launch).toEqual(launch);
@@ -364,6 +365,123 @@ describe('landscape', () => {
   });
 });
 
+describe('phase events', () => {
+  /** The phase events taken since the last take, as `from>to`. */
+  const phases = (session: Session): string[] =>
+    session
+      .takeEvents()
+      .flatMap((event) => (event.type === 'phase' ? [`${event.from}>${event.to}`] : []));
+
+  /** A quick session on the report with the lockout over, its events taken. */
+  const onReport = (): Session => {
+    const session = createQuickSession();
+    until(session, 'report');
+    tick(session, 30);
+    session.takeEvents();
+    return session;
+  };
+
+  it('emits one phase event per successful command', () => {
+    const session = createSession({ viewHeight: 320, tuning: QUICK, spawner: ROCKS_AHEAD });
+    expect(phases(session)).toEqual([]);
+    session.start('key');
+    expect(phases(session)).toEqual(['title>running']);
+    session.hold();
+    expect(phases(session)).toEqual(['running>held']);
+    session.resume();
+    expect(phases(session)).toEqual(['held>running']);
+
+    const again = onReport();
+    again.again();
+    expect(phases(again)).toEqual(['report>running']);
+    const title = onReport();
+    title.title();
+    expect(phases(title)).toEqual(['report>title']);
+  });
+
+  it('emits nothing for a refused command', () => {
+    const session = createQuickSession();
+    session.hold();
+    session.takeEvents();
+    expect(session.start('touch')).toBe(false);
+    expect(session.hold()).toBe(false);
+    session.setLandscape(true);
+    expect(session.resume()).toBe(false);
+    expect(phases(session)).toEqual([]);
+
+    const report = createQuickSession();
+    until(report, 'report');
+    report.takeEvents();
+    expect(report.again()).toBe(false);
+    expect(report.title()).toBe(false);
+    expect(phases(report)).toEqual([]);
+  });
+
+  it('emits running to held when landscape holds the run', () => {
+    const session = createQuickSession();
+    session.takeEvents();
+    session.setLandscape(true);
+    expect(phases(session)).toEqual(['running>held']);
+  });
+
+  it('emits running to sinking and sinking to report on the ticks they happen', () => {
+    const session = createQuickSession();
+    session.takeEvents();
+    const at: [number, string[]][] = [];
+    for (let i = 0; i < 3600 && session.phase !== 'report'; i++) {
+      const before = session.phase;
+      session.step();
+      const taken = phases(session);
+      if (taken.length > 0) at.push([i, taken]);
+      if (before !== session.phase) expect(taken).toEqual([`${before}>${session.phase}`]);
+    }
+    expect(at.map(([, taken]) => taken)).toEqual([['running>sinking'], ['sinking>report']]);
+    // A one-second beat with no hitstop is 60 ticks.
+    expect(at[1]![0] - at[0]![0]).toBe(60);
+  });
+
+  it('keeps events from several steps and commands, in order, until taken', () => {
+    const session = createQuickSession();
+    until(session, 'report');
+    const types = session.takeEvents().map((event) => event.type);
+    expect(types[0]).toBe('phase');
+    expect(types.filter((type) => type === 'hit')).toHaveLength(3);
+    expect(types).toContain('sunk');
+    expect(types.indexOf('sunk')).toBeLessThan(types.lastIndexOf('phase'));
+    expect(phases(session)).toEqual([]);
+
+    const held = createQuickSession();
+    held.hold();
+    held.resume();
+    held.hold();
+    expect(phases(held)).toEqual(['title>running', 'running>held', 'held>running', 'running>held']);
+
+    const mixed = createSession({ viewHeight: 320, tuning: QUICK, spawner: ROCKS_AHEAD });
+    /** Steps until the hull is down to `hull`. */
+    const hitTo = (hull: number) => {
+      for (let i = 0; i < 3600 && mixed.run.hull > hull; i++) mixed.step();
+    };
+    mixed.start('key');
+    hitTo(2);
+    mixed.hold();
+    tick(mixed, 5);
+    mixed.resume();
+    hitTo(1);
+    const order = mixed
+      .takeEvents()
+      .map((event) => (event.type === 'phase' ? `${event.from}>${event.to}` : event.type));
+    expect(order.filter((type) => type.includes('>'))).toEqual([
+      'title>running',
+      'running>held',
+      'held>running',
+    ]);
+    // The run's events from before the hold come before it, and those after the resume after it.
+    const hits = order.flatMap((type, i) => (type === 'hit' ? [i] : []));
+    expect(hits[0]).toBeGreaterThan(0);
+    expect(hits.at(-1)).toBeGreaterThan(order.indexOf('held>running'));
+  });
+});
+
 describe('incident report', () => {
   it('names the Cause, the remark, the final distance in whole metres and its rank', () => {
     const session = createQuickSession();
@@ -440,7 +558,7 @@ describe('high score', () => {
     const at: number[] = [];
     for (let i = 0; i < 3600 && session.phase !== 'report'; i++) {
       session.step();
-      if (session.events.some(({ type }) => type === 'newRecord')) {
+      if (session.takeEvents().some(({ type }) => type === 'newRecord')) {
         at.push(Math.floor(session.run.distance));
       }
     }

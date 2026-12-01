@@ -11,7 +11,7 @@ import {
 } from '../../core/run';
 import { NEW_RECORD } from '../../core/copy';
 import { hudDistance } from '../../core/hud';
-import { createSession, type Phase, type Session, type SessionEvent } from '../../core/session';
+import { createSession, type Phase, type Session } from '../../core/session';
 import { formatToggle } from '../../core/storage';
 import { clientToView, type Point, sizeView, VIEW_WIDTH, type ViewSize } from '../../core/view';
 import fontImage from '../../assets/fonts/galmuri7/galmuri7.png?url';
@@ -158,10 +158,6 @@ type SteerKeys = Record<
  */
 export class Run extends Scene {
   private session!: Session;
-  /** The session's run as of the last frame; a different one means Again started a new run. */
-  private shownRun: RunState | undefined;
-  /** The session's phase as of the last frame. */
-  private shownPhase: Phase | undefined;
   private view!: ViewSize;
   /** Seconds of real time not yet stepped. */
   private pending = 0;
@@ -194,7 +190,7 @@ export class Run extends Scene {
   private hintText!: GameObjects.BitmapText;
   /** Scene-clock time the NEW RECORD flash ends at. */
   private recordUntil = 0;
-  /** When the title last opened, on the page's clock (`performance.now()`), as key events stamp their time. */
+  /** When the report last went to the title, on the page's clock (`performance.now()`), as key events stamp their time. */
   private titleOpenedAt = 0;
   private keys!: SteerKeys;
   private bobbed = false;
@@ -304,15 +300,13 @@ export class Run extends Scene {
       seed: SEED,
       storage: browserStorage(),
     });
-    this.shownRun = this.run;
-    this.shownPhase = undefined;
+    this.enter(undefined, this.session.phase);
     this.shownMix = '';
     this.showMix();
     // Landscape means a touch screen wider than tall; a desktop window never checks orientation.
     const coarse = window.matchMedia(COARSE_POINTER);
     const checkLandscape = () => {
       this.session.setLandscape(coarse.matches && window.innerWidth > window.innerHeight);
-      this.showPhase();
     };
     checkLandscape();
     coarse.addEventListener('change', checkLandscape);
@@ -364,7 +358,7 @@ export class Run extends Scene {
       if (this.session.phase === 'title' && this.onTitleToggle(event)) return;
       // The first tap on the title starts the run in place, and goes on to steer it;
       // the tap that ends a hold resumes the run and steers it the same way.
-      if (this.session.start('touch') || this.session.resume()) this.showPhase();
+      if (!this.session.start('touch')) this.session.resume();
       // Steering is for the run alone; a press on the report never carries over into the next one.
       if (this.session.phase !== 'running') return;
       const at = { x: event.clientX, y: event.clientY };
@@ -382,7 +376,7 @@ export class Run extends Scene {
     // or a pointer released outside the window would leave it stuck.
     const lookAway = () => {
       this.touch = undefined;
-      if (this.session.hold()) this.showPhase();
+      this.session.hold();
     };
     const onVisibility = () => {
       if (document.hidden) lookAway();
@@ -400,7 +394,7 @@ export class Run extends Scene {
       // Phaser handles keys as they arrive, before this listener: the Esc or Enter
       // that took the report to the title has opened it by now, but must not start a run too.
       if (event.timeStamp < this.titleOpenedAt) return;
-      if (this.session.start('key') || this.session.resume()) this.showPhase();
+      if (!this.session.start('key')) this.session.resume();
     };
     window.addEventListener('keydown', onKey);
     window.addEventListener('pointerdown', onDown);
@@ -436,25 +430,24 @@ export class Run extends Scene {
     const drag = this.readDrag();
     const startY = this.run.launch.y;
     let steps = 0;
-    // Several steps can run in one frame; every one's events count.
-    const events: SessionEvent[] = [];
     while (this.pending >= TICK) {
       this.session.step(steer, drag);
-      events.push(...this.session.events);
       this.pending -= TICK;
       steps++;
     }
     if (steps > 0) this.climbing = (this.run.launch.y - startY) / (steps * TICK) > BOB_HOLD_CLIMB;
-    for (const event of events) {
+    // Every step's events and every command's since the last frame, in order.
+    for (const event of this.session.takeEvents()) {
       // Every hit sounds, the third included.
       if (event.type === 'hit') {
         this.showHit(event);
         playSfx('hit');
       } else if (event.type === 'bump') playSfx('bump');
-      if (event.type === 'newRecord') this.recordUntil = this.time.now + RECORD_FLASH_MS;
+      else if (event.type === 'newRecord') this.recordUntil = this.time.now + RECORD_FLASH_MS;
+      else if (event.type === 'phase') this.enter(event.from, event.to);
     }
+    if (this.session.phase === 'sinking') fadeMusic(1 - this.session.sinking);
     this.showMix();
-    this.showPhase();
     this.movePoppedPips(Math.min(delta / 1000, MAX_FRAME_S));
     this.shake();
     this.drawRiver();
@@ -466,28 +459,23 @@ export class Run extends Scene {
   }
 
   /**
-   * Follows the session's phase: mirrors it into `data-phase` on the game
-   * container (a stable hook for the smoke test, in every build), opens the
-   * title or the incident report over the river, and tidies up after a new run.
-   * The run loop plays from the top through each run, fades out over the
-   * sinking beat and is silent on the title and the report.
+   * Shows a phase change (`from` is nothing at boot): mirrors the phase into
+   * `data-phase` on the game container (a stable hook for the smoke test, in
+   * every build), opens the title or the incident report over the river, and
+   * tidies up after a new run. The run loop plays from the top through each
+   * run (not on resume) and is silent on the report; `update` fades it over the sinking beat.
    */
-  private showPhase(): void {
-    if (this.run !== this.shownRun) this.startedNewRun();
-    const { phase } = this.session;
-    if (phase === 'sinking') fadeMusic(1 - this.session.sinking);
-    if (phase === this.shownPhase) return;
-    const resumed = this.shownPhase === 'held';
-    this.shownPhase = phase;
+  private enter(from: Phase | undefined, phase: Phase): void {
+    if (from === 'report') this.startedNewRun();
     this.game.canvas.parentElement?.setAttribute('data-phase', phase);
     this.bubbles.emitting = phase === 'sinking';
     // A hold never restarts the music: it plays on through a focus loss, and the page's own
     // suspend pauses it while hidden.
-    if (phase === 'running' && !resumed) playMusic(RUN_MUSIC);
+    if (phase === 'running' && from !== 'held') playMusic(RUN_MUSIC);
     // A thumb down when landscape held the run steers no more; the next tap resumes and steers.
-    if (phase === 'held') this.touch = undefined;
+    // Unless a resume already followed it, whose touch-down steers.
+    if (phase === 'held' && this.session.phase === 'held') this.touch = undefined;
     if (phase === 'title') {
-      this.titleOpenedAt = performance.now();
       const data: TitleSceneData = {
         highScore: this.session.highScore,
         view: () => this.view,
@@ -503,14 +491,12 @@ export class Run extends Scene {
         view: () => this.view,
         lockoutRemaining: () => this.session.lockoutRemaining,
         again: () => {
-          if (!this.session.again()) return;
-          playSfx('blip');
-          this.showPhase();
+          if (this.session.again()) playSfx('blip');
         },
         title: () => {
           if (!this.session.title()) return;
+          this.titleOpenedAt = performance.now();
           playSfx('blip');
-          this.showPhase();
         },
         audio: this.audioControls(),
       };
@@ -566,7 +552,6 @@ export class Run extends Scene {
 
   /** Again or Title: the report goes, and the new run starts with none of the last one's looks. */
   private startedNewRun(): void {
-    this.shownRun = this.run;
     this.scene.stop('Report');
     this.touch = undefined;
     this.poppedPips = [];
