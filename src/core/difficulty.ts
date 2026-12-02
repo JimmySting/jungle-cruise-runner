@@ -22,6 +22,7 @@ const MIX: Readonly<Record<ObstacleType, { unlock: keyof Tuning; weight: keyof T
   snag: { unlock: 'snagUnlock', weight: 'snagWeight' },
   log: { unlock: 'logUnlock', weight: 'logWeight' },
   hippo: { unlock: 'hippoUnlock', weight: 'hippoWeight' },
+  duck: { unlock: 'duckUnlock', weight: 'duckWeight' },
   croc: { unlock: 'crocUnlock', weight: 'crocWeight' },
 };
 

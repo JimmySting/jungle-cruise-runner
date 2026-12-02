@@ -18,7 +18,15 @@ import {
   type Tuning,
 } from './run';
 import { type Bank, createPlanner, crocX, type Planner } from './planner';
-import { crocRows, hippoRows, logRows, NO_ROCKS, rowsAt, snagRows } from './stub-planners';
+import {
+  crocRows,
+  duckRows,
+  hippoRows,
+  logRows,
+  NO_ROCKS,
+  rowsAt,
+  snagRows,
+} from './stub-planners';
 import { VIEW_WIDTH } from './view';
 import { CAUSES } from './copy';
 
@@ -893,6 +901,60 @@ describe('logs', () => {
     const sunk = events.find((event) => event.type === 'sunk');
     expect(sunk).toEqual({ type: 'sunk', hazard: 'log' });
     expect(CAUSES.log).toBe('Floating Timber (Unlicensed)');
+  });
+});
+
+describe('the rubber duck', () => {
+  // 60 px/s scroll, ducks drifting 20 px/s on top.
+  const tuning = { ...NO_WARMUP, ...steady(60), duckDrift: 20 };
+  /** A run with one duck at `x` sliding `slide` px/s, stepped until the duck has spawned. */
+  const oneDuck = (x: number, slide = 0) => {
+    const run = createRun({ viewHeight: 320, tuning, planner: duckRows(x, 100_000, slide) });
+    while (run.obstacles.length === 0) run.step();
+    return run;
+  };
+  /** The one obstacle on the river. */
+  const duck = (run: Run) => run.obstacles[0]!;
+
+  it('comes down the river faster than it scrolls, at the drift speed on top', () => {
+    const run = oneDuck(40);
+    const { y } = duck(run);
+    hold(run, NONE, 60);
+    // One second: 60 px of scroll plus 20 px of drift.
+    expect(y - duck(run).y).toBeCloseTo(80);
+  });
+
+  it('slides at its slide speed without turning', () => {
+    const run = oneDuck(90, -8);
+    const { x } = duck(run);
+    hold(run, NONE, 60);
+    expect(duck(run).x - x).toBeCloseTo(-8);
+    expect(duck(run).angle).toBe(0);
+  });
+
+  it("is a hazard about the launch's size", () => {
+    const { kind, width, height } = duck(oneDuck(90));
+    expect(kind).toBe('hazard');
+    expect(width).toBe(LAUNCH_WIDTH);
+    expect(Math.abs(height - LAUNCH_HEIGHT)).toBeLessThanOrEqual(4);
+  });
+
+  it('hits once, then is spent', () => {
+    const run = untilHit(oneDuck(90));
+    expect(duck(run).spent).toBe(true);
+    expect(collect(run, 600)).toEqual([]);
+    expect(run.hull).toBe(2);
+  });
+
+  it('names itself as the hazard that sank the launch, the Waterfowl, Inflatable', () => {
+    const run = createRun({
+      viewHeight: 320,
+      tuning: { ...tuning, hitstopDuration: 0, graceDuration: 0 },
+      planner: duckRows(90, 4),
+    });
+    const sunk = collect(run, 1200).find((event) => event.type === 'sunk');
+    expect(sunk).toEqual({ type: 'sunk', hazard: 'duck' });
+    expect(CAUSES.duck).toBe('Waterfowl, Inflatable');
   });
 });
 

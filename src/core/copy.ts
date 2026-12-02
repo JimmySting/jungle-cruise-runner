@@ -16,6 +16,7 @@ export const CAUSES: Readonly<Record<HazardType, string>> = {
   snag: 'Arboreal Obstruction',
   log: 'Floating Timber (Unlicensed)',
   hippo: 'Hippopotamus (Disgruntled)',
+  duck: 'Waterfowl, Inflatable',
   croc: 'Reptile, Crossing',
 };
 

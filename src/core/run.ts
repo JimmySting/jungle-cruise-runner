@@ -46,14 +46,17 @@ interface DriftKeys {
   readonly speed: keyof Tuning;
   /** The most its sideways slide can be. */
   readonly slide: keyof Tuning;
-  /** Its spin speed. */
-  readonly spin: keyof Tuning;
+  /** Its spin speed; none for a type that never turns. */
+  readonly spin?: keyof Tuning;
 }
 
 /** A hippo's sprite size in native px, surfaced or as bubbles. */
 export const HIPPO_WIDTH = 24;
 export const HIPPO_HEIGHT = 16;
 
+/** The rubber duck's sprite size in native px, seen from above: about the launch's. */
+export const DUCK_WIDTH = 16;
+export const DUCK_HEIGHT = 20;
 /** A crocodile's sprite size in native px, waiting or crossing, drawn crossing rightward. */
 export const CROC_WIDTH = 32;
 export const CROC_HEIGHT = 16;
@@ -73,6 +76,7 @@ export interface ObstacleSpec {
     | 'snagHitboxInset'
     | 'logHitboxInset'
     | 'hippoHitboxInset'
+    | 'duckHitboxInset'
     | 'crocHitboxInset';
   /** How it drifts, for a drifting type; a static one is fixed to the river. */
   readonly drift?: DriftKeys;
@@ -104,6 +108,13 @@ export const OBSTACLE_TYPES: Readonly<Record<ObstacleType, ObstacleSpec>> = {
     height: HIPPO_HEIGHT,
     hitboxInset: 'hippoHitboxInset',
     reactive: true,
+  },
+  duck: {
+    kind: 'hazard',
+    width: DUCK_WIDTH,
+    height: DUCK_HEIGHT,
+    hitboxInset: 'duckHitboxInset',
+    drift: { speed: 'duckDrift', slide: 'duckSlide' },
   },
   croc: {
     kind: 'hazard',
@@ -172,6 +183,14 @@ export interface Tuning {
   hippoUnlock: number;
   /** Mix: the hippo's base weight, relative to other obstacle types. */
   hippoWeight: number;
+  /** Mix: distance in metres from which the rubber duck can appear; 0 is from the start, at full weight. */
+  duckUnlock: number;
+  /** Mix: the duck's base weight, relative to other obstacle types; low, since it's the gag obstacle. */
+  duckWeight: number;
+  /** The duck's drift speed (GLOSSARY.md): how much faster than the scroll it comes down the river, in px/s. */
+  duckDrift: number;
+  /** Most the duck's sideways slide can be, either way, in px/s. */
+  duckSlide: number;
   /** Mix: distance in metres from which crocodiles can appear; 0 is from the start, at full weight. */
   crocUnlock: number;
   /** Mix: the crocodile's base weight, relative to other obstacle types. */
@@ -222,6 +241,8 @@ export interface Tuning {
    * covers the whole river from any spot.
    */
   hippoLineUpWidth: number;
+  /** How far the duck's hitbox sits inside its 16×20 sprite on every side, in px. */
+  duckHitboxInset: number;
   /** How far a crocodile's hitbox sits inside its 32×16 sprite on every side, in px. */
   crocHitboxInset: number;
   /**
@@ -269,6 +290,10 @@ export const DEFAULT_TUNING: Readonly<Tuning> = {
   logSpin: 1,
   hippoUnlock: 1500,
   hippoWeight: 0.5,
+  duckUnlock: 1200,
+  duckWeight: 0.1,
+  duckDrift: 30,
+  duckSlide: 8,
   crocUnlock: 1800,
   crocWeight: 0.5,
   crocSpeed: 50,
@@ -288,6 +313,7 @@ export const DEFAULT_TUNING: Readonly<Tuning> = {
   hippoHitboxInset: 4,
   hippoTellDistance: 72,
   hippoLineUpWidth: 48,
+  duckHitboxInset: 3,
   crocHitboxInset: 4,
   rowGapMin: 40,
   warmupDuration: 1.5,
@@ -582,7 +608,7 @@ export const createRun = ({
       if (drift) {
         entry.drifted += feel[drift.speed] * TICK;
         obstacle.x += entry.slide * TICK;
-        obstacle.angle += (entry.slide < 0 ? -1 : 1) * feel[drift.spin] * TICK;
+        if (drift.spin) obstacle.angle += (entry.slide < 0 ? -1 : 1) * feel[drift.spin] * TICK;
       }
       obstacle.y = entry.riverY - entry.drifted - scroll;
       // Crossing goes by where its row is in the view, never by the launch; it carries on off the far side.
