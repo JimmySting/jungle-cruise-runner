@@ -4,11 +4,13 @@ import {
   BANK_WIDTH,
   DEFAULT_TUNING,
   LAUNCH_WIDTH,
+  LOG_SIZE,
   OBSTACLE_TYPES,
   PX_PER_METRE,
+  ROW_HEIGHT,
   type Tuning,
 } from './run';
-import { VIEW_WIDTH } from './view';
+import { MAX_VIEW_HEIGHT, VIEW_WIDTH } from './view';
 
 /** Seeds every many-seed test runs over. */
 const SEEDS = Array.from({ length: 200 }, (_, i) => i);
@@ -49,6 +51,23 @@ const widestWayThrough = ({ placements }: Stretch): number => {
   return Math.max(widest, VIEW_WIDTH - BANK_WIDTH - open);
 };
 
+/** Default tuning with logs kept off the river. */
+const NO_LOGS: Tuning = { ...DEFAULT_TUNING, logWeight: 0 };
+
+/** A steady 100 px/s river with logs as common as rocks from the start, drifting 40 px/s and sliding up to 12 px/s. */
+const LOGS: Tuning = {
+  ...DEFAULT_TUNING,
+  startSpeed: 100,
+  speedCap: 100,
+  speedRamp: 0,
+  densityRamp: 0,
+  mixRamp: 0,
+  logUnlock: 0,
+  logWeight: 1,
+  logDrift: 40,
+  logSlide: 12,
+};
+
 describe('planner', () => {
   it.each(SEEDS.slice(0, 20))('opens with the breather, seed %i', (seed) => {
     const [first] = river(seed, 1);
@@ -61,7 +80,7 @@ describe('planner', () => {
 
   it('keeps every placement inside its own stretch, so stretches never overlap', () => {
     for (const seed of SEEDS) {
-      for (const { length, placements } of river(seed)) {
+      for (const { length, placements } of river(seed, 30, LOGS)) {
         expect(length).toBeGreaterThan(0);
         // The whole sprite inside the stretch.
         for (const { type, y } of placements) {
@@ -76,7 +95,7 @@ describe('planner', () => {
   it('follows the breather with filler, each leaving a way through wider than the launch', () => {
     const wayThrough = LAUNCH_WIDTH + DEFAULT_TUNING.wayThroughMargin;
     for (const seed of SEEDS) {
-      const [, ...rest] = river(seed);
+      const [, ...rest] = river(seed, 30, NO_LOGS);
       for (const stretch of rest) {
         expect(stretch.kind).toBe('filler');
         expect(stretch.placements.length).toBeGreaterThan(0);
@@ -89,15 +108,15 @@ describe('planner', () => {
     const wayThroughMargin = 60;
     const tuning = { ...DEFAULT_TUNING, wayThroughMargin };
     for (const seed of SEEDS) {
-      for (const stretch of river(seed, 30, tuning)) {
+      for (const stretch of river(seed, 30, { ...tuning, logWeight: 0 })) {
         expect(widestWayThrough(stretch)).toBeGreaterThanOrEqual(LAUNCH_WIDTH + wayThroughMargin);
       }
     }
   });
 
   describe('snags', () => {
-    /** Snags and rocks at equal weight from the start. */
-    const mixed: Tuning = { ...DEFAULT_TUNING, snagUnlock: 0, snagWeight: 1 };
+    /** Snags and rocks at equal weight from the start, and no logs. */
+    const mixed: Tuning = { ...DEFAULT_TUNING, snagUnlock: 0, snagWeight: 1, logWeight: 0 };
 
     it('sits every snag on a bank, both banks used', () => {
       const tuning = { ...mixed, rockWeight: 0 };
@@ -201,6 +220,67 @@ describe('planner', () => {
       }
       // And once unlocked, rocks do come.
       expect(densityOf(SEEDS.flatMap((seed) => river(seed, 2, tuning, 1000)))).toBeGreaterThan(6);
+    });
+  });
+
+  describe('lone moving hazards', () => {
+    /** Every lone moving hazard stretch over many seeds, with the stretch before it. */
+    const lones = SEEDS.flatMap((seed) =>
+      river(seed, 30, LOGS).flatMap((stretch, i, all) =>
+        stretch.kind === 'loneMovingHazard' ? [{ stretch, before: all[i - 1]! }] : [],
+      ),
+    );
+    /**
+     * Seconds a log is in view on the tallest view: from the spawn line until
+     * fully below the view (428 px), at the scroll plus drift speed (140 px/s).
+     */
+    const inView =
+      (MAX_VIEW_HEIGHT + ROW_HEIGHT + LOG_SIZE / 2) / (LOGS.startSpeed + LOGS.logDrift);
+    const halfLog = LOG_SIZE / 2;
+
+    it('come up, alongside filler', () => {
+      expect(lones.length).toBeGreaterThan(100);
+      expect(lones.some(({ before }) => before.kind === 'filler')).toBe(true);
+    });
+
+    it('hold one log and nothing else', () => {
+      for (const { stretch } of lones) {
+        expect(stretch.placements).toEqual([expect.objectContaining({ type: 'log' })]);
+      }
+    });
+
+    it('keep clear water below the log for all it gains on the river while in view', () => {
+      // The drift speed for the time in view: 122.3 px.
+      for (const { stretch } of lones) {
+        const [log] = stretch.placements;
+        expect(log!.y - halfLog).toBeGreaterThanOrEqual(LOGS.logDrift * inView - 1e-9);
+      }
+    });
+
+    it('slide the log at most the tuned slide, and keep it on the water while in view', () => {
+      const slides = lones.map(({ stretch }) => stretch.placements[0]!.slide ?? 0);
+      expect(Math.max(...slides.map(Math.abs))).toBeLessThanOrEqual(12);
+      expect(slides.some((slide) => slide > 6) && slides.some((slide) => slide < -6)).toBe(true);
+      for (const { stretch } of lones) {
+        const { x, slide = 0 } = stretch.placements[0]!;
+        for (const at of [x, x + slide * inView]) {
+          expect(at - halfLog).toBeGreaterThanOrEqual(BANK_WIDTH);
+          expect(at + halfLog).toBeLessThanOrEqual(VIEW_WIDTH - BANK_WIDTH);
+        }
+      }
+    });
+
+    it('never come before their unlock distance', () => {
+      const tuning = { ...LOGS, logUnlock: 500 };
+      for (const seed of SEEDS) {
+        let distance = 0;
+        const planner = createPlanner(seed);
+        while (distance < 500) {
+          const stretch = planner.next(tuning, distance);
+          expect(stretch.placements.every(({ type }) => type !== 'log')).toBe(true);
+          distance += stretch.length / PX_PER_METRE;
+        }
+      }
     });
   });
 });

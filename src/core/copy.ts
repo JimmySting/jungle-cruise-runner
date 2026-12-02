@@ -14,6 +14,7 @@ export const FORM_REVISION = 'REV. 3';
 export const CAUSES: Readonly<Record<HazardType, string>> = {
   rock: 'Unscheduled Geological Contact',
   snag: 'Arboreal Obstruction',
+  log: 'Floating Timber (Unlicensed)',
 };
 
 /** The field labels on the incident report; `highScore` also labels it on the title screen. */

@@ -22,6 +22,7 @@
 - **Behavior class**: how an obstacle moves — static, drifting, patrolling, or reactive.
 - **Static**: fixed to the riverbed; scrolls with the river.
 - **Drifting**: carried by the current, moving down-screen faster than the river scrolls.
+- **Drift speed**: how much faster than the scroll a drifting obstacle comes down the river. Not the launch's **drift**.
 - **Patrolling**: moves on its own path regardless of the launch.
 - **Reactive**: responds to the launch's nearness or position.
 - **Tell**: the visible warning an obstacle gives before it can deal damage.

@@ -2,6 +2,7 @@ import { type GameObjects, type Input, Scene, TintModes } from 'phaser';
 import {
   BANK_WIDTH,
   type Drag,
+  type Obstacle,
   START_HULL,
   type Steer,
   TICK,
@@ -32,6 +33,10 @@ const LAUNCH_FRAME = 'launch/0';
 const SNAG_FRAME = 'snag/0';
 /** A spent snag's hit reaction: its tip snaps off, leaving this many native px from the roots. */
 const SNAG_SNAPPED_WIDTH = 30;
+/** The log's one frame in the atlas, drawn level; the run's angle turns it. */
+const LOG_FRAME = 'log/0';
+/** Hit reaction: a spent log spins away like a propeller, this many radians per second on top of its own spin. */
+const LOG_PROPELLER_SPIN = 14;
 /** Key of the HUD's bitmap font. */
 const FONT = 'galmuri7';
 
@@ -165,6 +170,10 @@ export class Run extends Scene {
   /** Snag sprites, kept under the launch; one image per snag on the river, reused frame to frame. */
   private snagLayer!: GameObjects.Layer;
   private snags: GameObjects.Image[] = [];
+  /** The log sprites, above the rocks and snags and below the launch. */
+  private logLayer!: GameObjects.Layer;
+  /** One sprite per log on the river, with the extra turn its hit reaction has spun it, in radians. */
+  private logs = new Map<Obstacle, { image: GameObjects.Image; propeller: number }>();
   private hud!: GameObjects.Graphics;
   private launch!: GameObjects.Image;
   /** Grey-box damage state drawn over the launch: the patch, then dents. */
@@ -236,6 +245,8 @@ export class Run extends Scene {
     this.obstacles = this.add.graphics();
     this.snagLayer = this.add.layer();
     this.snags = [];
+    this.logLayer = this.add.layer();
+    this.logs = new Map();
     const stack = (tint: number, frequency: number, scale: number, lifespan: number) =>
       this.add.particles(0, 0, PIXEL, {
         emitting: false,
@@ -446,6 +457,7 @@ export class Run extends Scene {
     this.shake();
     this.drawRiver();
     this.drawObstacles();
+    this.drawLogs(Math.min(delta / 1000, MAX_FRAME_S));
     this.placeLaunch();
     this.showDistance();
     this.drawHull();
@@ -706,13 +718,14 @@ export class Run extends Scene {
   /**
    * Obstacles at whole native pixels. Rocks are grey-box rects, spent ones
    * darker with a crack across; snags are sprites, spent ones darker with
-   * their tip snapped off.
+   * their tip snapped off. Logs are `drawLogs`'.
    */
   private drawObstacles(): void {
     const { viewHeight } = this.view;
     const g = this.obstacles.clear();
     let snags = 0;
     for (const { type, x, y, width, height, spent } of this.run.obstacles) {
+      if (type === 'log') continue;
       const left = Math.round(x - width / 2);
       const top = viewHeight - Math.round(y + height / 2);
       if (type === 'snag') {
@@ -749,6 +762,36 @@ export class Run extends Scene {
     const roots = rightBank ? image.width - SNAG_SNAPPED_WIDTH : 0;
     if (spent) image.setTint(PALETTE.spentRock).setCrop(roots, 0, SNAG_SNAPPED_WIDTH, image.height);
     else image.clearTint().setCrop();
+  }
+
+  /**
+   * The logs at the run's positions and angles, each turned further by its hit
+   * reaction once spent: a propeller spin, purely visual. `seconds` is the frame's
+   * real time, so the spin carries on through the sinking beat and hitstop alike.
+   */
+  private drawLogs(seconds: number): void {
+    const { viewHeight } = this.view;
+    const onRiver = new Set<Obstacle>();
+    for (const obstacle of this.run.obstacles) {
+      if (obstacle.type !== 'log') continue;
+      onRiver.add(obstacle);
+      let log = this.logs.get(obstacle);
+      if (!log) {
+        log = { image: this.add.image(0, 0, ATLAS, LOG_FRAME), propeller: 0 };
+        this.logLayer.add(log.image);
+        this.logs.set(obstacle, log);
+      }
+      if (obstacle.spent) log.propeller += LOG_PROPELLER_SPIN * seconds;
+      log.image
+        .setPosition(Math.round(obstacle.x), viewHeight - Math.round(obstacle.y))
+        .setRotation(obstacle.angle + log.propeller);
+    }
+    // Logs gone below the view, or from a run that ended.
+    for (const [obstacle, { image }] of this.logs) {
+      if (onRiver.has(obstacle)) continue;
+      image.destroy();
+      this.logs.delete(obstacle);
+    }
   }
 
   /** One lifebuoy pip per point of hull, in the left-bank slot of the HUD strip, lost ones dark. */
