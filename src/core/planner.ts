@@ -116,7 +116,7 @@ export const createPlanner = (seed: number): Planner => {
       ? last.top + Math.max(0, tuning.nuisanceGap)
       : -Infinity;
   /** Records `type`, its sprite starting `bottom` px up the stretch being laid out, as the last obstacle placed. */
-  const placed = (type: ObstacleType, bottom: number) => {
+  const recordLast = (type: ObstacleType, bottom: number) => {
     const { kind, height } = OBSTACLE_TYPES[type];
     last = { kind, top: bottom + height };
   };
@@ -131,7 +131,7 @@ export const createPlanner = (seed: number): Planner => {
     const { height } = OBSTACLE_TYPES[type];
     const bank: Bank = random() < 0.5 ? 'left' : 'right';
     const bottom = Math.max(0, lowestFor(type, tuning));
-    placed(type, bottom);
+    recordLast(type, bottom);
     return {
       kind: 'loneMovingHazard',
       length: bottom + height + Math.max(0, tuning.rowGapMin),
@@ -141,7 +141,8 @@ export const createPlanner = (seed: number): Planner => {
 
   /**
    * A lone drifting hazard: `type` alone at the stretch's top, with clear water
-   * below it for all it drifts down the river while in view, and a slide that
+   * below it for all it drifts down the river while in view (on top of the
+   * nuisance gap above the last obstacle, if that one is a nuisance), and a slide that
    * keeps it on the water that long. Both take the tallest view, and the
    * curve's speed at the distance scrolled when the stretch's bottom edge
    * reaches that view's spawn line: the log spawns later, at that speed or faster.
@@ -158,14 +159,15 @@ export const createPlanner = (seed: number): Planner => {
     const scrolled = Math.max(0, distance - spawnLine / PX_PER_METRE);
     const inView =
       speed > 0 ? pathLength / (difficultyAt(scrolled, tuning).scrollSpeed + speed) : 0;
-    const clearWater = Math.max(speed * inView, lowestFor(type, tuning));
+    // On top of the nuisance gap, so drifting down the river never brings it closer than that.
+    const clearWater = speed * inView + Math.max(0, lowestFor(type, tuning));
     const slide = between(-slideMax, slideMax);
     const sideways = slide * inView;
     const x = between(
       BANK_WIDTH + width / 2 + Math.max(0, -sideways),
       VIEW_WIDTH - BANK_WIDTH - width / 2 - Math.max(0, sideways),
     );
-    placed(type, clearWater);
+    recordLast(type, clearWater);
     return {
       kind: 'loneMovingHazard',
       length: clearWater + height,
@@ -230,7 +232,7 @@ export const createPlanner = (seed: number): Planner => {
         // Pushed up the river if it would come too close to the last obstacle.
         length = Math.max(length, lowestFor(type, tuning));
         placements.push({ type, x, y: length + OBSTACLE_TYPES[type].height / 2 });
-        placed(type, length);
+        recordLast(type, length);
       }
       length += pitch;
     } while (length + minPitch <= fillerLength * PX_PER_METRE);

@@ -252,25 +252,39 @@ describe('planner', () => {
   });
 
   describe('whirlpools', () => {
-    /** Whirlpools as common as rocks from the start, among every hazard type. */
+    /** Whirlpools as common as rocks from the start, among every hazard type, on a steady 100 px/s river. */
     const whirlpools: Tuning = {
       ...DEFAULT_TUNING,
+      startSpeed: 100,
+      speedCap: 100,
+      speedRamp: 0,
+      densityRamp: 0,
       mixRamp: 0,
       ...Object.fromEntries(
-        (['rock', 'snag', 'log', 'hippo', 'duck', 'croc', 'whirlpool'] as const).flatMap((type) => [
+        Object.keys(OBSTACLE_TYPES).flatMap((type) => [
           [`${type}Unlock`, 0],
           [`${type}Weight`, 1],
         ]),
       ),
     };
-    /** Every placement's sprite, laid end to end up the river, `bottom` and `top` in px from the river's start. */
+    /**
+     * Every placement's sprite, laid end to end up the river, `bottom` and `top`
+     * in px from the river's start. A drifting one's reaches down by all it
+     * gains on the river while in view on the tallest view: from the spawn line
+     * until fully below the view, at the scroll plus its drift speed.
+     */
     const sprites = (seed: number) => {
       let start = 0;
       return river(seed, 40, whirlpools).flatMap(({ length, placements }) => {
         const boxes = placements.map(({ type, x, y }) => {
-          const { kind, width, height } = OBSTACLE_TYPES[type];
-          const bottom = start + y - height / 2;
-          return { kind, left: x - width / 2, right: x + width / 2, bottom, top: bottom + height };
+          const { kind, width, height, drift } = OBSTACLE_TYPES[type];
+          const top = start + y + height / 2;
+          const drifts = drift
+            ? (whirlpools[drift.speed] * (MAX_VIEW_HEIGHT + ROW_HEIGHT + height / 2)) /
+              (whirlpools.startSpeed + whirlpools[drift.speed])
+            : 0;
+          const bottom = top - height - drifts;
+          return { kind, left: x - width / 2, right: x + width / 2, bottom, top };
         });
         start += length;
         return boxes;

@@ -74,7 +74,7 @@ export interface ObstacleSpec {
   /** Sprite size, in native px. */
   readonly width: number;
   readonly height: number;
-  /** The tuning key holding how far its hitbox sits inside its sprite on every side, in px. */
+  /** The tuning key holding how far its hitbox sits inside its sprite on every side, in px. A nuisance's hitbox never hits: it is the area it acts on the launch from. */
   readonly hitboxInset:
     | 'rockHitboxInset'
     | 'snagHitboxInset'
@@ -275,7 +275,7 @@ export interface Tuning {
   duckHitboxInset: number;
   /** How far a crocodile's hitbox sits inside its 32×16 sprite on every side, in px. */
   crocHitboxInset: number;
-  /** How far the area a whirlpool pulls from sits inside its 24×16 sprite on every side, in px. */
+  /** How far a whirlpool's hitbox, the area it pulls the launch from, sits inside its 24×16 sprite on every side, in px. */
   whirlpoolHitboxInset: number;
   /**
    * Shortest clear water between one filler row's obstacle and the next, in px,

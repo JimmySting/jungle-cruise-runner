@@ -68,7 +68,7 @@ const SLIDERS: readonly Slider[] = [
   { key: 'hippoLineUpWidth', label: 'Hippo line-up width (px)', min: 0, max: 360, step: 4 },
   { key: 'duckHitboxInset', label: 'Duck hitbox inset (px)', min: 0, max: 8, step: 0.5 },
   { key: 'crocHitboxInset', label: 'Croc hitbox inset (px)', min: 0, max: 8, step: 0.5 },
-  { key: 'whirlpoolHitboxInset', label: 'Whirlpool pull inset (px)', min: 0, max: 8, step: 0.5 },
+  { key: 'whirlpoolHitboxInset', label: 'Whirlpool hitbox inset (px)', min: 0, max: 8, step: 0.5 },
   { key: 'rowGapMin', label: 'Row gap min (px)', min: 0, max: 300, step: 2 },
   { key: 'warmupDuration', label: 'Warm-up duration (s)', min: 0, max: 6, step: 0.1 },
   { key: 'breatherLength', label: 'Opener breather (m)', min: 0, max: 200, step: 1 },
