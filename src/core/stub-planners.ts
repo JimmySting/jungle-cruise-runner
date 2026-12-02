@@ -47,3 +47,6 @@ export const whirlpoolRows = (x: number, gap: number): Planner => rows('whirlpoo
 
 /** One patch of reeds at `x` per stretch, with `gap` px of clear water above it. */
 export const reedsRows = (x: number, gap: number): Planner => rows('reeds', x, gap);
+
+/** One eddy at `x` per stretch, with `gap` px of clear water above it. */
+export const eddyRows = (x: number, gap: number): Planner => rows('eddy', x, gap);

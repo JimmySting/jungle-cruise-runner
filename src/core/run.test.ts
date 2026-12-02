@@ -24,6 +24,7 @@ import { type Bank, createPlanner, crocX, type Planner } from './planner';
 import {
   crocRows,
   duckRows,
+  eddyRows,
   hippoRows,
   logRows,
   NO_ROCKS,
@@ -1138,6 +1139,89 @@ describe('reeds', () => {
     }
     expect(seen).toBe(true);
     expect(pushRight(run)).toBeCloseTo(open());
+  });
+});
+
+describe('eddies', () => {
+  // 60 px/s scroll; the launch sits still at x 90, the river's middle, unless something moves it.
+  const tuning = { ...NO_WARMUP, ...steady(60), current: 0 };
+  /** A run with one eddy at `x`, stepped until it has gone fully below the view; with every event on the way. */
+  const pastOne = (x: number) => {
+    const run = createRun({ viewHeight: 320, tuning, planner: eddyRows(x, 100_000) });
+    const events: RunEvent[] = [];
+    let seen = false;
+    for (let i = 0; i < 1200 && !(seen && run.obstacles.length === 0); i++) {
+      run.step();
+      seen ||= run.obstacles.length > 0;
+      events.push(...run.events);
+    }
+    return { run, events };
+  };
+
+  it.each([
+    { half: 'left', x: 84, pushed: (x: number) => x > 90 },
+    { half: 'right', x: 96, pushed: (x: number) => x < 90 },
+  ])(
+    "pushes an overlapping launch sideways, to the river's middle, from its $half half",
+    ({ x, pushed }) => {
+      expect(pushed(pastOne(x).run.launch.x)).toBe(true);
+    },
+  );
+
+  it('leaves a launch it does not overlap alone', () => {
+    // Its hitbox's right edge at 58, the launch's left at 84.
+    expect(pastOne(40).run.launch.x).toBe(90);
+  });
+
+  it('is a nuisance that never costs hull, never hits and is never a close shave', () => {
+    const { run, events } = pastOne(90);
+    expect(run.hull).toBe(3);
+    expect(events).toEqual([]);
+    const again = createRun({ viewHeight: 320, tuning, planner: eddyRows(90, 100_000) });
+    while (again.obstacles.length === 0) again.step();
+    expect(again.obstacles[0]!.kind).toBe('nuisance');
+  });
+
+  /** Lets eddies at x 84 push `run`'s launch right past x 92, then steers left for half a minute: whether it gets back past their centre. */
+  const steerBack = (run: Run): boolean => {
+    for (let i = 0; i < 1200 && run.launch.x <= 92; i++) run.step();
+    expect(run.launch.x).toBeGreaterThan(92);
+    hold(run, LEFT, 1800);
+    return run.launch.x < 84;
+  };
+
+  it.each([
+    { push: 'the default', eddyPush: DEFAULT_TUNING.eddyPush, corrects: true },
+    // The control: a push past full steering wins, so the check above can fail.
+    { push: 'past full steering', eddyPush: 2 * DEFAULT_TUNING.acceleration, corrects: false },
+  ])('lets a launch correct its line when its push is $push', ({ eddyPush, corrects }) => {
+    // An endless column of eddies at x 84, all pushing right; the launch steers left against them.
+    const run = createRun({
+      viewHeight: 320,
+      tuning: { ...tuning, eddyPush },
+      planner: eddyRows(84, 0),
+    });
+    expect(steerBack(run)).toBe(corrects);
+  });
+
+  it("counts with a whirlpool's pull reaching into it, so together they never beat steering", () => {
+    // An eddy at x 84 pushing right beside a whirlpool at x 140 pulling right, row after row; the pull reaches everywhere, near full.
+    const beside: Planner = {
+      next: () => ({
+        kind: 'filler',
+        length: REEDS_HEIGHT,
+        placements: [
+          { type: 'eddy', x: 84, y: REEDS_HEIGHT / 2 },
+          { type: 'whirlpool', x: 140, y: REEDS_HEIGHT / 2 },
+        ],
+      }),
+    };
+    const run = createRun({
+      viewHeight: 320,
+      tuning: { ...tuning, whirlpoolReach: 10_000 },
+      planner: beside,
+    });
+    expect(steerBack(run)).toBe(true);
   });
 });
 
