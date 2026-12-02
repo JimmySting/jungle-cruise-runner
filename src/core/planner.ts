@@ -4,6 +4,7 @@
 // returns; the planner only decides what goes where. Not yet in the glossary:
 // "placement planner" is the spec's name (CONTEXT.md, #26).
 
+import { difficultyAt } from './difficulty';
 import { BANK_WIDTH, LAUNCH_WIDTH, PX_PER_METRE, ROCK_SIZE, type Tuning } from './run';
 import { VIEW_WIDTH } from './view';
 
@@ -20,7 +21,7 @@ export interface Placement {
   readonly y: number;
 }
 
-/** What a stretch is for: the obstacle-free breather, or filler rocks around a way through. */
+/** What a stretch is for: the obstacle-free breather, or filler obstacles from the mix around a way through. */
 export type StretchKind = 'breather' | 'filler';
 
 /** A length of river laid out as one unit; everything in it sits wholly inside it. */
@@ -35,9 +36,12 @@ export interface Stretch {
 
 /** Lays out the river one stretch at a time; the run asks for the next one each time the river ahead needs it. */
 export interface Planner {
-  /** The stretch after the last one, laid out with the current `tuning`. */
-  next(tuning: Tuning): Stretch;
+  /** The stretch after the last one, starting `distance` m down the river, laid out with the current `tuning` and the difficulty curve there. */
+  next(tuning: Tuning, distance: number): Stretch;
 }
+
+/** Most a filler row's pitch (one obstacle to the next, centre to centre, in px) strays either side of the density's average, as a share of it. */
+const PITCH_SPREAD = 0.5;
 
 /** A fresh random seed, for a run that wasn't given one. */
 export const randomSeed = (): number => Math.floor(Math.random() * 2 ** 32);
@@ -56,16 +60,29 @@ const mulberry32 = (seed: number): (() => number) => {
 
 /**
  * A planner that opens with the opener's breather, then lays filler forever:
- * one rock per row, the rows the tuned gap apart, every rock clear of one way
- * through chosen per stretch. The same stretches for the same seed.
+ * one obstacle per row, drawn from the curve's mix, the rows spaced for the
+ * curve's density on average but never closer than the tuned minimum gap,
+ * every obstacle clear of one way through chosen per stretch. The same
+ * stretches for the same seed and distances.
  */
 export const createPlanner = (seed: number): Planner => {
   const random = mulberry32(seed);
   const between = (min: number, max: number) => min + random() * Math.max(0, max - min);
   let opened = false;
 
-  const filler = (tuning: Tuning): Stretch => {
-    const { rockHitboxInset, rockGapMin, rockGapMax, wayThroughMargin, fillerLength } = tuning;
+  const filler = (tuning: Tuning, distance: number): Stretch => {
+    const { rockHitboxInset, rockGapMin, wayThroughMargin, fillerLength } = tuning;
+    const { density, mix } = difficultyAt(distance, tuning);
+    const types = Object.entries(mix) as [ObstacleType, number][];
+    const totalWeight = types.reduce((sum, [, weight]) => sum + weight, 0);
+    // No density: the stretch stays empty water.
+    if (density <= 0) {
+      return { kind: 'filler', length: Math.max(0, fillerLength) * PX_PER_METRE, placements: [] };
+    }
+    // Pitches spread evenly around the density's average, never below the minimum gap; the spread narrows rather than skews, so the average holds while the minimum allows it.
+    const minPitch = ROCK_SIZE + Math.max(0, rockGapMin);
+    const meanPitch = Math.max(minPitch, (100 * PX_PER_METRE) / density);
+    const lowPitch = Math.max(minPitch, meanPitch * (1 - PITCH_SPREAD));
     const wayThrough = LAUNCH_WIDTH + Math.max(0, wayThroughMargin);
     const wayLeft = between(BANK_WIDTH, VIEW_WIDTH - BANK_WIDTH - wayThrough);
     // Keeps the hitbox, not the whole sprite, on the water, and the whole sprite out of the way through.
@@ -78,22 +95,24 @@ export const createPlanner = (seed: number): Planner => {
     const placements: Placement[] = [];
     let length = 0;
     do {
-      // Always x then gap, so a row costs the same two draws whatever the limits.
+      // Always x, then pitch, then type, so a row costs the same three draws whatever the limits.
       const across = random() * (leftRoom + rightRoom);
-      const gap = between(Math.max(0, rockGapMin), Math.max(0, rockGapMin, rockGapMax));
-      // No room either side of the way through: the row stays empty water.
-      if (leftRoom + rightRoom > 0) {
+      const pitch = between(lowPitch, 2 * meanPitch - lowPitch);
+      let pick = random() * totalWeight;
+      const type = types.find(([, weight]) => (pick -= weight) < 0)?.[0];
+      // No room either side of the way through, or nothing in the mix: the row stays empty water.
+      if (leftRoom + rightRoom > 0 && type) {
         const x = across < leftRoom ? minX + across : rightStart + (across - leftRoom);
-        placements.push({ type: 'rock', x, y: length + ROCK_SIZE / 2 });
+        placements.push({ type, x, y: length + ROCK_SIZE / 2 });
       }
-      length += ROCK_SIZE + gap;
-    } while (length + ROCK_SIZE + Math.max(0, rockGapMin) <= fillerLength * PX_PER_METRE);
+      length += pitch;
+    } while (length + minPitch <= fillerLength * PX_PER_METRE);
     return { kind: 'filler', length, placements };
   };
 
   return {
-    next: (tuning) => {
-      if (opened) return filler(tuning);
+    next: (tuning, distance) => {
+      if (opened) return filler(tuning, distance);
       opened = true;
       return {
         kind: 'breather',

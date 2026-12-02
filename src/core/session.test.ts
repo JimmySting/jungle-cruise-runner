@@ -261,7 +261,7 @@ describe('session', () => {
     const session = createQuickSession();
     until(session, 'report');
     tick(session, 30);
-    session.setTuning({ scrollSpeed: 120 });
+    session.setTuning({ startSpeed: 120 });
     session.setViewHeight(400);
     session.press('again');
     // The launch starts a quarter of the way up the 400 px view.
@@ -670,9 +670,9 @@ describe('rank', () => {
 });
 
 describe('pinned seed', () => {
-  // The smoke test (e2e/boot.spec.ts) loads `?seed=25` and waits for the report.
+  // The smoke test (e2e/boot.spec.ts) loads `?seed=96` and waits for the report.
   // If a tuning or planner change breaks this, it fails here first.
-  const PINNED_SEED = 25;
+  const PINNED_SEED = 96;
 
   it.each([320, 360, 400])(
     'sinks within about 20 s with no input on a %i px view, on the default tuning',
@@ -849,7 +849,7 @@ describe('first-run hint', () => {
   it('ends on an early sink, unseen, and shows again after Again', () => {
     const storage = createMemoryStorage();
     // Fast enough to sink well inside the hint.
-    const session = createQuickSession({ storage, tuning: { ...QUICK, scrollSpeed: 400 } });
+    const session = createQuickSession({ storage, tuning: { ...QUICK, startSpeed: 400 } });
     tick(session, 1);
     expect(session.hint).toBeDefined();
     until(session, 'sinking');

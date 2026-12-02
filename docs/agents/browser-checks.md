@@ -6,7 +6,7 @@ How to see and drive the running game from the browser pane, for acceptance crit
 
 `preview_start` with `dev` (`.claude/launch.json`), then navigate to `http://localhost:8080/jungle-cruise-runner/`. Vite serves the app only under that base path; the bare origin is a 404.
 
-Add `?seed=N` to lay out the same river every run. Seed 25 sinks a hands-off run in under 20 s (`e2e/boot.spec.ts`).
+Add `?seed=N` to lay out the same river every run. Seed 96 sinks a hands-off run in under 20 s (`e2e/boot.spec.ts`).
 
 ## Read state
 

@@ -4,7 +4,15 @@ import { formatTuning, parseStoredTuning } from './tuning';
 
 /** A full tuning, independent of the committed defaults, so changing those never breaks these tests. */
 const TUNING: Tuning = {
-  scrollSpeed: 95,
+  startSpeed: 95,
+  speedCap: 140,
+  speedRamp: 500,
+  startDensity: 8,
+  densityCap: 15,
+  densityRamp: 700,
+  mixRamp: 400,
+  rockUnlock: 0,
+  rockWeight: 1,
   acceleration: 220,
   drag: 2.2,
   topSpeed: 110,
@@ -16,7 +24,6 @@ const TUNING: Tuning = {
   launchHitboxInset: 2,
   rockHitboxInset: 3,
   rockGapMin: 36,
-  rockGapMax: 96,
   warmupDuration: 2,
   breatherLength: 30,
   fillerLength: 50,
@@ -32,7 +39,15 @@ describe('formatTuning', () => {
   it('writes the tuning as the core defaults declaration', () => {
     expect(formatTuning(TUNING)).toBe(
       `export const DEFAULT_TUNING: Readonly<Tuning> = {
-  scrollSpeed: 95,
+  startSpeed: 95,
+  speedCap: 140,
+  speedRamp: 500,
+  startDensity: 8,
+  densityCap: 15,
+  densityRamp: 700,
+  mixRamp: 400,
+  rockUnlock: 0,
+  rockWeight: 1,
   acceleration: 220,
   drag: 2.2,
   topSpeed: 110,
@@ -44,7 +59,6 @@ describe('formatTuning', () => {
   launchHitboxInset: 2,
   rockHitboxInset: 3,
   rockGapMin: 36,
-  rockGapMax: 96,
   warmupDuration: 2,
   breatherLength: 30,
   fillerLength: 50,
@@ -69,8 +83,8 @@ describe('formatTuning', () => {
 
 describe('parseStoredTuning', () => {
   it('reads back stored tuning values', () => {
-    expect(parseStoredTuning(JSON.stringify({ scrollSpeed: 95, drag: 3.5 }))).toEqual({
-      scrollSpeed: 95,
+    expect(parseStoredTuning(JSON.stringify({ startSpeed: 95, drag: 3.5 }))).toEqual({
+      startSpeed: 95,
       drag: 3.5,
     });
   });
@@ -85,7 +99,7 @@ describe('parseStoredTuning', () => {
   });
 
   it('drops unknown keys and values that are not finite numbers', () => {
-    const stored = JSON.stringify({ scrollSpeed: 95, drag: '3', topSpeed: null, warp: 9 });
-    expect(parseStoredTuning(stored)).toEqual({ scrollSpeed: 95 });
+    const stored = JSON.stringify({ startSpeed: 95, drag: '3', topSpeed: null, warp: 9 });
+    expect(parseStoredTuning(stored)).toEqual({ startSpeed: 95 });
   });
 });
