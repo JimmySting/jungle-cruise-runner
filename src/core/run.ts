@@ -107,7 +107,7 @@ export interface Tuning {
 /** Committed defaults; final values come from phone testing. */
 export const DEFAULT_TUNING: Readonly<Tuning> = {
   startSpeed: 100,
-  speedCap: 150,
+  speedCap: 180,
   speedRamp: 600,
   startDensity: 9,
   densityCap: 12,
