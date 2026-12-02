@@ -54,6 +54,12 @@ interface DriftKeys {
 export const HIPPO_WIDTH = 24;
 export const HIPPO_HEIGHT = 16;
 
+/** A crocodile's sprite size in native px, waiting or crossing, drawn crossing rightward. */
+export const CROC_WIDTH = 32;
+export const CROC_HEIGHT = 16;
+/** How much of a waiting crocodile's sprite, in native px, sits over the water: its eyes, snout and V-ripple. The rest is on its bank. */
+export const CROC_WATER_OVERLAP = 24;
+
 /** What every obstacle of one type shares. */
 export interface ObstacleSpec {
   /** Hazard or nuisance. */
@@ -63,14 +69,25 @@ export interface ObstacleSpec {
   readonly height: number;
   /** The tuning key holding how far its hitbox sits inside its sprite on every side, in px. */
   readonly hitboxInset:
-    'rockHitboxInset' | 'snagHitboxInset' | 'logHitboxInset' | 'hippoHitboxInset';
+    | 'rockHitboxInset'
+    | 'snagHitboxInset'
+    | 'logHitboxInset'
+    | 'hippoHitboxInset'
+    | 'crocHitboxInset';
   /** How it drifts, for a drifting type; a static one is fixed to the river. */
   readonly drift?: DriftKeys;
   /** Reactive (GLOSSARY.md), for a reactive type: it starts submerged, and surfaces in reply to the launch. */
   readonly reactive?: true;
+  /**
+   * Patrolling (GLOSSARY.md), for a patrolling type: it waits on its bank, with no
+   * hitbox, until it is fully in view and its centre is down to `crocCrossHeight`,
+   * then crosses toward the other bank, the way it faces, at `crocSpeed`, never
+   * reading the launch. Spent, it stops where it was hit.
+   */
+  readonly patrol?: true;
 }
 
-/** Each obstacle type's kind, sprite size, hitbox inset and, for a drifting type, how it drifts; and whether it is reactive. */
+/** Each obstacle type's kind, sprite size, hitbox inset and, for a drifting type, how it drifts; and whether it is reactive or patrolling. */
 export const OBSTACLE_TYPES: Readonly<Record<ObstacleType, ObstacleSpec>> = {
   rock: { kind: 'hazard', width: ROCK_SIZE, height: ROCK_SIZE, hitboxInset: 'rockHitboxInset' },
   snag: { kind: 'hazard', width: SNAG_WIDTH, height: SNAG_HEIGHT, hitboxInset: 'snagHitboxInset' },
@@ -88,17 +105,30 @@ export const OBSTACLE_TYPES: Readonly<Record<ObstacleType, ObstacleSpec>> = {
     hitboxInset: 'hippoHitboxInset',
     reactive: true,
   },
+  croc: {
+    kind: 'hazard',
+    width: CROC_WIDTH,
+    height: CROC_HEIGHT,
+    hitboxInset: 'crocHitboxInset',
+    patrol: true,
+  },
+};
+
+/** Whether `type` moves on its own, drifting or patrolling: the planner gives each one a lone moving hazard stretch. */
+export const isMoving = (type: ObstacleType): boolean => {
+  const { drift, patrol } = OBSTACLE_TYPES[type];
+  return drift !== undefined || patrol === true;
 };
 
 /**
- * A filler row's height, in native px: the tallest static type's sprite, since
- * drifting types never sit in filler rows. Also the spawn line's margin above the
+ * A filler row's height, in native px: the tallest static or reactive type's
+ * sprite, since moving types never sit in filler rows. Also the spawn line's margin above the
  * view, which hides any obstacle up to twice as tall.
  */
 export const ROW_HEIGHT = Math.max(
-  ...Object.values(OBSTACLE_TYPES)
-    .filter(({ drift }) => !drift)
-    .map(({ height }) => height),
+  ...(Object.keys(OBSTACLE_TYPES) as ObstacleType[])
+    .filter((type) => !isMoving(type))
+    .map((type) => OBSTACLE_TYPES[type].height),
 );
 
 /** Hull at the start of every run. */
@@ -142,6 +172,19 @@ export interface Tuning {
   hippoUnlock: number;
   /** Mix: the hippo's base weight, relative to other obstacle types. */
   hippoWeight: number;
+  /** Mix: distance in metres from which crocodiles can appear; 0 is from the start, at full weight. */
+  crocUnlock: number;
+  /** Mix: the crocodile's base weight, relative to other obstacle types. */
+  crocWeight: number;
+  /** A crossing crocodile's speed across the river, in px/s. */
+  crocSpeed: number;
+  /**
+   * How far up from the view's bottom edge, in px, a crocodile's centre comes
+   * down to before it stops waiting and crosses: measured from the bottom, so
+   * a taller view sees the same river, only further ahead. It always waits
+   * until fully in view, so on a view too short for this it crosses on arrival.
+   */
+  crocCrossHeight: number;
   /** How fast full steering speeds the launch up, in px/s². */
   acceleration: number;
   /** Fraction of the launch's own velocity bled off per second. */
@@ -179,6 +222,8 @@ export interface Tuning {
    * covers the whole river from any spot.
    */
   hippoLineUpWidth: number;
+  /** How far a crocodile's hitbox sits inside its 32×16 sprite on every side, in px. */
+  crocHitboxInset: number;
   /**
    * Shortest clear water between one filler row's obstacle and the next, in px,
    * however dense the curve gets; so density tops out near 800 ÷ (`ROW_HEIGHT` + this) per 100 m.
@@ -224,6 +269,10 @@ export const DEFAULT_TUNING: Readonly<Tuning> = {
   logSpin: 1,
   hippoUnlock: 1500,
   hippoWeight: 0.5,
+  crocUnlock: 1800,
+  crocWeight: 0.5,
+  crocSpeed: 50,
+  crocCrossHeight: 240,
   acceleration: 195,
   drag: 2.2,
   topSpeed: 120,
@@ -239,6 +288,7 @@ export const DEFAULT_TUNING: Readonly<Tuning> = {
   hippoHitboxInset: 4,
   hippoTellDistance: 72,
   hippoLineUpWidth: 48,
+  crocHitboxInset: 4,
   rowGapMin: 40,
   warmupDuration: 1.5,
   breatherLength: 30,
@@ -298,12 +348,14 @@ export interface Obstacle {
   readonly y: number;
   readonly width: number;
   readonly height: number;
-  /** How far it has turned, in radians clockwise as drawn; 0 for anything that doesn't spin. */
+  /** How far it has turned, in radians clockwise as drawn: a log's spin, or π for a crocodile facing left from the right bank; 0 for the rest. */
   readonly angle: number;
   /** Spent (GLOSSARY.md): it has hit the launch, and from then on is only scenery. */
   readonly spent: boolean;
   /** A reactive obstacle still under water: it shows only bubbles, its tell, and has no hitbox. Always false for the rest. */
   readonly submerged: boolean;
+  /** A patrolling obstacle that has left its bank. Until then it waits there showing its tell, with no hitbox. Always false for the rest. */
+  readonly crossing: boolean;
 }
 
 /** What kind of hazard something was; picks its Cause on the incident report. Every obstacle yet is a hazard. */
@@ -390,9 +442,9 @@ interface RiverObstacle {
   obstacle: { -readonly [K in keyof Obstacle]: Obstacle[K] };
   /** Where the obstacle sits on the river: the scroll at which its centre is on the view's bottom edge. */
   riverY: number;
-  /** How far it has drifted down the river since it spawned, in native px; 0 for a static one. */
+  /** How far it has drifted down the river since it spawned, in native px; 0 for one that does not drift. */
   drifted: number;
-  /** Its sideways slide, in px/s rightward; 0 for a static one. */
+  /** Its sideways slide, in px/s rightward; 0 for one that does not drift. */
   slide: number;
   /** Whether the sprites overlap in a pass that hasn't hit yet; ending it so is a close shave. */
   shaving: boolean;
@@ -498,7 +550,7 @@ export const createRun = ({
     let due = 0;
     while (due < planned.length && planned[due]!.riverY - scroll <= spawnLine) due++;
     for (const { placement, riverY } of planned.splice(0, due)) {
-      const { kind, reactive, width, height } = OBSTACLE_TYPES[placement.type];
+      const { kind, reactive, patrol, width, height } = OBSTACLE_TYPES[placement.type];
       river.push({
         obstacle: {
           type: placement.type,
@@ -507,9 +559,11 @@ export const createRun = ({
           y: riverY - scroll,
           width,
           height,
-          angle: 0,
+          // A crocodile on the right bank faces left, across the river.
+          angle: patrol && placement.x > VIEW_WIDTH / 2 ? Math.PI : 0,
           spent: false,
           submerged: reactive === true,
+          crossing: false,
         },
         riverY,
         drifted: 0,
@@ -520,17 +574,25 @@ export const createRun = ({
     }
   };
 
-  /** Moves the obstacles with the river, drifting ones on top of it, and drops those fully below the view. */
+  /** Moves the obstacles with the river, drifting and crossing ones on top of it, and drops those fully below the view. */
   const moveObstacles = () => {
     for (const entry of river) {
       const { obstacle } = entry;
-      const drift = OBSTACLE_TYPES[obstacle.type].drift;
+      const { drift, patrol } = OBSTACLE_TYPES[obstacle.type];
       if (drift) {
         entry.drifted += feel[drift.speed] * TICK;
         obstacle.x += entry.slide * TICK;
         obstacle.angle += (entry.slide < 0 ? -1 : 1) * feel[drift.spin] * TICK;
       }
       obstacle.y = entry.riverY - entry.drifted - scroll;
+      // Crossing goes by where its row is in the view, never by the launch; it carries on off the far side.
+      obstacle.crossing ||=
+        patrol === true &&
+        obstacle.y <= feel.crocCrossHeight &&
+        obstacleBox(obstacle).top <= viewTop;
+      if (obstacle.crossing && !obstacle.spent) {
+        obstacle.x += Math.cos(obstacle.angle) * Math.max(0, feel.crocSpeed) * TICK;
+      }
     }
     // Filtered, not cut from the front: a drifting obstacle can leave the view before one spawned earlier.
     river = river.filter(({ obstacle }) => obstacle.y + obstacle.height / 2 >= 0);
@@ -545,8 +607,8 @@ export const createRun = ({
     const hitbox = launchBox(feel.launchHitboxInset);
     for (const entry of river) {
       const { obstacle } = entry;
-      // Spent obstacles are scenery: no hit, no close shave, nothing in the way.
-      if (obstacle.spent) continue;
+      // Spent obstacles are scenery, and a waiting crocodile is only its tell: no hit, no close shave, nothing in the way.
+      if (obstacle.spent || (OBSTACLE_TYPES[obstacle.type].patrol && !obstacle.crossing)) continue;
       const inset = feel[OBSTACLE_TYPES[obstacle.type].hitboxInset];
       if (obstacle.submerged) {
         // Surfaces only once its bubbles are all in view, so they always show first, and only with the launch a tell distance below or more, so it never rises on top of it; nothing to hit until then.

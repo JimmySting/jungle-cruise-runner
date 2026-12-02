@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createPlanner, snagX, type Stretch } from './planner';
+import { createPlanner, crocX, snagX, type Stretch } from './planner';
 import {
   BANK_WIDTH,
   DEFAULT_TUNING,
@@ -208,6 +208,42 @@ describe('planner', () => {
         }
       }
       expect(hippos).toBeGreaterThan(0);
+    });
+  });
+
+  describe('crocodiles', () => {
+    /** Crocodiles as common as rocks from the start, and no logs. */
+    const crocs: Tuning = { ...NO_LOGS, crocUnlock: 0, crocWeight: 1 };
+    const stretches = SEEDS.flatMap((seed) => river(seed, 30, crocs));
+    const withCroc = stretches.filter(({ placements }) =>
+      placements.some(({ type }) => type === 'croc'),
+    );
+
+    it('come only alone, in a lone moving hazard stretch, waiting on a bank', () => {
+      expect(withCroc.length).toBeGreaterThan(100);
+      for (const stretch of withCroc) {
+        expect(stretch.kind).toBe('loneMovingHazard');
+        expect(stretch.placements).toHaveLength(1);
+        expect([crocX('left'), crocX('right')]).toContain(stretch.placements[0]!.x);
+      }
+    });
+
+    it('wait on either bank, from the seed', () => {
+      const xs = new Set(withCroc.map(({ placements }) => placements[0]!.x));
+      expect(xs).toEqual(new Set([crocX('left'), crocX('right')]));
+    });
+
+    it('never come before their unlock distance', () => {
+      const tuning = { ...crocs, crocUnlock: 500 };
+      for (const seed of SEEDS) {
+        let distance = 0;
+        const planner = createPlanner(seed);
+        while (distance < 500) {
+          const stretch = planner.next(tuning, distance);
+          expect(stretch.placements.every(({ type }) => type !== 'croc')).toBe(true);
+          distance += stretch.length / PX_PER_METRE;
+        }
+      }
     });
   });
 

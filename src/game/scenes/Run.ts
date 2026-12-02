@@ -41,8 +41,12 @@ const LOG_PROPELLER_SPIN = 14;
 const HIPPO_BUBBLE_FRAMES = ['hippo/0', 'hippo/1'];
 const HIPPO_SURFACED_FRAME = 'hippo/2';
 const HIPPO_SPENT_FRAME = 'hippo/3';
-/** How long each frame of a hippo's bubbles shows, in ms: `anim bubbles 2 4` in `art/hippo.grid`. */
-const HIPPO_BUBBLE_FRAME_MS = 250;
+/** The crocodile's frames in the atlas, drawn crossing rightward: two of its tell while waiting, four of its tail swishing while crossing, then spent. */
+const CROC_WAITING_FRAMES = ['croc/0', 'croc/1'];
+const CROC_CROSSING_FRAMES = ['croc/2', 'croc/3', 'croc/4', 'croc/5'];
+const CROC_SPENT_FRAME = 'croc/6';
+/** How long each frame of an obstacle's loop shows, in ms: 4 fps, as `anim bubbles` in `art/hippo.grid` and `anim waiting` and `anim crossing` in `art/croc.grid`. */
+const LOOP_FRAME_MS = 250;
 /** Key of the HUD's bitmap font. */
 const FONT = 'galmuri7';
 
@@ -173,10 +177,10 @@ export class Run extends Scene {
   private river!: GameObjects.Graphics;
   /** Rocks and the HUD's hull pips, both grey-box rects drawn each frame. */
   private obstacles!: GameObjects.Graphics;
-  /** Snag and hippo sprites, kept under the launch; one image per such obstacle on the river, reused frame to frame. */
+  /** Snag, hippo and crocodile sprites, kept under the launch; one image per such obstacle on the river, reused frame to frame. */
   private spriteLayer!: GameObjects.Layer;
   private sprites: GameObjects.Image[] = [];
-  /** The log sprites, above the rocks, snags and hippos and below the launch. */
+  /** The log sprites, above the rocks, snags, hippos and crocodiles and below the launch. */
   private logLayer!: GameObjects.Layer;
   /** One sprite per log on the river, with the extra turn its hit reaction has spun it, in radians. */
   private logs = new Map<Obstacle, { image: GameObjects.Image; propeller: number }>();
@@ -725,13 +729,15 @@ export class Run extends Scene {
    * Obstacles at whole native pixels. Rocks are grey-box rects, spent ones
    * darker with a crack across; snags are sprites, spent ones darker with
    * their tip snapped off; hippos are sprites, bubbles while submerged and
-   * sunk back to the eyes once spent. Logs are `drawLogs`'.
+   * sunk back to the eyes once spent; crocodiles are sprites facing the way
+   * they cross, eyes and ripple while waiting and dived once spent. Logs are `drawLogs`'.
    */
   private drawObstacles(): void {
     const { viewHeight } = this.view;
     const g = this.obstacles.clear();
     let sprites = 0;
-    for (const { type, x, y, width, height, spent, submerged } of this.run.obstacles) {
+    for (const { type, x, y, width, height, angle, spent, submerged, crossing } of this.run
+      .obstacles) {
       if (type === 'log') continue;
       const left = Math.round(x - width / 2);
       const top = viewHeight - Math.round(y + height / 2);
@@ -740,12 +746,16 @@ export class Run extends Scene {
         continue;
       }
       if (type === 'hippo') {
-        const bubbles =
-          HIPPO_BUBBLE_FRAMES[
-            Math.floor(this.time.now / HIPPO_BUBBLE_FRAME_MS) % HIPPO_BUBBLE_FRAMES.length
-          ]!;
+        const bubbles = this.loopFrame(HIPPO_BUBBLE_FRAMES);
         const frame = spent ? HIPPO_SPENT_FRAME : submerged ? bubbles : HIPPO_SURFACED_FRAME;
         this.sprite(sprites++, frame, left, top);
+        continue;
+      }
+      if (type === 'croc') {
+        const loop = this.loopFrame(crossing ? CROC_CROSSING_FRAMES : CROC_WAITING_FRAMES);
+        const frame = spent ? CROC_SPENT_FRAME : loop;
+        // Turned half round faces left; the sprite is symmetric top to bottom, so a flip draws it.
+        this.sprite(sprites++, frame, left, top).setFlipX(angle !== 0);
         continue;
       }
       g.fillStyle(spent ? PALETTE.spentRock : PALETTE.rock);
@@ -757,6 +767,11 @@ export class Run extends Scene {
       }
     }
     for (const image of this.sprites.slice(sprites)) image.setVisible(false);
+  }
+
+  /** The frame of an obstacle's 4 fps loop showing now. */
+  private loopFrame(frames: readonly string[]): string {
+    return frames[Math.floor(this.time.now / LOOP_FRAME_MS) % frames.length]!;
   }
 
   /** The `index`th sprite on the river, showing atlas `frame` with its top-left corner at (`left`, `top`) in native px, unflipped, untinted and uncropped. */
