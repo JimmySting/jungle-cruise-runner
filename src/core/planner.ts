@@ -5,11 +5,30 @@
 // "placement planner" is the spec's name (CONTEXT.md, #26).
 
 import { difficultyAt } from './difficulty';
-import { BANK_WIDTH, LAUNCH_WIDTH, PX_PER_METRE, ROCK_SIZE, type Tuning } from './run';
+import {
+  BANK_WIDTH,
+  LAUNCH_WIDTH,
+  OBSTACLE_TYPES,
+  PX_PER_METRE,
+  ROCK_SIZE,
+  ROW_HEIGHT,
+  SNAG_BANK_OVERLAP,
+  SNAG_WIDTH,
+  type Tuning,
+} from './run';
 import { VIEW_WIDTH } from './view';
 
-/** What can be placed on the river. Only the rock exists yet. */
-export type ObstacleType = 'rock';
+/** What can be placed on the river. */
+export type ObstacleType = 'rock' | 'snag';
+
+/** One of the river's two banks. */
+export type Bank = 'left' | 'right';
+
+/** Centre of a snag on `bank`, in native px from the view's left edge: its roots over the bank, the rest leaning over the water. */
+export const snagX = (bank: Bank): number =>
+  bank === 'left'
+    ? BANK_WIDTH - SNAG_BANK_OVERLAP + SNAG_WIDTH / 2
+    : VIEW_WIDTH - BANK_WIDTH + SNAG_BANK_OVERLAP - SNAG_WIDTH / 2;
 
 /** One obstacle the planner put in a stretch. */
 export interface Placement {
@@ -71,7 +90,7 @@ export const createPlanner = (seed: number): Planner => {
   let opened = false;
 
   const filler = (tuning: Tuning, distance: number): Stretch => {
-    const { rockHitboxInset, rockGapMin, wayThroughMargin, fillerLength } = tuning;
+    const { rockHitboxInset, rowGapMin, wayThroughMargin, fillerLength } = tuning;
     const { density, mix } = difficultyAt(distance, tuning);
     const types = Object.entries(mix) as [ObstacleType, number][];
     const totalWeight = types.reduce((sum, [, weight]) => sum + weight, 0);
@@ -80,30 +99,46 @@ export const createPlanner = (seed: number): Planner => {
       return { kind: 'filler', length: Math.max(0, fillerLength) * PX_PER_METRE, placements: [] };
     }
     // Pitches spread evenly around the density's average, never below the minimum gap; the spread narrows rather than skews, so the average holds while the minimum allows it.
-    const minPitch = ROCK_SIZE + Math.max(0, rockGapMin);
+    const minPitch = ROW_HEIGHT + Math.max(0, rowGapMin);
     const meanPitch = Math.max(minPitch, (100 * PX_PER_METRE) / density);
     const lowPitch = Math.max(minPitch, meanPitch * (1 - PITCH_SPREAD));
     const wayThrough = LAUNCH_WIDTH + Math.max(0, wayThroughMargin);
     const wayLeft = between(BANK_WIDTH, VIEW_WIDTH - BANK_WIDTH - wayThrough);
-    // Keeps the hitbox, not the whole sprite, on the water, and the whole sprite out of the way through.
+    // Keeps a rock's hitbox, not its whole sprite, on the water, and the whole sprite out of the way through.
     const halfHitbox = ROCK_SIZE / 2 - rockHitboxInset;
     const minX = BANK_WIDTH + halfHitbox;
     const maxX = VIEW_WIDTH - BANK_WIDTH - halfHitbox;
     const leftRoom = Math.max(0, wayLeft - ROCK_SIZE / 2 - minX);
     const rightStart = wayLeft + wayThrough + ROCK_SIZE / 2;
     const rightRoom = Math.max(0, maxX - rightStart);
+    // A snag goes on a bank only where its whole sprite stays out of the way through.
+    const snagBanks = (['left', 'right'] as const).filter((bank) =>
+      bank === 'left'
+        ? snagX(bank) + SNAG_WIDTH / 2 <= wayLeft
+        : snagX(bank) - SNAG_WIDTH / 2 >= wayLeft + wayThrough,
+    );
+    /** Where a row's obstacle of `type` goes across the river, from a draw in [0, 1); nothing where it has no room. */
+    const xFor = (type: ObstacleType, draw: number): number | undefined => {
+      if (type === 'snag') {
+        const bank = snagBanks[Math.floor(draw * snagBanks.length)];
+        return bank && snagX(bank);
+      }
+      if (leftRoom + rightRoom <= 0) return undefined;
+      const across = draw * (leftRoom + rightRoom);
+      return across < leftRoom ? minX + across : rightStart + (across - leftRoom);
+    };
     const placements: Placement[] = [];
     let length = 0;
     do {
       // Always x, then pitch, then type, so a row costs the same three draws whatever the limits.
-      const across = random() * (leftRoom + rightRoom);
+      const across = random();
       const pitch = between(lowPitch, 2 * meanPitch - lowPitch);
       let pick = random() * totalWeight;
       const type = types.find(([, weight]) => (pick -= weight) < 0)?.[0];
-      // No room either side of the way through, or nothing in the mix: the row stays empty water.
-      if (leftRoom + rightRoom > 0 && type) {
-        const x = across < leftRoom ? minX + across : rightStart + (across - leftRoom);
-        placements.push({ type, x, y: length + ROCK_SIZE / 2 });
+      const x = type && xFor(type, across);
+      // Nothing in the mix, or no room for the type clear of the way through: the row stays empty water.
+      if (type && x !== undefined) {
+        placements.push({ type, x, y: length + OBSTACLE_TYPES[type].height / 2 });
       }
       length += pitch;
     } while (length + minPitch <= fillerLength * PX_PER_METRE);

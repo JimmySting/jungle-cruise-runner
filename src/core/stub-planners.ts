@@ -1,8 +1,8 @@
 // Stub placement planners for the core's tests: fixed rivers, so a test sees
-// exactly the rocks it set up and no random ones. Never imported by the game.
+// exactly the obstacles it set up and no random ones. Never imported by the game.
 
-import type { Planner } from './planner';
-import { ROCK_SIZE } from './run';
+import { type Bank, type ObstacleType, type Planner, snagX } from './planner';
+import { OBSTACLE_TYPES } from './run';
 
 /** Endless empty water: a run nothing can hit. */
 export const NO_ROCKS: Planner = {
@@ -10,14 +10,23 @@ export const NO_ROCKS: Planner = {
 };
 
 /**
- * One rock at `x` per stretch, sitting on the stretch's bottom edge, with
- * `gap` px of clear water above it: the first rock reaches the spawn line on
- * the first step.
+ * One obstacle of `type` at `x` per stretch, sitting on the stretch's bottom
+ * edge, with `gap` px of clear water above it: the first spawns as soon as the
+ * river brings its centre to the spawn line.
  */
-export const rowsAt = (x: number, gap: number): Planner => ({
-  next: () => ({
-    kind: 'filler',
-    length: ROCK_SIZE + gap,
-    placements: [{ type: 'rock', x, y: ROCK_SIZE / 2 }],
-  }),
-});
+const rows = (type: ObstacleType, x: number, gap: number): Planner => {
+  const { height } = OBSTACLE_TYPES[type];
+  return {
+    next: () => ({
+      kind: 'filler',
+      length: height + gap,
+      placements: [{ type, x, y: height / 2 }],
+    }),
+  };
+};
+
+/** One rock at `x` per stretch, with `gap` px of clear water above it. */
+export const rowsAt = (x: number, gap: number): Planner => rows('rock', x, gap);
+
+/** One snag on `bank` per stretch, with `gap` px of clear water above it. */
+export const snagRows = (bank: Bank, gap: number): Planner => rows('snag', snagX(bank), gap);

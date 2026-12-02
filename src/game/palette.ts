@@ -14,7 +14,7 @@ export const PALETTE = {
   hudText: 0xf7f3b7,
   /** `H`, heather: grey-box rocks. */
   rock: 0xb0a7b8,
-  /** `v`, violet: grey-box spent rocks, darker than live ones. */
+  /** `v`, violet: grey-box spent rocks, darker than live ones, and the tint on spent snags. */
   spentRock: 0x8c78a5,
   /** `K`, near black: the crack across a spent rock. */
   rockCrack: 0x2c1e31,
