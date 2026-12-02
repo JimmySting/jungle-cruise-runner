@@ -46,13 +46,17 @@ interface DriftKeys {
   readonly speed: keyof Tuning;
   /** The most its sideways slide can be. */
   readonly slide: keyof Tuning;
-  /** Its spin speed. */
-  readonly spin: keyof Tuning;
+  /** Its spin speed; none for a type that never turns. */
+  readonly spin?: keyof Tuning;
 }
 
 /** A hippo's sprite size in native px, surfaced or as bubbles. */
 export const HIPPO_WIDTH = 24;
 export const HIPPO_HEIGHT = 16;
+
+/** The rubber duck's sprite size in native px, seen from above: about the launch's. */
+export const DUCK_WIDTH = 16;
+export const DUCK_HEIGHT = 20;
 
 /** What every obstacle of one type shares. */
 export interface ObstacleSpec {
@@ -63,7 +67,11 @@ export interface ObstacleSpec {
   readonly height: number;
   /** The tuning key holding how far its hitbox sits inside its sprite on every side, in px. */
   readonly hitboxInset:
-    'rockHitboxInset' | 'snagHitboxInset' | 'logHitboxInset' | 'hippoHitboxInset';
+    | 'rockHitboxInset'
+    | 'snagHitboxInset'
+    | 'logHitboxInset'
+    | 'hippoHitboxInset'
+    | 'duckHitboxInset';
   /** How it drifts, for a drifting type; a static one is fixed to the river. */
   readonly drift?: DriftKeys;
   /** Reactive (GLOSSARY.md), for a reactive type: it starts submerged, and surfaces in reply to the launch. */
@@ -87,6 +95,13 @@ export const OBSTACLE_TYPES: Readonly<Record<ObstacleType, ObstacleSpec>> = {
     height: HIPPO_HEIGHT,
     hitboxInset: 'hippoHitboxInset',
     reactive: true,
+  },
+  duck: {
+    kind: 'hazard',
+    width: DUCK_WIDTH,
+    height: DUCK_HEIGHT,
+    hitboxInset: 'duckHitboxInset',
+    drift: { speed: 'duckDrift', slide: 'duckSlide' },
   },
 };
 
@@ -142,6 +157,14 @@ export interface Tuning {
   hippoUnlock: number;
   /** Mix: the hippo's base weight, relative to other obstacle types. */
   hippoWeight: number;
+  /** Mix: distance in metres from which the rubber duck can appear; 0 is from the start, at full weight. */
+  duckUnlock: number;
+  /** Mix: the duck's base weight, relative to other obstacle types; low, since it's the gag obstacle. */
+  duckWeight: number;
+  /** The duck's drift speed (GLOSSARY.md): how much faster than the scroll it comes down the river, in px/s. */
+  duckDrift: number;
+  /** Most the duck's sideways slide can be, either way, in px/s. */
+  duckSlide: number;
   /** How fast full steering speeds the launch up, in px/s². */
   acceleration: number;
   /** Fraction of the launch's own velocity bled off per second. */
@@ -179,6 +202,8 @@ export interface Tuning {
    * covers the whole river from any spot.
    */
   hippoLineUpWidth: number;
+  /** How far the duck's hitbox sits inside its 16×20 sprite on every side, in px. */
+  duckHitboxInset: number;
   /**
    * Shortest clear water between one filler row's obstacle and the next, in px,
    * however dense the curve gets; so density tops out near 800 ÷ (`ROW_HEIGHT` + this) per 100 m.
@@ -224,6 +249,10 @@ export const DEFAULT_TUNING: Readonly<Tuning> = {
   logSpin: 1,
   hippoUnlock: 1500,
   hippoWeight: 0.5,
+  duckUnlock: 1200,
+  duckWeight: 0.1,
+  duckDrift: 30,
+  duckSlide: 8,
   acceleration: 195,
   drag: 2.2,
   topSpeed: 120,
@@ -239,6 +268,7 @@ export const DEFAULT_TUNING: Readonly<Tuning> = {
   hippoHitboxInset: 4,
   hippoTellDistance: 72,
   hippoLineUpWidth: 48,
+  duckHitboxInset: 3,
   rowGapMin: 40,
   warmupDuration: 1.5,
   breatherLength: 30,
@@ -528,7 +558,7 @@ export const createRun = ({
       if (drift) {
         entry.drifted += feel[drift.speed] * TICK;
         obstacle.x += entry.slide * TICK;
-        obstacle.angle += (entry.slide < 0 ? -1 : 1) * feel[drift.spin] * TICK;
+        if (drift.spin) obstacle.angle += (entry.slide < 0 ? -1 : 1) * feel[drift.spin] * TICK;
       }
       obstacle.y = entry.riverY - entry.drifted - scroll;
     }

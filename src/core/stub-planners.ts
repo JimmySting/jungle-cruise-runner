@@ -36,3 +36,6 @@ export const logRows = (x: number, gap: number, slide = 0): Planner => rows('log
 
 /** One hippo at `x` per stretch, with `gap` px of clear water above it. */
 export const hippoRows = (x: number, gap: number): Planner => rows('hippo', x, gap);
+
+/** One duck at `x` per stretch, sliding `slide` px/s, with `gap` px of clear water above it. */
+export const duckRows = (x: number, gap: number, slide = 0): Planner => rows('duck', x, gap, slide);
