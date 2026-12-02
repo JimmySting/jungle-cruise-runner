@@ -10,7 +10,6 @@ import {
   LAUNCH_WIDTH,
   OBSTACLE_TYPES,
   PX_PER_METRE,
-  ROCK_SIZE,
   ROW_HEIGHT,
   SNAG_BANK_OVERLAP,
   SNAG_WIDTH,
@@ -19,7 +18,7 @@ import {
 import { MAX_VIEW_HEIGHT, VIEW_WIDTH } from './view';
 
 /** What can be placed on the river. */
-export type ObstacleType = 'rock' | 'snag' | 'log';
+export type ObstacleType = 'rock' | 'snag' | 'log' | 'hippo';
 
 /** One of the river's two banks. */
 export type Bank = 'left' | 'right';
@@ -130,7 +129,7 @@ export const createPlanner = (seed: number): Planner => {
   };
 
   const filler = (tuning: Tuning, distance: number): Stretch => {
-    const { rockHitboxInset, rowGapMin, wayThroughMargin, fillerLength } = tuning;
+    const { rowGapMin, wayThroughMargin, fillerLength } = tuning;
     const { density, mix } = difficultyAt(distance, tuning);
     const types = Object.entries(mix) as [ObstacleType, number][];
     const totalWeight = types.reduce((sum, [, weight]) => sum + weight, 0);
@@ -144,13 +143,6 @@ export const createPlanner = (seed: number): Planner => {
     const lowPitch = Math.max(minPitch, meanPitch * (1 - PITCH_SPREAD));
     const wayThrough = LAUNCH_WIDTH + Math.max(0, wayThroughMargin);
     const wayLeft = between(BANK_WIDTH, VIEW_WIDTH - BANK_WIDTH - wayThrough);
-    // Keeps a rock's hitbox, not its whole sprite, on the water, and the whole sprite out of the way through.
-    const halfHitbox = ROCK_SIZE / 2 - rockHitboxInset;
-    const minX = BANK_WIDTH + halfHitbox;
-    const maxX = VIEW_WIDTH - BANK_WIDTH - halfHitbox;
-    const leftRoom = Math.max(0, wayLeft - ROCK_SIZE / 2 - minX);
-    const rightStart = wayLeft + wayThrough + ROCK_SIZE / 2;
-    const rightRoom = Math.max(0, maxX - rightStart);
     // A snag goes on a bank only where its whole sprite stays out of the way through.
     const snagBanks = (['left', 'right'] as const).filter((bank) =>
       bank === 'left'
@@ -163,6 +155,14 @@ export const createPlanner = (seed: number): Planner => {
         const bank = snagBanks[Math.floor(draw * snagBanks.length)];
         return bank && snagX(bank);
       }
+      // Anything else goes in open water, a hippo as if surfaced: its hitbox, not its whole sprite, on the water, and the whole sprite out of the way through.
+      const { width, hitboxInset } = OBSTACLE_TYPES[type];
+      const halfHitbox = width / 2 - tuning[hitboxInset];
+      const minX = BANK_WIDTH + halfHitbox;
+      const maxX = VIEW_WIDTH - BANK_WIDTH - halfHitbox;
+      const leftRoom = Math.max(0, wayLeft - width / 2 - minX);
+      const rightStart = wayLeft + wayThrough + width / 2;
+      const rightRoom = Math.max(0, maxX - rightStart);
       if (leftRoom + rightRoom <= 0) return undefined;
       const across = draw * (leftRoom + rightRoom);
       return across < leftRoom ? minX + across : rightStart + (across - leftRoom);

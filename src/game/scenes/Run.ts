@@ -37,6 +37,12 @@ const SNAG_SNAPPED_WIDTH = 30;
 const LOG_FRAME = 'log/0';
 /** Hit reaction: a spent log spins away like a propeller, this many radians per second on top of its own spin. */
 const LOG_PROPELLER_SPIN = 14;
+/** The hippo's frames in the atlas: two of bubbles while submerged, then surfaced, then spent. */
+const HIPPO_BUBBLE_FRAMES = ['hippo/0', 'hippo/1'];
+const HIPPO_SURFACED_FRAME = 'hippo/2';
+const HIPPO_SPENT_FRAME = 'hippo/3';
+/** How long each frame of a hippo's bubbles shows, in ms: `anim bubbles 2 4` in `art/hippo.grid`. */
+const HIPPO_BUBBLE_FRAME_MS = 250;
 /** Key of the HUD's bitmap font. */
 const FONT = 'galmuri7';
 
@@ -167,10 +173,10 @@ export class Run extends Scene {
   private river!: GameObjects.Graphics;
   /** Rocks and the HUD's hull pips, both grey-box rects drawn each frame. */
   private obstacles!: GameObjects.Graphics;
-  /** Snag sprites, kept under the launch; one image per snag on the river, reused frame to frame. */
-  private snagLayer!: GameObjects.Layer;
-  private snags: GameObjects.Image[] = [];
-  /** The log sprites, above the rocks and snags and below the launch. */
+  /** Snag and hippo sprites, kept under the launch; one image per such obstacle on the river, reused frame to frame. */
+  private spriteLayer!: GameObjects.Layer;
+  private sprites: GameObjects.Image[] = [];
+  /** The log sprites, above the rocks, snags and hippos and below the launch. */
   private logLayer!: GameObjects.Layer;
   /** One sprite per log on the river, with the extra turn its hit reaction has spun it, in radians. */
   private logs = new Map<Obstacle, { image: GameObjects.Image; propeller: number }>();
@@ -243,8 +249,8 @@ export class Run extends Scene {
     }
     this.river = this.add.graphics();
     this.obstacles = this.add.graphics();
-    this.snagLayer = this.add.layer();
-    this.snags = [];
+    this.spriteLayer = this.add.layer();
+    this.sprites = [];
     this.logLayer = this.add.layer();
     this.logs = new Map();
     const stack = (tint: number, frequency: number, scale: number, lifespan: number) =>
@@ -718,18 +724,28 @@ export class Run extends Scene {
   /**
    * Obstacles at whole native pixels. Rocks are grey-box rects, spent ones
    * darker with a crack across; snags are sprites, spent ones darker with
-   * their tip snapped off. Logs are `drawLogs`'.
+   * their tip snapped off; hippos are sprites, bubbles while submerged and
+   * sunk back to the eyes once spent. Logs are `drawLogs`'.
    */
   private drawObstacles(): void {
     const { viewHeight } = this.view;
     const g = this.obstacles.clear();
-    let snags = 0;
-    for (const { type, x, y, width, height, spent } of this.run.obstacles) {
+    let sprites = 0;
+    for (const { type, x, y, width, height, spent, submerged } of this.run.obstacles) {
       if (type === 'log') continue;
       const left = Math.round(x - width / 2);
       const top = viewHeight - Math.round(y + height / 2);
       if (type === 'snag') {
-        this.drawSnag(snags++, left, top, x > VIEW_WIDTH / 2, spent);
+        this.drawSnag(this.sprite(sprites++, SNAG_FRAME, left, top), x > VIEW_WIDTH / 2, spent);
+        continue;
+      }
+      if (type === 'hippo') {
+        const bubbles =
+          HIPPO_BUBBLE_FRAMES[
+            Math.floor(this.time.now / HIPPO_BUBBLE_FRAME_MS) % HIPPO_BUBBLE_FRAMES.length
+          ]!;
+        const frame = spent ? HIPPO_SPENT_FRAME : submerged ? bubbles : HIPPO_SURFACED_FRAME;
+        this.sprite(sprites++, frame, left, top);
         continue;
       }
       g.fillStyle(spent ? PALETTE.spentRock : PALETTE.rock);
@@ -740,28 +756,32 @@ export class Run extends Scene {
         for (let i = 3; i < width - 3; i++) g.fillRect(left + i, top + i, 1, 1);
       }
     }
-    for (const image of this.snags.slice(snags)) image.setVisible(false);
+    for (const image of this.sprites.slice(sprites)) image.setVisible(false);
   }
 
-  /** The `index`th snag on the river, its top-left corner at (`left`, `top`) in native px. */
-  private drawSnag(
-    index: number,
-    left: number,
-    top: number,
-    rightBank: boolean,
-    spent: boolean,
-  ): void {
-    let image = this.snags[index];
+  /** The `index`th sprite on the river, showing atlas `frame` with its top-left corner at (`left`, `top`) in native px, unflipped, untinted and uncropped. */
+  private sprite(index: number, frame: string, left: number, top: number): GameObjects.Image {
+    let image = this.sprites[index];
     if (!image) {
-      image = this.add.image(0, 0, ATLAS, SNAG_FRAME).setOrigin(0, 0);
-      this.snagLayer.add(image);
-      this.snags.push(image);
+      image = this.add.image(0, 0, ATLAS, frame).setOrigin(0, 0);
+      this.spriteLayer.add(image);
+      this.sprites.push(image);
     }
-    image.setPosition(left, top).setFlipX(rightBank).setVisible(true);
+    return image
+      .setFrame(frame)
+      .setPosition(left, top)
+      .setFlipX(false)
+      .clearTint()
+      .setCrop()
+      .setVisible(true);
+  }
+
+  /** A snag in `image`, drawn for its bank; a spent one darker with its tip snapped off. */
+  private drawSnag(image: GameObjects.Image, rightBank: boolean, spent: boolean): void {
+    image.setFlipX(rightBank);
     // Phaser measures a crop on the flipped image, so the roots are at the right on the right bank.
     const roots = rightBank ? image.width - SNAG_SNAPPED_WIDTH : 0;
     if (spent) image.setTint(PALETTE.spentRock).setCrop(roots, 0, SNAG_SNAPPED_WIDTH, image.height);
-    else image.clearTint().setCrop();
   }
 
   /**
