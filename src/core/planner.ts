@@ -5,11 +5,19 @@
 // "placement planner" is the spec's name (CONTEXT.md, #26).
 
 import { difficultyAt } from './difficulty';
-import { BANK_WIDTH, LAUNCH_WIDTH, PX_PER_METRE, ROCK_SIZE, type Tuning } from './run';
-import { VIEW_WIDTH } from './view';
+import {
+  BANK_WIDTH,
+  LAUNCH_WIDTH,
+  OBSTACLE_TYPES,
+  PX_PER_METRE,
+  ROCK_SIZE,
+  SPAWN_MARGIN,
+  type Tuning,
+} from './run';
+import { MAX_VIEW_HEIGHT, VIEW_WIDTH } from './view';
 
-/** What can be placed on the river. Only the rock exists yet. */
-export type ObstacleType = 'rock';
+/** What can be placed on the river. */
+export type ObstacleType = 'rock' | 'log';
 
 /** One obstacle the planner put in a stretch. */
 export interface Placement {
@@ -19,10 +27,15 @@ export interface Placement {
   readonly x: number;
   /** Centre, in native px up from the stretch's bottom edge. */
   readonly y: number;
+  /** A drifting obstacle's sideways slide, in px/s rightward; none for a static one. */
+  readonly slide?: number;
 }
 
-/** What a stretch is for: the obstacle-free breather, or filler obstacles from the mix around a way through. */
-export type StretchKind = 'breather' | 'filler';
+/**
+ * What a stretch is for: the obstacle-free breather, filler obstacles from the
+ * mix around a way through, or a lone moving hazard with the stretch to itself.
+ */
+export type StretchKind = 'breather' | 'filler' | 'loneMovingHazard';
 
 /** A length of river laid out as one unit; everything in it sits wholly inside it. */
 export interface Stretch {
@@ -62,13 +75,48 @@ const mulberry32 = (seed: number): (() => number) => {
  * A planner that opens with the opener's breather, then lays filler forever:
  * one obstacle per row, drawn from the curve's mix, the rows spaced for the
  * curve's density on average but never closer than the tuned minimum gap,
- * every obstacle clear of one way through chosen per stretch. The same
- * stretches for the same seed and distances.
+ * every obstacle clear of one way through chosen per stretch. A row that
+ * draws a drifting type ends its filler there, and that obstacle comes next
+ * as a lone moving hazard. The same stretches for the same seed and distances.
  */
 export const createPlanner = (seed: number): Planner => {
   const random = mulberry32(seed);
   const between = (min: number, max: number) => min + random() * Math.max(0, max - min);
   let opened = false;
+  /** The drifting type a filler row drew, due next as a lone moving hazard. */
+  let lone: ObstacleType | undefined;
+
+  /**
+   * A lone moving hazard: `type` alone at the stretch's top, with clear water
+   * below it for all it drifts down the river while in view, and a slide that
+   * keeps it on the water that long. Both take the tallest view, and the
+   * curve's speed at the distance scrolled when the stretch's bottom edge
+   * reaches that view's spawn line: the log spawns later, at that speed or faster.
+   * shortcut: ignores the warm-up's slower scroll, safe while the opener's breather outlasts it.
+   */
+  const loneStretch = (type: ObstacleType, tuning: Tuning, distance: number): Stretch => {
+    const { size, drift } = OBSTACLE_TYPES[type];
+    const speed = drift ? Math.max(0, tuning[drift.speed]) : 0;
+    const slideMax = drift ? Math.max(0, tuning[drift.slide]) : 0;
+    // From the spawn line until fully below the view, in seconds.
+    const spawnLine = MAX_VIEW_HEIGHT + SPAWN_MARGIN;
+    const pathLength = spawnLine + size / 2;
+    const scrolled = Math.max(0, distance - spawnLine / PX_PER_METRE);
+    const inView =
+      speed > 0 ? pathLength / (difficultyAt(scrolled, tuning).scrollSpeed + speed) : 0;
+    const clearWater = speed * inView;
+    const slide = between(-slideMax, slideMax);
+    const sideways = slide * inView;
+    const x = between(
+      BANK_WIDTH + size / 2 + Math.max(0, -sideways),
+      VIEW_WIDTH - BANK_WIDTH - size / 2 - Math.max(0, sideways),
+    );
+    return {
+      kind: 'loneMovingHazard',
+      length: clearWater + size,
+      placements: [{ type, x, y: clearWater + size / 2, slide }],
+    };
+  };
 
   const filler = (tuning: Tuning, distance: number): Stretch => {
     const { rockHitboxInset, rockGapMin, wayThroughMargin, fillerLength } = tuning;
@@ -86,6 +134,7 @@ export const createPlanner = (seed: number): Planner => {
     const wayThrough = LAUNCH_WIDTH + Math.max(0, wayThroughMargin);
     const wayLeft = between(BANK_WIDTH, VIEW_WIDTH - BANK_WIDTH - wayThrough);
     // Keeps the hitbox, not the whole sprite, on the water, and the whole sprite out of the way through.
+    // shortcut: rows take the rock's size and inset, as the rock is the only static type; use each type's own when the snag lands.
     const halfHitbox = ROCK_SIZE / 2 - rockHitboxInset;
     const minX = BANK_WIDTH + halfHitbox;
     const maxX = VIEW_WIDTH - BANK_WIDTH - halfHitbox;
@@ -100,6 +149,10 @@ export const createPlanner = (seed: number): Planner => {
       const pitch = between(lowPitch, 2 * meanPitch - lowPitch);
       let pick = random() * totalWeight;
       const type = types.find(([, weight]) => (pick -= weight) < 0)?.[0];
+      if (type && OBSTACLE_TYPES[type].drift) {
+        lone = type;
+        break;
+      }
       // No room either side of the way through, or nothing in the mix: the row stays empty water.
       if (leftRoom + rightRoom > 0 && type) {
         const x = across < leftRoom ? minX + across : rightStart + (across - leftRoom);
@@ -112,13 +165,22 @@ export const createPlanner = (seed: number): Planner => {
 
   return {
     next: (tuning, distance) => {
-      if (opened) return filler(tuning, distance);
-      opened = true;
-      return {
-        kind: 'breather',
-        length: Math.max(0, tuning.breatherLength) * PX_PER_METRE,
-        placements: [],
-      };
+      if (!opened) {
+        opened = true;
+        return {
+          kind: 'breather',
+          length: Math.max(0, tuning.breatherLength) * PX_PER_METRE,
+          placements: [],
+        };
+      }
+      if (!lone) {
+        const stretch = filler(tuning, distance);
+        // A filler whose first row drew a drifting type is no stretch at all: the lone one comes straight away.
+        if (!lone || stretch.length > 0) return stretch;
+      }
+      const type = lone;
+      lone = undefined;
+      return loneStretch(type, tuning, distance);
     },
   };
 };

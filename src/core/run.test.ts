@@ -14,6 +14,7 @@ import {
 } from './run';
 import { createPlanner, type Planner } from './planner';
 import { NO_ROCKS, rowsAt } from './stub-planners';
+import { CAUSES } from './copy';
 
 /** A run with no rocks in the way unless the test brings its own planner, so random rocks never knock a test's launch about. */
 const createRun = (options: RunOptions = {}): Run =>
@@ -548,6 +549,94 @@ describe('rock spawning', () => {
       spawned(createRun({ viewHeight: 320, planner: createPlanner(seed) }), 3600);
     expect(play(7)).toEqual(play(7));
     expect(play(7)).not.toEqual(play(8));
+  });
+});
+
+describe('logs', () => {
+  // 60 px/s scroll, logs drifting 30 px/s on top, sliding 10 px/s, spinning 1 rad/s.
+  const tuning = { ...NO_WARMUP, ...steady(60), logDrift: 30, logSpin: 1 };
+  /** A run with one log at `x` sliding `slide` px/s, stepped until the log has spawned. */
+  const oneLog = (x: number, slide = 0) => {
+    const run = createRun({ viewHeight: 320, tuning, planner: rowsAt(x, 100_000, 'log', slide) });
+    while (run.obstacles.length === 0) run.step();
+    return run;
+  };
+  /** The one obstacle on the river. */
+  const log = (run: Run) => run.obstacles[0]!;
+
+  it('comes down the river faster than it scrolls, at the drift speed on top', () => {
+    const run = oneLog(40);
+    const { y } = log(run);
+    hold(run, NONE, 60);
+    // One second: 60 px of scroll plus 30 px of drift.
+    expect(y - log(run).y).toBeCloseTo(90);
+  });
+
+  it.each([
+    { way: 'right', slide: 10 },
+    { way: 'left', slide: -10 },
+  ])('slides $way at its slide speed, spinning that way', ({ slide }) => {
+    const run = oneLog(90, slide);
+    const { x, angle } = log(run);
+    hold(run, NONE, 60);
+    expect(log(run).x - x).toBeCloseTo(slide);
+    // Turns at the spin speed, clockwise when sliding right.
+    expect(log(run).angle - angle).toBeCloseTo(Math.sign(slide));
+  });
+
+  it('hits once, then is spent', () => {
+    const run = untilHit(oneLog(90));
+    expect(log(run).spent).toBe(true);
+    expect(collect(run, 600)).toEqual([]);
+    expect(run.hull).toBe(2);
+  });
+
+  it('never drifts into another obstacle while in view, on a river still speeding up', () => {
+    // Logs as common as rocks from the start, packed tight, while the scroll ramps 40 → 180 px/s over 400 m.
+    const ramping: Partial<Tuning> = {
+      ...NO_WARMUP,
+      rockGapMin: 0,
+      startDensity: 50,
+      densityCap: 50,
+      startSpeed: 40,
+      speedCap: 180,
+      speedRamp: 400,
+      densityRamp: 0,
+      mixRamp: 0,
+      logUnlock: 0,
+      logWeight: 1,
+      breatherLength: 0,
+      graceDuration: Infinity,
+    };
+    const boxes = (a: Obstacle, b: Obstacle) =>
+      Math.abs(a.x - b.x) < (a.width + b.width) / 2 &&
+      Math.abs(a.y - b.y) < (a.height + b.height) / 2;
+    let logsSeen = 0;
+    for (let seed = 0; seed < 20; seed++) {
+      const run = createRun({ viewHeight: 400, tuning: ramping, planner: createPlanner(seed) });
+      for (let i = 0; i < 3600; i++) {
+        run.step();
+        for (const log of run.obstacles.filter(({ type }) => type === 'log')) {
+          logsSeen++;
+          for (const other of run.obstacles) {
+            if (other !== log) expect(boxes(log, other)).toBe(false);
+          }
+        }
+      }
+    }
+    expect(logsSeen).toBeGreaterThan(1000);
+  });
+
+  it('names itself as the hazard that sank the launch, the Floating Timber', () => {
+    const run = createRun({
+      viewHeight: 320,
+      tuning: { ...tuning, hitstopDuration: 0, graceDuration: 0 },
+      planner: rowsAt(90, 4, 'log'),
+    });
+    const events = collect(run, 1200);
+    const sunk = events.find((event) => event.type === 'sunk');
+    expect(sunk).toEqual({ type: 'sunk', hazard: 'log' });
+    expect(CAUSES.log).toBe('Floating Timber (Unlicensed)');
   });
 });
 

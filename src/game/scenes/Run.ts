@@ -2,6 +2,7 @@ import { type GameObjects, type Input, Scene, TintModes } from 'phaser';
 import {
   BANK_WIDTH,
   type Drag,
+  type Obstacle,
   START_HULL,
   type Steer,
   TICK,
@@ -28,6 +29,10 @@ import type { Title, TitleSceneData } from './Title';
 const ATLAS = 'atlas';
 /** The launch's one frame in the atlas. */
 const LAUNCH_FRAME = 'launch/0';
+/** The log's one frame in the atlas, drawn level; the run's angle turns it. */
+const LOG_FRAME = 'log/0';
+/** Hit reaction: a spent log spins away like a propeller, this many radians per second on top of its own spin. */
+const LOG_PROPELLER_SPIN = 14;
 /** Key of the HUD's bitmap font. */
 const FONT = 'galmuri7';
 
@@ -156,8 +161,12 @@ export class Run extends Scene {
   /** Seconds of real time not yet stepped. */
   private pending = 0;
   private river!: GameObjects.Graphics;
-  /** Obstacles and the HUD's hull pips, both grey-box rects drawn each frame. */
+  /** Rocks and the HUD's hull pips, both grey-box rects drawn each frame. */
   private obstacles!: GameObjects.Graphics;
+  /** The log sprites, above the rocks and below the launch. */
+  private logLayer!: GameObjects.Container;
+  /** One sprite per log on the river, with the extra turn its hit reaction has spun it, in radians. */
+  private logs = new Map<Obstacle, { image: GameObjects.Image; propeller: number }>();
   private hud!: GameObjects.Graphics;
   private launch!: GameObjects.Image;
   /** Grey-box damage state drawn over the launch: the patch, then dents. */
@@ -227,6 +236,8 @@ export class Run extends Scene {
     }
     this.river = this.add.graphics();
     this.obstacles = this.add.graphics();
+    this.logLayer = this.add.container();
+    this.logs = new Map();
     const stack = (tint: number, frequency: number, scale: number, lifespan: number) =>
       this.add.particles(0, 0, PIXEL, {
         emitting: false,
@@ -437,6 +448,7 @@ export class Run extends Scene {
     this.shake();
     this.drawRiver();
     this.drawObstacles();
+    this.drawLogs(Math.min(delta / 1000, MAX_FRAME_S));
     this.placeLaunch();
     this.showDistance();
     this.drawHull();
@@ -694,11 +706,12 @@ export class Run extends Scene {
     this.game.canvas.parentElement?.setAttribute('data-distance', String(metres));
   }
 
-  /** Grey-box obstacles at whole native pixels; every one yet is a rock: spent ones darker, with a crack across. */
+  /** Grey-box rocks at whole native pixels: spent ones darker, with a crack across. */
   private drawObstacles(): void {
     const { viewHeight } = this.view;
     const g = this.obstacles.clear();
-    for (const { x, y, width, height, spent } of this.run.obstacles) {
+    for (const { type, x, y, width, height, spent } of this.run.obstacles) {
+      if (type !== 'rock') continue;
       const left = Math.round(x - width / 2);
       const top = viewHeight - Math.round(y + height / 2);
       g.fillStyle(spent ? PALETTE.spentRock : PALETTE.rock);
@@ -708,6 +721,36 @@ export class Run extends Scene {
         g.fillStyle(PALETTE.rockCrack);
         for (let i = 3; i < width - 3; i++) g.fillRect(left + i, top + i, 1, 1);
       }
+    }
+  }
+
+  /**
+   * The logs at the run's positions and angles, each turned further by its hit
+   * reaction once spent: a propeller spin, purely visual. `seconds` is the frame's
+   * real time, so the spin carries on through the sinking beat and hitstop alike.
+   */
+  private drawLogs(seconds: number): void {
+    const { viewHeight } = this.view;
+    const onRiver = new Set<Obstacle>();
+    for (const obstacle of this.run.obstacles) {
+      if (obstacle.type !== 'log') continue;
+      onRiver.add(obstacle);
+      let log = this.logs.get(obstacle);
+      if (!log) {
+        log = { image: this.add.image(0, 0, ATLAS, LOG_FRAME), propeller: 0 };
+        this.logLayer.add(log.image);
+        this.logs.set(obstacle, log);
+      }
+      if (obstacle.spent) log.propeller += LOG_PROPELLER_SPIN * seconds;
+      log.image
+        .setPosition(Math.round(obstacle.x), viewHeight - Math.round(obstacle.y))
+        .setRotation(obstacle.angle + log.propeller);
+    }
+    // Logs gone below the view, or from a run that ended.
+    for (const [obstacle, { image }] of this.logs) {
+      if (onRiver.has(obstacle)) continue;
+      image.destroy();
+      this.logs.delete(obstacle);
     }
   }
 

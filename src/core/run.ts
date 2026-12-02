@@ -31,9 +31,43 @@ export const LAUNCH_HEIGHT = 24;
 /** A rock's sprite is this many native px square. */
 export const ROCK_SIZE = 16;
 
-/** Hazard or nuisance and sprite size, in native px square, for each obstacle type. */
-const OBSTACLE_TYPES: Readonly<Record<ObstacleType, { kind: ObstacleKind; size: number }>> = {
-  rock: { kind: 'hazard', size: ROCK_SIZE },
+/** A log's sprite box is this many native px square: room for the log at any angle as it spins. */
+export const LOG_SIZE = 24;
+
+/** Obstacles spawn this far above the view's top edge, in native px: out of sight for any obstacle up to twice this size. */
+export const SPAWN_MARGIN = ROCK_SIZE;
+
+/** How a drifting obstacle type moves, as the tuning keys holding each value. */
+interface DriftKeys {
+  /** Its drift speed (GLOSSARY.md) down the river, on top of the scroll. */
+  readonly speed: keyof Tuning;
+  /** The most its sideways slide can be. */
+  readonly slide: keyof Tuning;
+  /** Its spin speed. */
+  readonly spin: keyof Tuning;
+}
+
+/** One obstacle type's fixed traits. */
+interface ObstacleTraits {
+  /** Hazard or nuisance. */
+  readonly kind: ObstacleKind;
+  /** Sprite box size, in native px square. */
+  readonly size: number;
+  /** The tuning key holding its hitbox inset. */
+  readonly inset: keyof Tuning;
+  /** How it drifts, for a drifting type; a static one is fixed to the river. */
+  readonly drift?: DriftKeys;
+}
+
+/** Every obstacle type's traits. */
+export const OBSTACLE_TYPES: Readonly<Record<ObstacleType, ObstacleTraits>> = {
+  rock: { kind: 'hazard', size: ROCK_SIZE, inset: 'rockHitboxInset' },
+  log: {
+    kind: 'hazard',
+    size: LOG_SIZE,
+    inset: 'logHitboxInset',
+    drift: { speed: 'logDrift', slide: 'logSlide', spin: 'logSpin' },
+  },
 };
 
 /** Hull at the start of every run. */
@@ -59,6 +93,16 @@ export interface Tuning {
   rockUnlock: number;
   /** Mix: the rock's base weight, relative to other obstacle types. */
   rockWeight: number;
+  /** Mix: distance in metres from which logs can appear; 0 is from the start, at full weight. */
+  logUnlock: number;
+  /** Mix: the log's base weight, relative to other obstacle types. */
+  logWeight: number;
+  /** A log's drift speed (GLOSSARY.md): how much faster than the scroll it comes down the river, in px/s. */
+  logDrift: number;
+  /** Most a log's sideways slide can be, either way, in px/s. */
+  logSlide: number;
+  /** A log's spin speed, in radians per second, turning the way it slides. */
+  logSpin: number;
   /** How fast full steering speeds the launch up, in px/s². */
   acceleration: number;
   /** Fraction of the launch's own velocity bled off per second. */
@@ -79,6 +123,8 @@ export interface Tuning {
   launchHitboxInset: number;
   /** How far a rock's hitbox sits inside its 16×16 sprite on every side, in px. */
   rockHitboxInset: number;
+  /** How far a log's hitbox sits inside its 24×24 sprite box on every side, in px; at 8 it stays within the 10 px thick log but for its corners at 45°. */
+  logHitboxInset: number;
   /**
    * Shortest clear water between one filler row's obstacle and the next, in px,
    * however dense the curve gets; so density tops out near 800 ÷ (16 + this) per 100 m.
@@ -86,7 +132,7 @@ export interface Tuning {
   rockGapMin: number;
   /** Seconds the warm-up takes to bring the scroll from 0 up to the curve's scroll speed. */
   warmupDuration: number;
-  /** Length of the opener's breather, in metres: obstacle-free river from the spawn line (a rock's height above the view's top edge) at the start. */
+  /** Length of the opener's breather, in metres: obstacle-free river from the spawn line (`SPAWN_MARGIN` above the view's top edge) at the start. */
   breatherLength: number;
   /** A filler stretch adds rows until another would take it past this many metres. */
   fillerLength: number;
@@ -115,6 +161,11 @@ export const DEFAULT_TUNING: Readonly<Tuning> = {
   mixRamp: 600,
   rockUnlock: 0,
   rockWeight: 1,
+  logUnlock: 1200,
+  logWeight: 0.5,
+  logDrift: 40,
+  logSlide: 12,
+  logSpin: 1,
   acceleration: 195,
   drag: 2.2,
   topSpeed: 120,
@@ -125,6 +176,7 @@ export const DEFAULT_TUNING: Readonly<Tuning> = {
   reachBottomMargin: 32,
   launchHitboxInset: 2,
   rockHitboxInset: 3,
+  logHitboxInset: 8,
   rockGapMin: 40,
   warmupDuration: 1.5,
   breatherLength: 30,
@@ -184,6 +236,8 @@ export interface Obstacle {
   readonly y: number;
   readonly width: number;
   readonly height: number;
+  /** How far it has turned, in radians clockwise as drawn; 0 for anything that doesn't spin. */
+  readonly angle: number;
   /** Spent (GLOSSARY.md): it has hit the launch, and from then on is only scenery. */
   readonly spent: boolean;
 }
@@ -272,6 +326,10 @@ interface RiverObstacle {
   obstacle: { -readonly [K in keyof Obstacle]: Obstacle[K] };
   /** Where the obstacle sits on the river: the scroll at which its centre is on the view's bottom edge. */
   riverY: number;
+  /** How far it has drifted down the river since it spawned, in native px; 0 for a static one. */
+  drifted: number;
+  /** Its sideways slide, in px/s rightward; 0 for a static one. */
+  slide: number;
   /** Whether the sprites overlap in a pass that hasn't hit yet; ending it so is a close shave. */
   shaving: boolean;
   /** Whether the hitboxes overlapped during the grace period this pass, which rules out a close shave. */
@@ -332,8 +390,8 @@ export const createRun = ({
   let scroll = 0;
   /** Seconds stepped since the start, for the warm-up. */
   let elapsed = 0;
-  /** Obstacles spawn this far up from the view's bottom edge: a rock's height above its top edge, out of sight. */
-  const spawnLineFor = (height: number) => height + ROCK_SIZE;
+  /** Obstacles spawn this far up from the view's bottom edge: `SPAWN_MARGIN` above its top edge, out of sight. */
+  const spawnLineFor = (height: number) => height + SPAWN_MARGIN;
   let spawnLine = spawnLineFor(viewHeight);
   let hull = START_HULL;
   let hitstop = 0;
@@ -346,7 +404,7 @@ export const createRun = ({
   let sinkElapsed = 0;
   /** Seconds until the launch can bump a bank again. */
   let bumpCooldown = 0;
-  const river: RiverObstacle[] = [];
+  let river: RiverObstacle[] = [];
   /** The obstacles as the run shows them, in `river`'s order. */
   let obstacles: Obstacle[] = [];
   /** River position of the next stretch's bottom edge; the first starts at the spawn line. */
@@ -383,21 +441,32 @@ export const createRun = ({
           y: riverY - scroll,
           width: size,
           height: size,
+          angle: 0,
           spent: false,
         },
         riverY,
+        drifted: 0,
+        slide: placement.slide ?? 0,
         shaving: false,
         graced: false,
       });
     }
   };
 
-  /** Moves the obstacles with the river and drops those fully below the view. */
+  /** Moves the obstacles with the river, drifting ones on top of it, and drops those fully below the view. */
   const moveObstacles = () => {
-    for (const entry of river) entry.obstacle.y = entry.riverY - scroll;
-    // Obstacles spawn bottom to top, so those fully below the view are always the first ones.
-    const kept = river.findIndex(({ obstacle }) => obstacle.y + obstacle.height / 2 >= 0);
-    river.splice(0, kept === -1 ? river.length : kept);
+    for (const entry of river) {
+      const { obstacle } = entry;
+      const drift = OBSTACLE_TYPES[obstacle.type].drift;
+      if (drift) {
+        entry.drifted += feel[drift.speed] * TICK;
+        obstacle.x += entry.slide * TICK;
+        obstacle.angle += (entry.slide < 0 ? -1 : 1) * feel[drift.spin] * TICK;
+      }
+      obstacle.y = entry.riverY - entry.drifted - scroll;
+    }
+    // Filtered, not cut from the front: a drifting obstacle can leave the view before one spawned earlier.
+    river = river.filter(({ obstacle }) => obstacle.y + obstacle.height / 2 >= 0);
     obstacles = river.map(({ obstacle }) => obstacle);
   };
 
@@ -411,8 +480,10 @@ export const createRun = ({
       const { obstacle } = entry;
       // Spent obstacles are scenery: no hit, no close shave, nothing in the way.
       if (obstacle.spent) continue;
-      // shortcut: every obstacle is a rock, so all take the rock's inset; give each type its own when the next lands.
-      const contact = overlap(hitbox, obstacleBox(obstacle, feel.rockHitboxInset));
+      const contact = overlap(
+        hitbox,
+        obstacleBox(obstacle, feel[OBSTACLE_TYPES[obstacle.type].inset]),
+      );
       if (contact && grace > 0) {
         // Grace: the obstacle stays live, and hits if it's still there when grace ends.
         entry.graced = true;

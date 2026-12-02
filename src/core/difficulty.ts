@@ -19,6 +19,7 @@ export interface Difficulty {
 /** The mix table: the tuning keys holding each obstacle type's unlock distance (m) and base weight. */
 const MIX: Readonly<Record<ObstacleType, { unlock: keyof Tuning; weight: keyof Tuning }>> = {
   rock: { unlock: 'rockUnlock', weight: 'rockWeight' },
+  log: { unlock: 'logUnlock', weight: 'logWeight' },
 };
 
 /** How far `distance` is through a ramp of `length` m starting at `start` m, from 0 to 1; a 0 m ramp is done once reached. */
