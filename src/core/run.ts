@@ -400,7 +400,7 @@ export const DEFAULT_TUNING: Readonly<Tuning> = {
   reedsDrag: 15,
   eddyUnlock: 1200,
   eddyWeight: 0.4,
-  eddyShove: 150,
+  eddyShove: 185,
   nuisanceGap: 64,
   acceleration: 195,
   drag: 2.2,
