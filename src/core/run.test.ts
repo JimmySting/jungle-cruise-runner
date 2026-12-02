@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   createRun as createAnyRun,
+  DEFAULT_TUNING,
   type Drag,
   CROC_HEIGHT,
   HIPPO_HEIGHT,
@@ -26,6 +27,7 @@ import {
   NO_ROCKS,
   rowsAt,
   snagRows,
+  whirlpoolRows,
 } from './stub-planners';
 import { VIEW_WIDTH } from './view';
 import { CAUSES } from './copy';
@@ -955,6 +957,82 @@ describe('the rubber duck', () => {
     const sunk = collect(run, 1200).find((event) => event.type === 'sunk');
     expect(sunk).toEqual({ type: 'sunk', hazard: 'duck' });
     expect(CAUSES.duck).toBe('Waterfowl, Inflatable');
+  });
+});
+
+describe('whirlpools', () => {
+  // 60 px/s scroll; the launch sits still at x 90 unless something moves it. The pull reaches 24 px past a whirlpool's hitbox.
+  const tuning = { ...NO_WARMUP, ...steady(60), current: 0, whirlpoolReach: 24 };
+  /** A run with one whirlpool at `x`, stepped until it has gone fully below the view; with every event on the way. */
+  const pastOne = (x: number) => {
+    const run = createRun({ viewHeight: 320, tuning, planner: whirlpoolRows(x, 100_000) });
+    const events: RunEvent[] = [];
+    let seen = false;
+    for (let i = 0; i < 1200 && !(seen && run.obstacles.length === 0); i++) {
+      run.step();
+      seen ||= run.obstacles.length > 0;
+      events.push(...run.events);
+    }
+    return { run, events };
+  };
+
+  it('is a nuisance', () => {
+    const run = createRun({ viewHeight: 320, tuning, planner: whirlpoolRows(80, 100_000) });
+    while (run.obstacles.length === 0) run.step();
+    expect(run.obstacles[0]!.kind).toBe('nuisance');
+  });
+
+  it.each([
+    { side: 'left', x: 80, pulled: (x: number) => x < 90 },
+    { side: 'right', x: 100, pulled: (x: number) => x > 90 },
+  ])('pulls an overlapping launch toward its centre, on its $side', ({ x, pulled }) => {
+    expect(pulled(pastOne(x).run.launch.x)).toBe(true);
+  });
+
+  it('leaves a launch beyond its reach alone', () => {
+    // Its hitbox's right edge at 58, the launch's left at 84: 26 px apart.
+    expect(pastOne(40).run.launch.x).toBe(90);
+  });
+
+  it('pulls a launch within its reach, harder the closer it comes', () => {
+    /** How far left one whirlpool passing at `x` moves the launch, with drag so high it keeps almost no drift: about the pull it felt, added up. */
+    const pulled = (x: number) => {
+      const run = createRun({
+        viewHeight: 320,
+        tuning: { ...tuning, drag: 30 },
+        planner: whirlpoolRows(x, 100_000),
+      });
+      hold(run, NONE, 1200);
+      return 90 - run.launch.x;
+    };
+    // 16 px and 6 px between the hitboxes as it passes.
+    expect(pulled(50)).toBeGreaterThan(0);
+    expect(pulled(60)).toBeGreaterThan(pulled(50));
+  });
+
+  it.each([
+    { pull: 'the default', whirlpoolPull: DEFAULT_TUNING.whirlpoolPull, escapes: true },
+    // The control: a pull well past full steering traps it, so the check above can fail.
+    { pull: 'twice full steering', whirlpoolPull: 2 * DEFAULT_TUNING.acceleration, escapes: false },
+  ])('lets a launch steer out when its pull is $pull', ({ whirlpoolPull, escapes }) => {
+    // Whirlpools 16 px apart at x 84: a long run of pull, with several reaching the launch at once.
+    const run = createRun({
+      viewHeight: 320,
+      tuning: { ...tuning, whirlpoolPull },
+      planner: whirlpoolRows(84, 16),
+    });
+    hold(run, NONE, 600);
+    // Pulled in: the launch's hitbox overlaps the column.
+    expect(run.launch.x).toBeLessThan(90);
+    hold(run, RIGHT, 600);
+    // Clear of the column's full pull once its hitbox's left edge passes the whirlpools' hitboxes: 84 + 18 + 6.
+    expect(run.launch.x > 108).toBe(escapes);
+  });
+
+  it('never costs hull, never hits and is never a close shave', () => {
+    const { run, events } = pastOne(84);
+    expect(run.hull).toBe(3);
+    expect(events).toEqual([]);
   });
 });
 

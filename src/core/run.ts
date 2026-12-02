@@ -63,6 +63,10 @@ export const CROC_HEIGHT = 16;
 /** How much of a waiting crocodile's sprite, in native px, sits over the water: its eyes, snout and V-ripple. The rest is on its bank. */
 export const CROC_WATER_OVERLAP = 24;
 
+/** The whirlpool's sprite size in native px: a swirl on the water's surface, seen at the launch's slant. */
+export const WHIRLPOOL_WIDTH = 40;
+export const WHIRLPOOL_HEIGHT = 24;
+
 /** What every obstacle of one type shares. */
 export interface ObstacleSpec {
   /** Hazard or nuisance. */
@@ -70,14 +74,15 @@ export interface ObstacleSpec {
   /** Sprite size, in native px. */
   readonly width: number;
   readonly height: number;
-  /** The tuning key holding how far its hitbox sits inside its sprite on every side, in px. */
+  /** The tuning key holding how far its hitbox sits inside its sprite on every side, in px. A nuisance's hitbox never hits: it is the area it acts on the launch from. */
   readonly hitboxInset:
     | 'rockHitboxInset'
     | 'snagHitboxInset'
     | 'logHitboxInset'
     | 'hippoHitboxInset'
     | 'duckHitboxInset'
-    | 'crocHitboxInset';
+    | 'crocHitboxInset'
+    | 'whirlpoolHitboxInset';
   /** How it drifts, for a drifting type; a static one is fixed to the river. */
   readonly drift?: DriftKeys;
   /** Reactive (GLOSSARY.md), for a reactive type: it starts submerged, and surfaces in reply to the launch. */
@@ -89,9 +94,16 @@ export interface ObstacleSpec {
    * reading the launch. Spent, it stops where it was hit.
    */
   readonly patrol?: true;
+  /**
+   * For a pulling nuisance: the tuning keys holding its pull toward its centre,
+   * in px/s², full on a launch whose hitbox overlaps its own and fading to
+   * nothing `reach` px beyond it. Always weaker than full steering
+   * (`acceleration`), so the launch can always steer out.
+   */
+  readonly pull?: { readonly force: 'whirlpoolPull'; readonly reach: 'whirlpoolReach' };
 }
 
-/** Each obstacle type's kind, sprite size, hitbox inset and, for a drifting type, how it drifts; and whether it is reactive or patrolling. */
+/** Each obstacle type's kind, sprite size, hitbox inset and, for a drifting type, how it drifts; whether it is reactive or patrolling; and a nuisance's pull. */
 export const OBSTACLE_TYPES: Readonly<Record<ObstacleType, ObstacleSpec>> = {
   rock: { kind: 'hazard', width: ROCK_SIZE, height: ROCK_SIZE, hitboxInset: 'rockHitboxInset' },
   snag: { kind: 'hazard', width: SNAG_WIDTH, height: SNAG_HEIGHT, hitboxInset: 'snagHitboxInset' },
@@ -122,6 +134,13 @@ export const OBSTACLE_TYPES: Readonly<Record<ObstacleType, ObstacleSpec>> = {
     height: CROC_HEIGHT,
     hitboxInset: 'crocHitboxInset',
     patrol: true,
+  },
+  whirlpool: {
+    kind: 'nuisance',
+    width: WHIRLPOOL_WIDTH,
+    height: WHIRLPOOL_HEIGHT,
+    hitboxInset: 'whirlpoolHitboxInset',
+    pull: { force: 'whirlpoolPull', reach: 'whirlpoolReach' },
   },
 };
 
@@ -204,6 +223,20 @@ export interface Tuning {
    * until fully in view, so on a view too short for this it crosses on arrival.
    */
   crocCrossHeight: number;
+  /** Mix: distance in metres from which whirlpools can appear; 0 is from the start, at full weight. */
+  whirlpoolUnlock: number;
+  /** Mix: the whirlpool's base weight, relative to other obstacle types. */
+  whirlpoolWeight: number;
+  /** A whirlpool's full pull on the launch toward its centre, in px/s², once their hitboxes overlap; kept below `acceleration`, full steering. */
+  whirlpoolPull: number;
+  /** How far, in px, a whirlpool's pull reaches past its hitbox, fading evenly from full at its edge to nothing here. */
+  whirlpoolReach: number;
+  /**
+   * Shortest clear water, in px, between a nuisance's sprite and a hazard's on
+   * the next row either way, so a launch pulled off line has room to steer
+   * clear. Below `rowGapMin` it changes nothing.
+   */
+  nuisanceGap: number;
   /** How fast full steering speeds the launch up, in px/s². */
   acceleration: number;
   /** Fraction of the launch's own velocity bled off per second. */
@@ -245,6 +278,8 @@ export interface Tuning {
   duckHitboxInset: number;
   /** How far a crocodile's hitbox sits inside its 32×16 sprite on every side, in px. */
   crocHitboxInset: number;
+  /** How far a whirlpool's hitbox, the area it pulls the launch from, sits inside its 40×24 sprite on every side, in px. */
+  whirlpoolHitboxInset: number;
   /**
    * Shortest clear water between one filler row's obstacle and the next, in px,
    * however dense the curve gets; so density tops out near 800 ÷ (`ROW_HEIGHT` + this) per 100 m.
@@ -298,6 +333,11 @@ export const DEFAULT_TUNING: Readonly<Tuning> = {
   crocWeight: 0.5,
   crocSpeed: 50,
   crocCrossHeight: 240,
+  whirlpoolUnlock: 600,
+  whirlpoolWeight: 0.4,
+  whirlpoolPull: 185,
+  whirlpoolReach: 32,
+  nuisanceGap: 64,
   acceleration: 195,
   drag: 2.2,
   topSpeed: 120,
@@ -315,6 +355,7 @@ export const DEFAULT_TUNING: Readonly<Tuning> = {
   hippoLineUpWidth: 48,
   duckHitboxInset: 3,
   crocHitboxInset: 4,
+  whirlpoolHitboxInset: 2,
   rowGapMin: 40,
   warmupDuration: 1.5,
   breatherLength: 30,
@@ -384,8 +425,11 @@ export interface Obstacle {
   readonly crossing: boolean;
 }
 
-/** What kind of hazard something was; picks its Cause on the incident report. Every obstacle yet is a hazard. */
-export type HazardType = ObstacleType;
+/** What kind of hazard something was; picks its Cause on the incident report. Every obstacle type but the nuisances. */
+export type HazardType = Exclude<ObstacleType, 'whirlpool'>;
+
+/** Whether `type` is a hazard, so it can hit and be a Cause. */
+const isHazard = (type: ObstacleType): type is HazardType => OBSTACLE_TYPES[type].kind === 'hazard';
 
 /** Something that happened during a step. */
 export type RunEvent =
@@ -451,6 +495,13 @@ const boxAround = (x: number, y: number, width: number, height: number, inset = 
   bottom: y - height / 2 + inset,
   top: y + height / 2 - inset,
 });
+
+/** The clear distance between two boxes, in px; 0 where they touch or overlap. */
+const boxGap = (a: Box, b: Box): number =>
+  Math.hypot(
+    Math.max(0, a.left - b.right, b.left - a.right),
+    Math.max(0, a.bottom - b.top, b.bottom - a.top),
+  );
 
 /** Where two boxes overlap, or nothing where they only touch or are apart. */
 const overlap = (a: Box, b: Box): Box | undefined => {
@@ -564,6 +615,9 @@ export const createRun = ({
       y: clampUnit((start.y + (to.y - from.y) * dragGain - launch.y) / fullSteerDistance),
     };
   };
+  /** The box around the launch's sprite, or its hitbox with the inset. */
+  const launchBox = (inset = 0) =>
+    boxAround(launch.x, launch.y, LAUNCH_WIDTH, LAUNCH_HEIGHT, inset);
   /** Plans stretches until the river reaches the spawn line, then adds every planned obstacle that has reached it. */
   const spawnObstacles = () => {
     while (nextStretch - scroll <= spawnLine) {
@@ -627,14 +681,18 @@ export const createRun = ({
 
   /** Checks each live obstacle against the launch: a hit, a touch in grace, or a close shave; surfaces a submerged one lined up with it. */
   const checkObstacles = () => {
-    const launchBox = (inset = 0) =>
-      boxAround(launch.x, launch.y, LAUNCH_WIDTH, LAUNCH_HEIGHT, inset);
     const sprite = launchBox();
     const hitbox = launchBox(feel.launchHitboxInset);
     for (const entry of river) {
       const { obstacle } = entry;
-      // Spent obstacles are scenery, and a waiting crocodile is only its tell: no hit, no close shave, nothing in the way.
-      if (obstacle.spent || (OBSTACLE_TYPES[obstacle.type].patrol && !obstacle.crossing)) continue;
+      // Spent obstacles are scenery, a waiting crocodile is only its tell, and a nuisance only pulls: no hit, no close shave, nothing in the way.
+      if (
+        !isHazard(obstacle.type) ||
+        obstacle.spent ||
+        (OBSTACLE_TYPES[obstacle.type].patrol && !obstacle.crossing)
+      ) {
+        continue;
+      }
       const inset = feel[OBSTACLE_TYPES[obstacle.type].hitboxInset];
       if (obstacle.submerged) {
         // Surfaces only once its bubbles are all in view, so they always show first, and only with the launch a tell distance below or more, so it never rises on top of it; nothing to hit until then.
@@ -682,6 +740,34 @@ export const createRun = ({
         entry.graced = false;
       }
     }
+  };
+
+  /**
+   * The nuisances' pull on the launch, in px/s²: each one within reach pulls it
+   * toward that one's centre, the closer the harder. Together never stronger
+   * than the strongest one's full pull, so stacked reaches can't beat steering.
+   */
+  const nuisancePull = (): Point => {
+    const hitbox = launchBox(feel.launchHitboxInset);
+    let x = 0;
+    let y = 0;
+    let most = 0;
+    for (const obstacle of obstacles) {
+      const { pull, hitboxInset } = OBSTACLE_TYPES[obstacle.type];
+      if (!pull) continue;
+      const gap = boxGap(hitbox, obstacleBox(obstacle, feel[hitboxInset]));
+      const share = gap <= 0 ? 1 : Math.max(0, 1 - gap / Math.max(0, feel[pull.reach]));
+      const dx = obstacle.x - launch.x;
+      const dy = obstacle.y - launch.y;
+      const length = Math.hypot(dx, dy);
+      if (share === 0 || length === 0) continue;
+      const force = Math.max(0, feel[pull.force]);
+      most = Math.max(most, force);
+      x += (dx / length) * force * share;
+      y += (dy / length) * force * share;
+    }
+    const total = Math.hypot(x, y);
+    return total > most ? { x: (x * most) / total, y: (y * most) / total } : { x, y };
   };
 
   /**
@@ -755,8 +841,10 @@ export const createRun = ({
       // Diagonals steer no harder than straight.
       const push = Math.max(1, Math.hypot(steer.x, steer.y));
       const keep = 1 - Math.min(1, drag * TICK);
-      launch.vx = (launch.vx + (steer.x / push) * acceleration * TICK) * keep;
-      launch.vy = (launch.vy + (steer.y / push) * acceleration * TICK) * keep;
+      // Nuisances pull through the drift model, like steering, so drift carries what they did.
+      const pull = nuisancePull();
+      launch.vx = (launch.vx + ((steer.x / push) * acceleration + pull.x) * TICK) * keep;
+      launch.vy = (launch.vy + ((steer.y / push) * acceleration + pull.y) * TICK) * keep;
       const speed = Math.hypot(launch.vx, launch.vy);
       if (speed > topSpeed) {
         launch.vx *= topSpeed / speed;

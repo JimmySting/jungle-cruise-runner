@@ -41,3 +41,6 @@ export const hippoRows = (x: number, gap: number): Planner => rows('hippo', x, g
 export const duckRows = (x: number, gap: number, slide = 0): Planner => rows('duck', x, gap, slide);
 /** One crocodile waiting on `bank` per stretch, with `gap` px of clear water above it. */
 export const crocRows = (bank: Bank, gap: number): Planner => rows('croc', crocX(bank), gap);
+
+/** One whirlpool at `x` per stretch, with `gap` px of clear water above it. */
+export const whirlpoolRows = (x: number, gap: number): Planner => rows('whirlpool', x, gap);

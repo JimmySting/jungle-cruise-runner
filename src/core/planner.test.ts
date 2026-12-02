@@ -251,6 +251,85 @@ describe('planner', () => {
     });
   });
 
+  describe('whirlpools', () => {
+    /** Whirlpools as common as rocks from the start, among every hazard type, on a steady 100 px/s river. */
+    const whirlpools: Tuning = {
+      ...DEFAULT_TUNING,
+      startSpeed: 100,
+      speedCap: 100,
+      speedRamp: 0,
+      densityRamp: 0,
+      mixRamp: 0,
+      ...Object.fromEntries(
+        Object.keys(OBSTACLE_TYPES).flatMap((type) => [
+          [`${type}Unlock`, 0],
+          [`${type}Weight`, 1],
+        ]),
+      ),
+    };
+    /**
+     * Every placement's sprite, laid end to end up the river, `bottom` and `top`
+     * in px from the river's start. A drifting one's reaches down by all it
+     * gains on the river while in view on the tallest view: from the spawn line
+     * until fully below the view, at the scroll plus its drift speed.
+     */
+    const sprites = (seed: number) => {
+      let start = 0;
+      return river(seed, 40, whirlpools).flatMap(({ length, placements }) => {
+        const boxes = placements.map(({ type, x, y }) => {
+          const { kind, width, height, drift } = OBSTACLE_TYPES[type];
+          const top = start + y + height / 2;
+          const drifts = drift
+            ? (whirlpools[drift.speed] * (MAX_VIEW_HEIGHT + ROW_HEIGHT + height / 2)) /
+              (whirlpools.startSpeed + whirlpools[drift.speed])
+            : 0;
+          const bottom = top - height - drifts;
+          return { kind, left: x - width / 2, right: x + width / 2, bottom, top };
+        });
+        start += length;
+        return boxes;
+      });
+    };
+    type Sprite = ReturnType<typeof sprites>[number];
+    /** Clear water up or down the river between two sprites, in px; negative where their rows overlap. */
+    const rowGap = (a: Sprite, b: Sprite) => Math.max(a.bottom - b.top, b.bottom - a.top);
+
+    it.each(SEEDS)('keep the nuisance gap from every hazard, seed %i', (seed) => {
+      const all = sprites(seed);
+      const nuisances = all.filter(({ kind }) => kind === 'nuisance');
+      expect(nuisances.length).toBeGreaterThan(0);
+      for (const nuisance of nuisances) {
+        for (const hazard of all.filter(({ kind }) => kind === 'hazard')) {
+          // Less a hair for float noise: stretches add up their lengths, the planner measures back from each.
+          expect(rowGap(nuisance, hazard)).toBeGreaterThan(whirlpools.nuisanceGap - 1e-6);
+        }
+      }
+    });
+
+    it.each(SEEDS)('never overlap each other, seed %i', (seed) => {
+      const nuisances = sprites(seed).filter(({ kind }) => kind === 'nuisance');
+      nuisances.forEach((a, i) => {
+        for (const b of nuisances.slice(i + 1)) {
+          const apart = a.right <= b.left || b.right <= a.left || rowGap(a, b) >= 0;
+          expect(apart).toBe(true);
+        }
+      });
+    });
+
+    it('never come before their unlock distance', () => {
+      const tuning = { ...whirlpools, whirlpoolUnlock: 500 };
+      for (const seed of SEEDS) {
+        let distance = 0;
+        const planner = createPlanner(seed);
+        while (distance < 500) {
+          const stretch = planner.next(tuning, distance);
+          expect(stretch.placements.every(({ type }) => type !== 'whirlpool')).toBe(true);
+          distance += stretch.length / PX_PER_METRE;
+        }
+      }
+    });
+  });
+
   it('lays out the same river for the same seed', () => {
     expect(river(7)).toEqual(river(7));
     expect(river(7)).not.toEqual(river(8));
@@ -315,7 +394,7 @@ describe('planner', () => {
     );
     /**
      * Seconds a log is in view on the tallest view: from the spawn line until
-     * fully below the view (428 px), at the scroll plus drift speed (140 px/s).
+     * fully below the view (436 px), at the scroll plus drift speed (140 px/s).
      */
     const inView =
       (MAX_VIEW_HEIGHT + ROW_HEIGHT + LOG_SIZE / 2) / (LOGS.startSpeed + LOGS.logDrift);
@@ -333,7 +412,7 @@ describe('planner', () => {
     });
 
     it('keep clear water below the log for all it gains on the river while in view', () => {
-      // The drift speed for the time in view: 122.3 px.
+      // The drift speed for the time in view: 124.6 px.
       for (const { stretch } of lones) {
         const [log] = stretch.placements;
         expect(log!.y - halfLog).toBeGreaterThanOrEqual(LOGS.logDrift * inView - 1e-9);
