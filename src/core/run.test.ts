@@ -10,6 +10,8 @@ import {
   LAUNCH_WIDTH,
   type Obstacle,
   PX_PER_METRE,
+  REEDS_HEIGHT,
+  REEDS_WIDTH,
   ROCK_SIZE,
   type Run,
   type RunEvent,
@@ -25,6 +27,7 @@ import {
   hippoRows,
   logRows,
   NO_ROCKS,
+  reedsRows,
   rowsAt,
   snagRows,
   whirlpoolRows,
@@ -1033,6 +1036,108 @@ describe('whirlpools', () => {
     const { run, events } = pastOne(84);
     expect(run.hull).toBe(3);
     expect(events).toEqual([]);
+  });
+});
+
+describe('reeds', () => {
+  // 60 px/s scroll; the launch sits still at x 90 unless something moves it.
+  const tuning = { ...NO_WARMUP, ...steady(60), current: 0 };
+  /** Launch x past which its hitbox is clear of reeds' at x 90: their hitbox's right edge plus the launch's half-hitbox. */
+  const OUT_OF_REEDS =
+    90 +
+    REEDS_WIDTH / 2 -
+    DEFAULT_TUNING.reedsHitboxInset +
+    LAUNCH_WIDTH / 2 -
+    DEFAULT_TUNING.launchHitboxInset;
+  /** A run under an endless column of reeds at x 90, stepped until the launch is well inside it. */
+  const inside = (more: Partial<Tuning> = {}) => {
+    const run = createRun({
+      viewHeight: 320,
+      tuning: { ...tuning, ...more },
+      planner: reedsRows(90, 0),
+    });
+    hold(run, NONE, 600);
+    return run;
+  };
+
+  it('is a nuisance that never costs hull, never hits and is never a close shave', () => {
+    const run = inside();
+    expect(run.obstacles[0]!.kind).toBe('nuisance');
+    const events: RunEvent[] = [];
+    for (let i = 0; i < 300; i++) {
+      run.step();
+      events.push(...run.events);
+    }
+    expect(run.hull).toBe(3);
+    expect(events).toEqual([]);
+  });
+
+  /** How far right `run`'s launch goes steering right for a fifth of a second, then coasting for half a second. */
+  const pushRight = (run: Run) => {
+    const from = run.launch.x;
+    hold(run, RIGHT, 12);
+    hold(run, NONE, 30);
+    return run.launch.x - from;
+  };
+  /** The same push on open water. */
+  const open = () => pushRight(createRun({ viewHeight: 320, tuning }));
+
+  it.each([
+    // Each slows it alone: full drag with weaker steering, full steering with heavier drag.
+    { effect: 'weaker steering', more: { reedsDrag: DEFAULT_TUNING.drag } },
+    { effect: 'heavier drag', more: { reedsSteering: 1 } },
+    { effect: 'both at default', more: {} },
+  ])('slow the launch inside them with $effect', ({ more }) => {
+    expect(pushRight(inside(more))).toBeLessThan(open() * 0.9);
+  });
+
+  it.each([
+    { steering: 'the default', reedsSteering: DEFAULT_TUNING.reedsSteering, escapes: true },
+    // The control: with no steering left it stays stuck, so the check above can fail.
+    { steering: 'none', reedsSteering: 0, escapes: false },
+  ])(
+    'let a launch push through when the steering kept is $steering',
+    ({ reedsSteering, escapes }) => {
+      const run = inside({ reedsSteering });
+      // Sluggish: at default tuning about 2 px/s sideways, so it takes half a minute.
+      hold(run, RIGHT, 1800);
+      expect(run.launch.x > OUT_OF_REEDS).toBe(escapes);
+    },
+  );
+
+  it('weaken a whirlpool reaching into them as much as the steering, so the launch still pushes through', () => {
+    // Reeds at x 90 beside a whirlpool at x 40, row after row; the pull reaches everywhere, near full.
+    const beside: Planner = {
+      next: () => ({
+        kind: 'filler',
+        length: REEDS_HEIGHT,
+        placements: [
+          { type: 'reeds', x: 90, y: REEDS_HEIGHT / 2 },
+          { type: 'whirlpool', x: 40, y: REEDS_HEIGHT / 2 },
+        ],
+      }),
+    };
+    const run = createRun({
+      viewHeight: 320,
+      // Its own reeds, so the defaults can change: half steering, against the whirlpool's near-full pull.
+      tuning: { ...tuning, whirlpoolReach: 10_000, reedsSteering: 0.5, reedsDrag: 5 },
+      planner: beside,
+    });
+    hold(run, NONE, 600);
+    // Slow going against a pull this strong, but always forward: a minute of steering gets it out.
+    hold(run, RIGHT, 3600);
+    expect(run.launch.x).toBeGreaterThan(OUT_OF_REEDS);
+  });
+
+  it('let the launch steer as on open water once they have passed', () => {
+    const run = createRun({ viewHeight: 320, tuning, planner: reedsRows(90, 100_000) });
+    let seen = false;
+    for (let i = 0; i < 1200 && !(seen && run.obstacles.length === 0); i++) {
+      run.step();
+      seen ||= run.obstacles.length > 0;
+    }
+    expect(seen).toBe(true);
+    expect(pushRight(run)).toBeCloseTo(open());
   });
 });
 

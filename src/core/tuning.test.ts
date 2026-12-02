@@ -34,6 +34,10 @@ const TUNING: Tuning = {
   whirlpoolWeight: 0.3,
   whirlpoolPull: 80,
   whirlpoolReach: 28,
+  reedsUnlock: 300,
+  reedsWeight: 0.3,
+  reedsSteering: 0.6,
+  reedsDrag: 4,
   nuisanceGap: 60,
   acceleration: 220,
   drag: 2.2,
@@ -53,6 +57,7 @@ const TUNING: Tuning = {
   duckHitboxInset: 2,
   crocHitboxInset: 4,
   whirlpoolHitboxInset: 3,
+  reedsHitboxInset: 1,
   rowGapMin: 36,
   warmupDuration: 2,
   breatherLength: 30,
@@ -99,6 +104,10 @@ describe('formatTuning', () => {
   whirlpoolWeight: 0.3,
   whirlpoolPull: 80,
   whirlpoolReach: 28,
+  reedsUnlock: 300,
+  reedsWeight: 0.3,
+  reedsSteering: 0.6,
+  reedsDrag: 4,
   nuisanceGap: 60,
   acceleration: 220,
   drag: 2.2,
@@ -118,6 +127,7 @@ describe('formatTuning', () => {
   duckHitboxInset: 2,
   crocHitboxInset: 4,
   whirlpoolHitboxInset: 3,
+  reedsHitboxInset: 1,
   rowGapMin: 36,
   warmupDuration: 2,
   breatherLength: 30,
@@ -168,12 +178,25 @@ describe('default tuning', () => {
   const nuisances = Object.entries(OBSTACLE_TYPES).flatMap(([type, { pull }]) =>
     pull ? [{ type, pull }] : [],
   );
+  const slowing = Object.entries(OBSTACLE_TYPES).flatMap(([type, { slow }]) =>
+    slow ? [{ type, slow }] : [],
+  );
 
-  it('has a nuisance to check', () => {
+  it('has a nuisance of each effect to check', () => {
     expect(nuisances.length).toBeGreaterThan(0);
+    expect(slowing.length).toBeGreaterThan(0);
   });
 
   it.each(nuisances)("keeps the $type's pull below full steering", ({ pull }) => {
     expect(DEFAULT_TUNING[pull.force]).toBeLessThan(DEFAULT_TUNING.acceleration);
+  });
+
+  it.each(slowing)('keeps some steering, but less than full, inside $type', ({ slow }) => {
+    expect(DEFAULT_TUNING[slow.steering]).toBeGreaterThan(0);
+    expect(DEFAULT_TUNING[slow.steering]).toBeLessThan(1);
+  });
+
+  it.each(slowing)('makes the drag heavier inside $type', ({ slow }) => {
+    expect(DEFAULT_TUNING[slow.drag]).toBeGreaterThan(DEFAULT_TUNING.drag);
   });
 });

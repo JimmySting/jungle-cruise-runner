@@ -67,6 +67,10 @@ export const CROC_WATER_OVERLAP = 24;
 export const WHIRLPOOL_WIDTH = 40;
 export const WHIRLPOOL_HEIGHT = 24;
 
+/** A patch of reeds' sprite size in native px: plants growing from the water, seen at the launch's slant. */
+export const REEDS_WIDTH = 40;
+export const REEDS_HEIGHT = 24;
+
 /** What every obstacle of one type shares. */
 export interface ObstacleSpec {
   /** Hazard or nuisance. */
@@ -82,7 +86,8 @@ export interface ObstacleSpec {
     | 'hippoHitboxInset'
     | 'duckHitboxInset'
     | 'crocHitboxInset'
-    | 'whirlpoolHitboxInset';
+    | 'whirlpoolHitboxInset'
+    | 'reedsHitboxInset';
   /** How it drifts, for a drifting type; a static one is fixed to the river. */
   readonly drift?: DriftKeys;
   /** Reactive (GLOSSARY.md), for a reactive type: it starts submerged, and surfaces in reply to the launch. */
@@ -98,12 +103,20 @@ export interface ObstacleSpec {
    * For a pulling nuisance: the tuning keys holding its pull toward its centre,
    * in px/s², full on a launch whose hitbox overlaps its own and fading to
    * nothing `reach` px beyond it. Always weaker than full steering
-   * (`acceleration`), so the launch can always steer out.
+   * (`acceleration`), so the launch can always steer out; inside a slowing
+   * nuisance it weakens as much as steering does, so that holds there too.
    */
   readonly pull?: { readonly force: 'whirlpoolPull'; readonly reach: 'whirlpoolReach' };
+  /**
+   * For a slowing nuisance: the tuning keys holding the share of full steering
+   * the launch keeps, from 0 to 1, and the drag it feels instead of its own,
+   * as a fraction of its velocity per second, while their hitboxes overlap.
+   * Some steering always stays, so the launch can always push through.
+   */
+  readonly slow?: { readonly steering: 'reedsSteering'; readonly drag: 'reedsDrag' };
 }
 
-/** Each obstacle type's kind, sprite size, hitbox inset and, for a drifting type, how it drifts; whether it is reactive or patrolling; and a nuisance's pull. */
+/** Each obstacle type's kind, sprite size, hitbox inset and, for a drifting type, how it drifts; whether it is reactive or patrolling; and a nuisance's pull or slowing. */
 export const OBSTACLE_TYPES: Readonly<Record<ObstacleType, ObstacleSpec>> = {
   rock: { kind: 'hazard', width: ROCK_SIZE, height: ROCK_SIZE, hitboxInset: 'rockHitboxInset' },
   snag: { kind: 'hazard', width: SNAG_WIDTH, height: SNAG_HEIGHT, hitboxInset: 'snagHitboxInset' },
@@ -141,6 +154,13 @@ export const OBSTACLE_TYPES: Readonly<Record<ObstacleType, ObstacleSpec>> = {
     height: WHIRLPOOL_HEIGHT,
     hitboxInset: 'whirlpoolHitboxInset',
     pull: { force: 'whirlpoolPull', reach: 'whirlpoolReach' },
+  },
+  reeds: {
+    kind: 'nuisance',
+    width: REEDS_WIDTH,
+    height: REEDS_HEIGHT,
+    hitboxInset: 'reedsHitboxInset',
+    slow: { steering: 'reedsSteering', drag: 'reedsDrag' },
   },
 };
 
@@ -231,15 +251,23 @@ export interface Tuning {
   whirlpoolPull: number;
   /** How far, in px, a whirlpool's pull reaches past its hitbox, fading evenly from full at its edge to nothing here. */
   whirlpoolReach: number;
+  /** Mix: distance in metres from which reeds can appear; 0 is from the start, at full weight. */
+  reedsUnlock: number;
+  /** Mix: the reeds' base weight, relative to other obstacle types. */
+  reedsWeight: number;
+  /** Share of full steering the launch keeps while its hitbox overlaps reeds', from 0 to 1; above 0 so it can always push through. */
+  reedsSteering: number;
+  /** Fraction of the launch's own velocity bled off per second while its hitbox overlaps reeds', in place of `drag`; heavier than it. */
+  reedsDrag: number;
   /**
    * Shortest clear water, in px, between a nuisance's sprite and a hazard's on
-   * the next row either way, so a launch pulled off line has room to steer
+   * the next row either way, so a launch pulled off line or slowed has room to steer
    * clear. Below `rowGapMin` it changes nothing.
    */
   nuisanceGap: number;
-  /** How fast full steering speeds the launch up, in px/s². */
+  /** How fast full steering speeds the launch up, in px/s², on open water; a slowing nuisance keeps only a share of it. */
   acceleration: number;
-  /** Fraction of the launch's own velocity bled off per second. */
+  /** Fraction of the launch's own velocity bled off per second, on open water; a slowing nuisance's drag replaces it. */
   drag: number;
   /** Most the launch's own speed can be, in px/s. The current comes on top. */
   topSpeed: number;
@@ -280,6 +308,8 @@ export interface Tuning {
   crocHitboxInset: number;
   /** How far a whirlpool's hitbox, the area it pulls the launch from, sits inside its 40×24 sprite on every side, in px. */
   whirlpoolHitboxInset: number;
+  /** How far reeds' hitbox, the area they slow the launch in, sits inside their 40×24 sprite on every side, in px. */
+  reedsHitboxInset: number;
   /**
    * Shortest clear water between one filler row's obstacle and the next, in px,
    * however dense the curve gets; so density tops out near 800 ÷ (`ROW_HEIGHT` + this) per 100 m.
@@ -337,6 +367,10 @@ export const DEFAULT_TUNING: Readonly<Tuning> = {
   whirlpoolWeight: 0.4,
   whirlpoolPull: 185,
   whirlpoolReach: 32,
+  reedsUnlock: 900,
+  reedsWeight: 0.4,
+  reedsSteering: 0.15,
+  reedsDrag: 15,
   nuisanceGap: 64,
   acceleration: 195,
   drag: 2.2,
@@ -356,6 +390,7 @@ export const DEFAULT_TUNING: Readonly<Tuning> = {
   duckHitboxInset: 3,
   crocHitboxInset: 4,
   whirlpoolHitboxInset: 2,
+  reedsHitboxInset: 2,
   rowGapMin: 40,
   warmupDuration: 1.5,
   breatherLength: 30,
@@ -426,7 +461,7 @@ export interface Obstacle {
 }
 
 /** What kind of hazard something was; picks its Cause on the incident report. Every obstacle type but the nuisances. */
-export type HazardType = Exclude<ObstacleType, 'whirlpool'>;
+export type HazardType = Exclude<ObstacleType, 'whirlpool' | 'reeds'>;
 
 /** Whether `type` is a hazard, so it can hit and be a Cause. */
 const isHazard = (type: ObstacleType): type is HazardType => OBSTACLE_TYPES[type].kind === 'hazard';
@@ -685,7 +720,7 @@ export const createRun = ({
     const hitbox = launchBox(feel.launchHitboxInset);
     for (const entry of river) {
       const { obstacle } = entry;
-      // Spent obstacles are scenery, a waiting crocodile is only its tell, and a nuisance only pulls: no hit, no close shave, nothing in the way.
+      // Spent obstacles are scenery, a waiting crocodile is only its tell, and a nuisance only acts on the drift model: no hit, no close shave, nothing in the way.
       if (
         !isHazard(obstacle.type) ||
         obstacle.spent ||
@@ -740,6 +775,19 @@ export const createRun = ({
         entry.graced = false;
       }
     }
+  };
+
+  /** The share of full steering the launch keeps and the drag it feels: its own, or those of the slowing nuisance its hitbox overlaps. */
+  const slowing = (): { steering: number; drag: number } => {
+    const hitbox = launchBox(feel.launchHitboxInset);
+    for (const obstacle of obstacles) {
+      const { slow, hitboxInset } = OBSTACLE_TYPES[obstacle.type];
+      // Nuisances never overlap, so the launch is inside one slowing nuisance at most.
+      if (slow && overlap(hitbox, obstacleBox(obstacle, feel[hitboxInset]))) {
+        return { steering: Math.max(0, Math.min(1, feel[slow.steering])), drag: feel[slow.drag] };
+      }
+    }
+    return { steering: 1, drag: feel.drag };
   };
 
   /**
@@ -833,7 +881,9 @@ export const createRun = ({
         return;
       }
       grace = countDown(grace);
-      const { acceleration, drag, topSpeed, current, bankBounce } = feel;
+      const { topSpeed, current, bankBounce } = feel;
+      const { steering, drag } = slowing();
+      const acceleration = feel.acceleration * steering;
       // Touch wins over keys.
       const steer = touch ? steerToward(touch) : keys;
       elapsed += TICK;
@@ -841,8 +891,10 @@ export const createRun = ({
       // Diagonals steer no harder than straight.
       const push = Math.max(1, Math.hypot(steer.x, steer.y));
       const keep = 1 - Math.min(1, drag * TICK);
-      // Nuisances pull through the drift model, like steering, so drift carries what they did.
-      const pull = nuisancePull();
+      // Nuisances pull through the drift model, like steering, so drift carries what they did;
+      // inside reeds the pull weakens as much as steering, so it never beats it there either.
+      const { x: pullX, y: pullY } = nuisancePull();
+      const pull = { x: pullX * steering, y: pullY * steering };
       launch.vx = (launch.vx + ((steer.x / push) * acceleration + pull.x) * TICK) * keep;
       launch.vy = (launch.vy + ((steer.y / push) * acceleration + pull.y) * TICK) * keep;
       const speed = Math.hypot(launch.vx, launch.vy);

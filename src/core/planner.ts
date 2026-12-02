@@ -22,7 +22,8 @@ import {
 import { MAX_VIEW_HEIGHT, VIEW_WIDTH } from './view';
 
 /** What can be placed on the river. */
-export type ObstacleType = 'rock' | 'snag' | 'log' | 'hippo' | 'duck' | 'croc' | 'whirlpool';
+export type ObstacleType =
+  'rock' | 'snag' | 'log' | 'hippo' | 'duck' | 'croc' | 'whirlpool' | 'reeds';
 
 /** One of the river's two banks. */
 export type Bank = 'left' | 'right';

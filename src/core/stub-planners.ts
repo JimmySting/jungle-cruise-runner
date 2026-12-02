@@ -44,3 +44,6 @@ export const crocRows = (bank: Bank, gap: number): Planner => rows('croc', crocX
 
 /** One whirlpool at `x` per stretch, with `gap` px of clear water above it. */
 export const whirlpoolRows = (x: number, gap: number): Planner => rows('whirlpool', x, gap);
+
+/** One patch of reeds at `x` per stretch, with `gap` px of clear water above it. */
+export const reedsRows = (x: number, gap: number): Planner => rows('reeds', x, gap);
