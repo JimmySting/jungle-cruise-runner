@@ -50,12 +50,13 @@ const HIPPO_SPENT_FRAME = 'hippo/3';
 const CROC_WAITING_FRAMES = ['croc/0', 'croc/1'];
 const CROC_CROSSING_FRAMES = ['croc/2', 'croc/3', 'croc/4', 'croc/5'];
 const CROC_SPENT_FRAME = 'croc/6';
-/** Each nuisance's frames in the atlas: the whirlpool's swirl, turning; the reeds' tips, swaying. */
+/** Each nuisance's frames in the atlas: the whirlpool's swirl, turning; the reeds' tips, swaying; the eddy's streaks, flowing right. */
 const NUISANCE_FRAMES: Partial<Record<ObstacleType, readonly string[]>> = {
   whirlpool: ['whirlpool/0', 'whirlpool/1'],
   reeds: ['reeds/0', 'reeds/1'],
+  eddy: ['eddy/0', 'eddy/1', 'eddy/2', 'eddy/3'],
 };
-/** How long each frame of an obstacle's loop shows, in ms: 4 fps, as `anim bubbles` in `art/hippo.grid`, `anim waiting` and `anim crossing` in `art/croc.grid` and `anim swirl` in `art/whirlpool.grid` and `anim sway` in `art/reeds.grid`. */
+/** How long each frame of an obstacle's loop shows, in ms: 4 fps, as `anim bubbles` in `art/hippo.grid`, `anim waiting` and `anim crossing` in `art/croc.grid` and `anim swirl` in `art/whirlpool.grid`, `anim sway` in `art/reeds.grid` and `anim flow` in `art/eddy.grid`. */
 const LOOP_FRAME_MS = 250;
 /** Key of the HUD's bitmap font. */
 const FONT = 'galmuri7';
@@ -187,7 +188,7 @@ export class Run extends Scene {
   private river!: GameObjects.Graphics;
   /** Rocks and the HUD's hull pips, both grey-box rects drawn each frame. */
   private obstacles!: GameObjects.Graphics;
-  /** Snag, hippo, crocodile, whirlpool and reeds sprites, kept under the launch; one image per such obstacle on the river, reused frame to frame. */
+  /** Snag, hippo, crocodile, whirlpool, reeds and eddy sprites, kept under the launch; one image per such obstacle on the river, reused frame to frame. */
   private spriteLayer!: GameObjects.Layer;
   private sprites: GameObjects.Image[] = [];
   /** The drifting obstacles' sprites (logs, the duck), above the rocks, snags, hippos and crocodiles and below the launch. */
@@ -741,7 +742,8 @@ export class Run extends Scene {
    * their tip snapped off; hippos are sprites, bubbles while submerged and
    * sunk back to the eyes once spent; crocodiles are sprites facing the way
    * they cross, eyes and ripple while waiting and dived once spent;
-   * whirlpools are sprites, a turning swirl; reeds are sprites, swaying. Drifting types are `drawDrifting`'.
+   * whirlpools are sprites, a turning swirl; reeds are sprites, swaying;
+   * eddies are sprites, flowing the way they shove. Drifting types are `drawDrifting`'.
    */
   private drawObstacles(): void {
     const { viewHeight } = this.view;
@@ -764,7 +766,8 @@ export class Run extends Scene {
       }
       const nuisance = NUISANCE_FRAMES[type];
       if (nuisance) {
-        this.sprite(sprites++, this.loopFrame(nuisance), left, top);
+        // An eddy turned half round shoves left; flipped, its sprite flows that way.
+        this.sprite(sprites++, this.loopFrame(nuisance), left, top).setFlipX(angle !== 0);
         continue;
       }
       if (type === 'croc') {

@@ -319,6 +319,7 @@ describe('planner', () => {
     it.each([
       { type: 'whirlpool', unlock: 'whirlpoolUnlock' },
       { type: 'reeds', unlock: 'reedsUnlock' },
+      { type: 'eddy', unlock: 'eddyUnlock' },
     ] as const)('never put $type before its unlock distance', ({ type: nuisance, unlock }) => {
       const tuning = { ...everyType, [unlock]: 500 };
       for (const seed of SEEDS) {
