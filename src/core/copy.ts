@@ -17,6 +17,7 @@ export const CAUSES: Readonly<Record<HazardType, string>> = {
   log: 'Floating Timber (Unlicensed)',
   hippo: 'Hippopotamus (Disgruntled)',
   duck: 'Waterfowl, Inflatable',
+  croc: 'Reptile, Crossing',
 };
 
 /** The field labels on the incident report; `highScore` also labels it on the title screen. */

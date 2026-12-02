@@ -7,6 +7,9 @@
 import { difficultyAt } from './difficulty';
 import {
   BANK_WIDTH,
+  isMoving,
+  CROC_WATER_OVERLAP,
+  CROC_WIDTH,
   LAUNCH_WIDTH,
   OBSTACLE_TYPES,
   PX_PER_METRE,
@@ -18,16 +21,23 @@ import {
 import { MAX_VIEW_HEIGHT, VIEW_WIDTH } from './view';
 
 /** What can be placed on the river. */
-export type ObstacleType = 'rock' | 'snag' | 'log' | 'hippo' | 'duck';
+export type ObstacleType = 'rock' | 'snag' | 'log' | 'hippo' | 'duck' | 'croc';
 
 /** One of the river's two banks. */
 export type Bank = 'left' | 'right';
 
-/** Centre of a snag on `bank`, in native px from the view's left edge: its roots over the bank, the rest leaning over the water. */
-export const snagX = (bank: Bank): number =>
+/** Centre, in native px from the view's left edge, of a sprite `width` px wide lying on `bank` with `overlap` px of it on the bank side of the water's edge. */
+const bankX = (bank: Bank, width: number, overlap: number): number =>
   bank === 'left'
-    ? BANK_WIDTH - SNAG_BANK_OVERLAP + SNAG_WIDTH / 2
-    : VIEW_WIDTH - BANK_WIDTH + SNAG_BANK_OVERLAP - SNAG_WIDTH / 2;
+    ? BANK_WIDTH - overlap + width / 2
+    : VIEW_WIDTH - BANK_WIDTH + overlap - width / 2;
+
+/** Centre of a snag on `bank`, in native px from the view's left edge: its roots over the bank, the rest leaning over the water. */
+export const snagX = (bank: Bank): number => bankX(bank, SNAG_WIDTH, SNAG_BANK_OVERLAP);
+
+/** Centre of a crocodile waiting on `bank`, in native px from the view's left edge: its eyes and V-ripple over the water, the rest on the bank. */
+export const crocX = (bank: Bank): number =>
+  bankX(bank, CROC_WIDTH, CROC_WIDTH - CROC_WATER_OVERLAP);
 
 /** One obstacle the planner put in a stretch. */
 export interface Placement {
@@ -37,7 +47,7 @@ export interface Placement {
   readonly x: number;
   /** Centre, in native px up from the stretch's bottom edge. */
   readonly y: number;
-  /** A drifting obstacle's sideways slide, in px/s rightward; none for a static one. */
+  /** A drifting obstacle's sideways slide, in px/s rightward; none for one that does not drift. */
   readonly slide?: number;
 }
 
@@ -86,18 +96,33 @@ const mulberry32 = (seed: number): (() => number) => {
  * one obstacle per row, drawn from the curve's mix, the rows spaced for the
  * curve's density on average but never closer than the tuned minimum gap,
  * every obstacle clear of one way through chosen per stretch. A row that
- * draws a drifting type ends its filler there, and that obstacle comes next
+ * draws a moving type ends its filler there, and that obstacle comes next
  * as a lone moving hazard. The same stretches for the same seed and distances.
  */
 export const createPlanner = (seed: number): Planner => {
   const random = mulberry32(seed);
   const between = (min: number, max: number) => min + random() * Math.max(0, max - min);
   let opened = false;
-  /** The drifting type a filler row drew, due next as a lone moving hazard. */
+  /** The moving type a filler row drew, due next as a lone moving hazard. */
   let lone: ObstacleType | undefined;
 
   /**
-   * A lone moving hazard: `type` alone at the stretch's top, with clear water
+   * A lone patrolling hazard: `type`, waiting on a bank drawn
+   * from the seed, at the stretch's bottom with the minimum row gap of clear
+   * water above it. It never leaves its row, so it needs no more.
+   */
+  const patrolStretch = (type: ObstacleType, tuning: Tuning): Stretch => {
+    const { height } = OBSTACLE_TYPES[type];
+    const bank: Bank = random() < 0.5 ? 'left' : 'right';
+    return {
+      kind: 'loneMovingHazard',
+      length: height + Math.max(0, tuning.rowGapMin),
+      placements: [{ type, x: crocX(bank), y: height / 2 }],
+    };
+  };
+
+  /**
+   * A lone drifting hazard: `type` alone at the stretch's top, with clear water
    * below it for all it drifts down the river while in view, and a slide that
    * keeps it on the water that long. Both take the tallest view, and the
    * curve's speed at the distance scrolled when the stretch's bottom edge
@@ -105,7 +130,8 @@ export const createPlanner = (seed: number): Planner => {
    * shortcut: ignores the warm-up's slower scroll, safe while the opener's breather outlasts it.
    */
   const loneStretch = (type: ObstacleType, tuning: Tuning, distance: number): Stretch => {
-    const { width, height, drift } = OBSTACLE_TYPES[type];
+    const { width, height, drift, patrol } = OBSTACLE_TYPES[type];
+    if (patrol) return patrolStretch(type, tuning);
     const speed = drift ? Math.max(0, tuning[drift.speed]) : 0;
     const slideMax = drift ? Math.max(0, tuning[drift.slide]) : 0;
     // From the spawn line until fully below the view, in seconds.
@@ -175,7 +201,7 @@ export const createPlanner = (seed: number): Planner => {
       const pitch = between(lowPitch, 2 * meanPitch - lowPitch);
       let pick = random() * totalWeight;
       const type = types.find(([, weight]) => (pick -= weight) < 0)?.[0];
-      if (type && OBSTACLE_TYPES[type].drift) {
+      if (type && isMoving(type)) {
         lone = type;
         break;
       }
@@ -201,7 +227,7 @@ export const createPlanner = (seed: number): Planner => {
       }
       if (!lone) {
         const stretch = filler(tuning, distance);
-        // A filler whose first row drew a drifting type is no stretch at all: the lone one comes straight away.
+        // A filler whose first row drew a moving type is no stretch at all: the lone one comes straight away.
         if (!lone || stretch.length > 0) return stretch;
       }
       const type = lone;

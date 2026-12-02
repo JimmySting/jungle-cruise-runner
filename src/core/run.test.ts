@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   createRun as createAnyRun,
   type Drag,
+  CROC_HEIGHT,
   HIPPO_HEIGHT,
   HIPPO_WIDTH,
   LAUNCH_HEIGHT,
@@ -16,8 +17,16 @@ import {
   TICK,
   type Tuning,
 } from './run';
-import { createPlanner, type Planner } from './planner';
-import { duckRows, hippoRows, logRows, NO_ROCKS, rowsAt, snagRows } from './stub-planners';
+import { type Bank, createPlanner, crocX, type Planner } from './planner';
+import {
+  crocRows,
+  duckRows,
+  hippoRows,
+  logRows,
+  NO_ROCKS,
+  rowsAt,
+  snagRows,
+} from './stub-planners';
 import { VIEW_WIDTH } from './view';
 import { CAUSES } from './copy';
 
@@ -604,6 +613,112 @@ describe('hippos', () => {
     const sunk = collect(run, 1800).find((event) => event.type === 'sunk');
     expect(sunk).toEqual({ type: 'sunk', hazard: 'hippo' });
     expect(CAUSES.hippo).toBe('Hippopotamus (Disgruntled)');
+  });
+});
+
+describe('crocodiles', () => {
+  /** Crosses once its centre is this many px up from the view's bottom edge. */
+  const CROSS_LINE = 256;
+  /** Crosses at `CROSS_LINE`, at 20 px/s. */
+  const CROC: Partial<Tuning> = {
+    ...NO_WARMUP,
+    ...steady(60),
+    crocCrossHeight: CROSS_LINE,
+    crocSpeed: 20,
+  };
+  /** A run with one croc waiting on `bank`, on a view `viewHeight` px tall, stepped until it spawns, then none for a long way. */
+  const oneCroc = (bank: Bank, tuning: Partial<Tuning> = {}, viewHeight = 320): Run => {
+    const run = createRun({
+      viewHeight,
+      tuning: { ...CROC, ...tuning },
+      planner: crocRows(bank, 100_000),
+    });
+    while (run.obstacles.length === 0) run.step();
+    return run;
+  };
+
+  it.each([
+    { name: 'sits still', steer: NONE },
+    { name: 'heads for it', steer: LEFT },
+    { name: 'runs from it', steer: UP_RIGHT },
+  ])(
+    'waits at its bank until its row reaches the fixed view point, then crosses, whatever the launch $name',
+    ({ steer }) => {
+      const run = oneCroc('left', { graceDuration: Infinity });
+      const waitingX = crocX('left');
+      while (run.obstacles[0]!.y > CROSS_LINE) {
+        expect(run.obstacles[0]).toMatchObject({ type: 'croc', x: waitingX, crossing: false });
+        run.step(steer);
+      }
+      expect(run.obstacles[0]!.crossing).toBe(true);
+      // Two seconds at 20 px/s.
+      const { x } = run.obstacles[0]!;
+      hold(run, steer, 120);
+      expect(run.obstacles[0]!.x).toBeCloseTo(x + 40);
+    },
+  );
+
+  it('crosses at the same height on a taller view, so the river plays the same, only seen further ahead', () => {
+    const run = oneCroc('left', {}, 400);
+    while (run.obstacles[0]!.y > CROSS_LINE) {
+      expect(run.obstacles[0]!.crossing).toBe(false);
+      run.step();
+    }
+    expect(run.obstacles[0]!.crossing).toBe(true);
+  });
+
+  it('waits until fully in view, however high its cross height, so its tell always shows first', () => {
+    const run = oneCroc('left', { crocCrossHeight: 1000 });
+    while (run.obstacles[0]!.y + CROC_HEIGHT / 2 > 320) {
+      expect(run.obstacles[0]!.crossing).toBe(false);
+      run.step();
+    }
+    expect(run.obstacles[0]!.crossing).toBe(true);
+  });
+
+  it('crosses leftward from the right bank', () => {
+    const run = oneCroc('right');
+    while (!run.obstacles[0]!.crossing) run.step();
+    const { x } = run.obstacles[0]!;
+    hold(run, NONE, 60);
+    expect(run.obstacles[0]!.x).toBeCloseTo(x - 20);
+  });
+
+  it('never hits while waiting at its bank', () => {
+    // It never crosses while in view, so the launch, hugging the left bank, passes over its tell.
+    const run = oneCroc('left', { crocCrossHeight: -100 });
+    const events = collect(run, 900, LEFT).filter(({ type }) => type !== 'bump');
+    expect(events).toEqual([]);
+  });
+
+  it('hits a launch in its path once, then is spent', () => {
+    // Crossing from 256 px up reaches mid-river as it comes down to the launch, at the Reach's bottom.
+    const run = oneCroc('left');
+    const events = collect(run, 900).filter(({ type }) => type !== 'bump');
+    expect(events).toEqual([expect.objectContaining({ type: 'hit', hull: 2 })]);
+    expect(run.obstacles.every(({ spent }) => spent)).toBe(true);
+  });
+
+  it('stops where it was hit, diving there', () => {
+    const run = untilHit(oneCroc('left'));
+    const { x } = run.obstacles[0]!;
+    hold(run, NONE, 60);
+    expect(run.obstacles[0]!.x).toBe(x);
+  });
+
+  it('names its Cause when it sinks the launch', () => {
+    // Each leaves its bank 50 px up, level with the launch hugging that bank at the Reach's bottom.
+    const tuning = {
+      ...CROC,
+      crocCrossHeight: 50,
+      crocSpeed: 300,
+      hitstopDuration: 0,
+      graceDuration: 0,
+    };
+    const run = createRun({ viewHeight: 320, tuning, planner: crocRows('left', 80) });
+    const sunk = collect(run, 1800, LEFT).find((event) => event.type === 'sunk');
+    expect(sunk).toEqual({ type: 'sunk', hazard: 'croc' });
+    expect(CAUSES.croc).toBe('Reptile, Crossing');
   });
 });
 

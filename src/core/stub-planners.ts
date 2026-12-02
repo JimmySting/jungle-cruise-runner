@@ -1,7 +1,7 @@
 // Stub placement planners for the core's tests: fixed rivers, so a test sees
 // exactly the obstacles it set up and no random ones. Never imported by the game.
 
-import { type Bank, type ObstacleType, type Planner, snagX } from './planner';
+import { type Bank, crocX, type ObstacleType, type Planner, snagX } from './planner';
 import { OBSTACLE_TYPES } from './run';
 
 /** Endless empty water: a run nothing can hit. */
@@ -39,3 +39,5 @@ export const hippoRows = (x: number, gap: number): Planner => rows('hippo', x, g
 
 /** One duck at `x` per stretch, sliding `slide` px/s, with `gap` px of clear water above it. */
 export const duckRows = (x: number, gap: number, slide = 0): Planner => rows('duck', x, gap, slide);
+/** One crocodile waiting on `bank` per stretch, with `gap` px of clear water above it. */
+export const crocRows = (bank: Bank, gap: number): Planner => rows('croc', crocX(bank), gap);

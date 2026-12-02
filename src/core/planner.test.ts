@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createPlanner, type ObstacleType, snagX, type Stretch } from './planner';
+import { createPlanner, crocX, type ObstacleType, snagX, type Stretch } from './planner';
 import {
   BANK_WIDTH,
   DEFAULT_TUNING,
@@ -51,13 +51,13 @@ const widestWayThrough = ({ placements }: Stretch): number => {
   return Math.max(widest, VIEW_WIDTH - BANK_WIDTH - open);
 };
 
-/** Weights that keep the drifting types, logs and the duck, off the river. */
-const NO_DRIFTING = { logWeight: 0, duckWeight: 0 };
+/** Weights that keep the moving types, drifting (logs, the duck) and patrolling (crocodiles), off the river. */
+const NO_MOVING = { logWeight: 0, duckWeight: 0, crocWeight: 0 };
 
-/** Default tuning with no drifting types. */
-const STATIC_ONLY: Tuning = { ...DEFAULT_TUNING, ...NO_DRIFTING };
+/** Default tuning with no moving types. */
+const STATIC_ONLY: Tuning = { ...DEFAULT_TUNING, ...NO_MOVING };
 
-/** A steady 100 px/s river with logs as common as rocks from the start, drifting 40 px/s and sliding up to 12 px/s; no ducks. */
+/** A steady 100 px/s river with logs as common as rocks from the start, drifting 40 px/s and sliding up to 12 px/s; no ducks or crocodiles. */
 const LOGS: Tuning = {
   ...DEFAULT_TUNING,
   startSpeed: 100,
@@ -68,7 +68,7 @@ const LOGS: Tuning = {
   logUnlock: 0,
   logDrift: 40,
   logSlide: 12,
-  ...NO_DRIFTING,
+  ...NO_MOVING,
   logWeight: 1,
 };
 
@@ -112,7 +112,7 @@ describe('planner', () => {
     const wayThroughMargin = 60;
     const tuning = { ...DEFAULT_TUNING, wayThroughMargin };
     for (const seed of SEEDS) {
-      for (const stretch of river(seed, 30, { ...tuning, ...NO_DRIFTING })) {
+      for (const stretch of river(seed, 30, { ...tuning, ...NO_MOVING })) {
         expect(widestWayThrough(stretch)).toBeGreaterThanOrEqual(LAUNCH_WIDTH + wayThroughMargin);
       }
     }
@@ -120,7 +120,7 @@ describe('planner', () => {
 
   describe('snags', () => {
     /** Snags and rocks at equal weight from the start, and no drifting types. */
-    const mixed: Tuning = { ...DEFAULT_TUNING, snagUnlock: 0, snagWeight: 1, ...NO_DRIFTING };
+    const mixed: Tuning = { ...DEFAULT_TUNING, snagUnlock: 0, snagWeight: 1, ...NO_MOVING };
 
     it('sits every snag on a bank, both banks used', () => {
       const tuning = { ...mixed, rockWeight: 0 };
@@ -212,6 +212,42 @@ describe('planner', () => {
         }
       }
       expect(hippos).toBeGreaterThan(0);
+    });
+  });
+
+  describe('crocodiles', () => {
+    /** Crocodiles as common as rocks from the start, and no drifting types. */
+    const crocs: Tuning = { ...STATIC_ONLY, crocUnlock: 0, crocWeight: 1 };
+    const stretches = SEEDS.flatMap((seed) => river(seed, 30, crocs));
+    const withCroc = stretches.filter(({ placements }) =>
+      placements.some(({ type }) => type === 'croc'),
+    );
+
+    it('come only alone, in a lone moving hazard stretch, waiting on a bank', () => {
+      expect(withCroc.length).toBeGreaterThan(100);
+      for (const stretch of withCroc) {
+        expect(stretch.kind).toBe('loneMovingHazard');
+        expect(stretch.placements).toHaveLength(1);
+        expect([crocX('left'), crocX('right')]).toContain(stretch.placements[0]!.x);
+      }
+    });
+
+    it('wait on either bank, from the seed', () => {
+      const xs = new Set(withCroc.map(({ placements }) => placements[0]!.x));
+      expect(xs).toEqual(new Set([crocX('left'), crocX('right')]));
+    });
+
+    it('never come before their unlock distance', () => {
+      const tuning = { ...crocs, crocUnlock: 500 };
+      for (const seed of SEEDS) {
+        let distance = 0;
+        const planner = createPlanner(seed);
+        while (distance < 500) {
+          const stretch = planner.next(tuning, distance);
+          expect(stretch.placements.every(({ type }) => type !== 'croc')).toBe(true);
+          distance += stretch.length / PX_PER_METRE;
+        }
+      }
     });
   });
 

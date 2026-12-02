@@ -23,6 +23,7 @@ const MIX: Readonly<Record<ObstacleType, { unlock: keyof Tuning; weight: keyof T
   log: { unlock: 'logUnlock', weight: 'logWeight' },
   hippo: { unlock: 'hippoUnlock', weight: 'hippoWeight' },
   duck: { unlock: 'duckUnlock', weight: 'duckWeight' },
+  croc: { unlock: 'crocUnlock', weight: 'crocWeight' },
 };
 
 /** How far `distance` is through a ramp of `length` m starting at `start` m, from 0 to 1; a 0 m ramp is done once reached. */
