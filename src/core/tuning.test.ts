@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Tuning } from './run';
+import { DEFAULT_TUNING, OBSTACLE_TYPES, type Tuning } from './run';
 import { formatTuning, parseStoredTuning } from './tuning';
 
 /** A full tuning, independent of the committed defaults, so changing those never breaks these tests. */
@@ -30,6 +30,10 @@ const TUNING: Tuning = {
   crocWeight: 0.5,
   crocSpeed: 50,
   crocCrossHeight: 240,
+  whirlpoolUnlock: 500,
+  whirlpoolWeight: 0.3,
+  whirlpoolPull: 80,
+  nuisanceGap: 60,
   acceleration: 220,
   drag: 2.2,
   topSpeed: 110,
@@ -47,6 +51,7 @@ const TUNING: Tuning = {
   hippoLineUpWidth: 48,
   duckHitboxInset: 2,
   crocHitboxInset: 4,
+  whirlpoolHitboxInset: 3,
   rowGapMin: 36,
   warmupDuration: 2,
   breatherLength: 30,
@@ -89,6 +94,10 @@ describe('formatTuning', () => {
   crocWeight: 0.5,
   crocSpeed: 50,
   crocCrossHeight: 240,
+  whirlpoolUnlock: 500,
+  whirlpoolWeight: 0.3,
+  whirlpoolPull: 80,
+  nuisanceGap: 60,
   acceleration: 220,
   drag: 2.2,
   topSpeed: 110,
@@ -106,6 +115,7 @@ describe('formatTuning', () => {
   hippoLineUpWidth: 48,
   duckHitboxInset: 2,
   crocHitboxInset: 4,
+  whirlpoolHitboxInset: 3,
   rowGapMin: 36,
   warmupDuration: 2,
   breatherLength: 30,
@@ -149,5 +159,19 @@ describe('parseStoredTuning', () => {
   it('drops unknown keys and values that are not finite numbers', () => {
     const stored = JSON.stringify({ startSpeed: 95, drag: '3', topSpeed: null, warp: 9 });
     expect(parseStoredTuning(stored)).toEqual({ startSpeed: 95 });
+  });
+});
+
+describe('default tuning', () => {
+  const nuisances = Object.entries(OBSTACLE_TYPES).flatMap(([type, { pull }]) =>
+    pull ? [{ type, pull }] : [],
+  );
+
+  it('has a nuisance to check', () => {
+    expect(nuisances.length).toBeGreaterThan(0);
+  });
+
+  it.each(nuisances)("keeps the $type's pull below full steering", ({ pull }) => {
+    expect(DEFAULT_TUNING[pull]).toBeLessThan(DEFAULT_TUNING.acceleration);
   });
 });

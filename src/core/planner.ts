@@ -11,6 +11,7 @@ import {
   CROC_WATER_OVERLAP,
   CROC_WIDTH,
   LAUNCH_WIDTH,
+  type ObstacleKind,
   OBSTACLE_TYPES,
   PX_PER_METRE,
   ROW_HEIGHT,
@@ -21,7 +22,7 @@ import {
 import { MAX_VIEW_HEIGHT, VIEW_WIDTH } from './view';
 
 /** What can be placed on the river. */
-export type ObstacleType = 'rock' | 'snag' | 'log' | 'hippo' | 'duck' | 'croc';
+export type ObstacleType = 'rock' | 'snag' | 'log' | 'hippo' | 'duck' | 'croc' | 'whirlpool';
 
 /** One of the river's two banks. */
 export type Bank = 'left' | 'right';
@@ -97,7 +98,9 @@ const mulberry32 = (seed: number): (() => number) => {
  * curve's density on average but never closer than the tuned minimum gap,
  * every obstacle clear of one way through chosen per stretch. A row that
  * draws a moving type ends its filler there, and that obstacle comes next
- * as a lone moving hazard. The same stretches for the same seed and distances.
+ * as a lone moving hazard. A nuisance and a hazard placed one after the
+ * other keep the nuisance gap between them, across stretches too. The same
+ * stretches for the same seed and distances.
  */
 export const createPlanner = (seed: number): Planner => {
   const random = mulberry32(seed);
@@ -105,19 +108,34 @@ export const createPlanner = (seed: number): Planner => {
   let opened = false;
   /** The moving type a filler row drew, due next as a lone moving hazard. */
   let lone: ObstacleType | undefined;
+  /** The last obstacle placed: its kind, and its sprite's top in px up from the bottom of the stretch being laid out (negative once behind it). */
+  let last: { kind: ObstacleKind; top: number } | undefined;
+  /** Lowest a sprite of `type` may start, in px up from the stretch's bottom: the nuisance gap above the last obstacle when that one is of the other kind. */
+  const lowestFor = (type: ObstacleType, tuning: Tuning): number =>
+    last && last.kind !== OBSTACLE_TYPES[type].kind
+      ? last.top + Math.max(0, tuning.nuisanceGap)
+      : -Infinity;
+  /** Records `type`, its sprite starting `bottom` px up the stretch being laid out, as the last obstacle placed. */
+  const placed = (type: ObstacleType, bottom: number) => {
+    const { kind, height } = OBSTACLE_TYPES[type];
+    last = { kind, top: bottom + height };
+  };
 
   /**
-   * A lone patrolling hazard: `type`, waiting on a bank drawn
-   * from the seed, at the stretch's bottom with the minimum row gap of clear
-   * water above it. It never leaves its row, so it needs no more.
+   * A lone patrolling hazard: `type`, waiting on a bank drawn from the seed,
+   * at the stretch's bottom (or the nuisance gap above the last obstacle) with
+   * the minimum row gap of clear water above it. It never leaves its row, so it
+   * needs no more.
    */
   const patrolStretch = (type: ObstacleType, tuning: Tuning): Stretch => {
     const { height } = OBSTACLE_TYPES[type];
     const bank: Bank = random() < 0.5 ? 'left' : 'right';
+    const bottom = Math.max(0, lowestFor(type, tuning));
+    placed(type, bottom);
     return {
       kind: 'loneMovingHazard',
-      length: height + Math.max(0, tuning.rowGapMin),
-      placements: [{ type, x: crocX(bank), y: height / 2 }],
+      length: bottom + height + Math.max(0, tuning.rowGapMin),
+      placements: [{ type, x: crocX(bank), y: bottom + height / 2 }],
     };
   };
 
@@ -140,13 +158,14 @@ export const createPlanner = (seed: number): Planner => {
     const scrolled = Math.max(0, distance - spawnLine / PX_PER_METRE);
     const inView =
       speed > 0 ? pathLength / (difficultyAt(scrolled, tuning).scrollSpeed + speed) : 0;
-    const clearWater = speed * inView;
+    const clearWater = Math.max(speed * inView, lowestFor(type, tuning));
     const slide = between(-slideMax, slideMax);
     const sideways = slide * inView;
     const x = between(
       BANK_WIDTH + width / 2 + Math.max(0, -sideways),
       VIEW_WIDTH - BANK_WIDTH - width / 2 - Math.max(0, sideways),
     );
+    placed(type, clearWater);
     return {
       kind: 'loneMovingHazard',
       length: clearWater + height,
@@ -208,31 +227,41 @@ export const createPlanner = (seed: number): Planner => {
       const x = type && xFor(type, across);
       // Nothing in the mix, or no room for the type clear of the way through: the row stays empty water.
       if (type && x !== undefined) {
+        // Pushed up the river if it would come too close to the last obstacle.
+        length = Math.max(length, lowestFor(type, tuning));
         placements.push({ type, x, y: length + OBSTACLE_TYPES[type].height / 2 });
+        placed(type, length);
       }
       length += pitch;
     } while (length + minPitch <= fillerLength * PX_PER_METRE);
     return { kind: 'filler', length, placements };
   };
 
+  /** Lays out the next stretch, then measures the last obstacle from the bottom of the one after. */
+  const nextStretch = (tuning: Tuning, distance: number): Stretch => {
+    if (!opened) {
+      opened = true;
+      return {
+        kind: 'breather',
+        length: Math.max(0, tuning.breatherLength) * PX_PER_METRE,
+        placements: [],
+      };
+    }
+    if (!lone) {
+      const stretch = filler(tuning, distance);
+      // A filler whose first row drew a moving type is no stretch at all: the lone one comes straight away.
+      if (!lone || stretch.length > 0) return stretch;
+    }
+    const type = lone;
+    lone = undefined;
+    return loneStretch(type, tuning, distance);
+  };
+
   return {
     next: (tuning, distance) => {
-      if (!opened) {
-        opened = true;
-        return {
-          kind: 'breather',
-          length: Math.max(0, tuning.breatherLength) * PX_PER_METRE,
-          placements: [],
-        };
-      }
-      if (!lone) {
-        const stretch = filler(tuning, distance);
-        // A filler whose first row drew a moving type is no stretch at all: the lone one comes straight away.
-        if (!lone || stretch.length > 0) return stretch;
-      }
-      const type = lone;
-      lone = undefined;
-      return loneStretch(type, tuning, distance);
+      const stretch = nextStretch(tuning, distance);
+      if (last) last.top -= stretch.length;
+      return stretch;
     },
   };
 };

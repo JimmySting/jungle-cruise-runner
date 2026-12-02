@@ -251,6 +251,71 @@ describe('planner', () => {
     });
   });
 
+  describe('whirlpools', () => {
+    /** Whirlpools as common as rocks from the start, among every hazard type. */
+    const whirlpools: Tuning = {
+      ...DEFAULT_TUNING,
+      mixRamp: 0,
+      ...Object.fromEntries(
+        (['rock', 'snag', 'log', 'hippo', 'duck', 'croc', 'whirlpool'] as const).flatMap((type) => [
+          [`${type}Unlock`, 0],
+          [`${type}Weight`, 1],
+        ]),
+      ),
+    };
+    /** Every placement's sprite, laid end to end up the river, `bottom` and `top` in px from the river's start. */
+    const sprites = (seed: number) => {
+      let start = 0;
+      return river(seed, 40, whirlpools).flatMap(({ length, placements }) => {
+        const boxes = placements.map(({ type, x, y }) => {
+          const { kind, width, height } = OBSTACLE_TYPES[type];
+          const bottom = start + y - height / 2;
+          return { kind, left: x - width / 2, right: x + width / 2, bottom, top: bottom + height };
+        });
+        start += length;
+        return boxes;
+      });
+    };
+    type Sprite = ReturnType<typeof sprites>[number];
+    /** Clear water up or down the river between two sprites, in px; negative where their rows overlap. */
+    const rowGap = (a: Sprite, b: Sprite) => Math.max(a.bottom - b.top, b.bottom - a.top);
+
+    it.each(SEEDS)('keep the nuisance gap from every hazard, seed %i', (seed) => {
+      const all = sprites(seed);
+      const nuisances = all.filter(({ kind }) => kind === 'nuisance');
+      expect(nuisances.length).toBeGreaterThan(0);
+      for (const nuisance of nuisances) {
+        for (const hazard of all.filter(({ kind }) => kind === 'hazard')) {
+          // Less a hair for float noise: stretches add up their lengths, the planner measures back from each.
+          expect(rowGap(nuisance, hazard)).toBeGreaterThan(whirlpools.nuisanceGap - 1e-6);
+        }
+      }
+    });
+
+    it.each(SEEDS)('never overlap each other, seed %i', (seed) => {
+      const nuisances = sprites(seed).filter(({ kind }) => kind === 'nuisance');
+      nuisances.forEach((a, i) => {
+        for (const b of nuisances.slice(i + 1)) {
+          const apart = a.right <= b.left || b.right <= a.left || rowGap(a, b) >= 0;
+          expect(apart).toBe(true);
+        }
+      });
+    });
+
+    it('never come before their unlock distance', () => {
+      const tuning = { ...whirlpools, whirlpoolUnlock: 500 };
+      for (const seed of SEEDS) {
+        let distance = 0;
+        const planner = createPlanner(seed);
+        while (distance < 500) {
+          const stretch = planner.next(tuning, distance);
+          expect(stretch.placements.every(({ type }) => type !== 'whirlpool')).toBe(true);
+          distance += stretch.length / PX_PER_METRE;
+        }
+      }
+    });
+  });
+
   it('lays out the same river for the same seed', () => {
     expect(river(7)).toEqual(river(7));
     expect(river(7)).not.toEqual(river(8));
