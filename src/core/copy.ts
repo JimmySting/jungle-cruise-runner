@@ -13,6 +13,7 @@ export const FORM_REVISION = 'REV. 3';
 /** The Cause (GLOSSARY.md) named on the incident report, per hazard type. */
 export const CAUSES: Readonly<Record<HazardType, string>> = {
   rock: 'Unscheduled Geological Contact',
+  snag: 'Arboreal Obstruction',
   log: 'Floating Timber (Unlicensed)',
 };
 

@@ -29,6 +29,10 @@ import type { Title, TitleSceneData } from './Title';
 const ATLAS = 'atlas';
 /** The launch's one frame in the atlas. */
 const LAUNCH_FRAME = 'launch/0';
+/** The snag's one frame in the atlas, drawn for the left bank; the right bank's is flipped. */
+const SNAG_FRAME = 'snag/0';
+/** A spent snag's hit reaction: its tip snaps off, leaving this many native px from the roots. */
+const SNAG_SNAPPED_WIDTH = 30;
 /** The log's one frame in the atlas, drawn level; the run's angle turns it. */
 const LOG_FRAME = 'log/0';
 /** Hit reaction: a spent log spins away like a propeller, this many radians per second on top of its own spin. */
@@ -163,8 +167,11 @@ export class Run extends Scene {
   private river!: GameObjects.Graphics;
   /** Rocks and the HUD's hull pips, both grey-box rects drawn each frame. */
   private obstacles!: GameObjects.Graphics;
-  /** The log sprites, above the rocks and below the launch. */
-  private logLayer!: GameObjects.Container;
+  /** Snag sprites, kept under the launch; one image per snag on the river, reused frame to frame. */
+  private snagLayer!: GameObjects.Layer;
+  private snags: GameObjects.Image[] = [];
+  /** The log sprites, above the rocks and snags and below the launch. */
+  private logLayer!: GameObjects.Layer;
   /** One sprite per log on the river, with the extra turn its hit reaction has spun it, in radians. */
   private logs = new Map<Obstacle, { image: GameObjects.Image; propeller: number }>();
   private hud!: GameObjects.Graphics;
@@ -236,7 +243,9 @@ export class Run extends Scene {
     }
     this.river = this.add.graphics();
     this.obstacles = this.add.graphics();
-    this.logLayer = this.add.container();
+    this.snagLayer = this.add.layer();
+    this.snags = [];
+    this.logLayer = this.add.layer();
     this.logs = new Map();
     const stack = (tint: number, frequency: number, scale: number, lifespan: number) =>
       this.add.particles(0, 0, PIXEL, {
@@ -706,14 +715,23 @@ export class Run extends Scene {
     this.game.canvas.parentElement?.setAttribute('data-distance', String(metres));
   }
 
-  /** Grey-box rocks at whole native pixels: spent ones darker, with a crack across. */
+  /**
+   * Obstacles at whole native pixels. Rocks are grey-box rects, spent ones
+   * darker with a crack across; snags are sprites, spent ones darker with
+   * their tip snapped off. Logs are `drawLogs`'.
+   */
   private drawObstacles(): void {
     const { viewHeight } = this.view;
     const g = this.obstacles.clear();
+    let snags = 0;
     for (const { type, x, y, width, height, spent } of this.run.obstacles) {
-      if (type !== 'rock') continue;
+      if (type === 'log') continue;
       const left = Math.round(x - width / 2);
       const top = viewHeight - Math.round(y + height / 2);
+      if (type === 'snag') {
+        this.drawSnag(snags++, left, top, x > VIEW_WIDTH / 2, spent);
+        continue;
+      }
       g.fillStyle(spent ? PALETTE.spentRock : PALETTE.rock);
       g.fillRect(left, top, width, height);
       if (spent) {
@@ -722,6 +740,28 @@ export class Run extends Scene {
         for (let i = 3; i < width - 3; i++) g.fillRect(left + i, top + i, 1, 1);
       }
     }
+    for (const image of this.snags.slice(snags)) image.setVisible(false);
+  }
+
+  /** The `index`th snag on the river, its top-left corner at (`left`, `top`) in native px. */
+  private drawSnag(
+    index: number,
+    left: number,
+    top: number,
+    rightBank: boolean,
+    spent: boolean,
+  ): void {
+    let image = this.snags[index];
+    if (!image) {
+      image = this.add.image(0, 0, ATLAS, SNAG_FRAME).setOrigin(0, 0);
+      this.snagLayer.add(image);
+      this.snags.push(image);
+    }
+    image.setPosition(left, top).setFlipX(rightBank).setVisible(true);
+    // Phaser measures a crop on the flipped image, so the roots are at the right on the right bank.
+    const roots = rightBank ? image.width - SNAG_SNAPPED_WIDTH : 0;
+    if (spent) image.setTint(PALETTE.spentRock).setCrop(roots, 0, SNAG_SNAPPED_WIDTH, image.height);
+    else image.clearTint().setCrop();
   }
 
   /**

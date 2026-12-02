@@ -13,7 +13,7 @@ import {
   type Tuning,
 } from './run';
 import { createPlanner, type Planner } from './planner';
-import { NO_ROCKS, rowsAt } from './stub-planners';
+import { logRows, NO_ROCKS, rowsAt, snagRows } from './stub-planners';
 import { CAUSES } from './copy';
 
 /** A run with no rocks in the way unless the test brings its own planner, so random rocks never knock a test's launch about. */
@@ -458,6 +458,54 @@ describe('rocks', () => {
   });
 });
 
+describe('snags', () => {
+  /** One snag on the right bank at the start, then none for a long way. */
+  const oneSnag = () =>
+    createRun({ viewHeight: 320, tuning: NO_WARMUP, planner: snagRows('right', 100_000) });
+
+  it('scrolls with the river, leaning off its bank', () => {
+    const run = oneSnag();
+    while (run.obstacles.length === 0) run.step();
+    const [snag] = run.obstacles;
+    expect(snag).toMatchObject({ type: 'snag', kind: 'hazard', width: 48, height: 16 });
+    // Its outer 8 px sit over the right bank, the other 40 px on the water.
+    expect(snag!.x + snag!.width / 2).toBe(162);
+    const { y } = snag!;
+    const scroll = run.scroll;
+    hold(run, NONE, 30);
+    expect(run.obstacles[0]!.y).toBeCloseTo(y - (run.scroll - scroll));
+    expect(run.obstacles[0]!.x).toBe(snag!.x);
+  });
+
+  it('lets a launch in mid-river pass untouched', () => {
+    const run = oneSnag();
+    expect(collect(run, 600)).toEqual([]);
+    expect(run.hull).toBe(3);
+  });
+
+  it('hits a launch hugging its bank once, then is spent', () => {
+    const run = oneSnag();
+    const events = collect(run, 900, RIGHT).filter(({ type }) => type !== 'bump');
+    expect(events).toEqual([expect.objectContaining({ type: 'hit', hull: 2 })]);
+    expect(run.obstacles.every(({ spent }) => spent)).toBe(true);
+  });
+
+  it('names its Cause when it sinks the launch', () => {
+    const tuning = { ...NO_WARMUP, ...steady(60), hitstopDuration: 0, graceDuration: 0 };
+    const run = createRun({ viewHeight: 320, tuning, planner: snagRows('right', 4) });
+    const events = collect(run, 1200, RIGHT);
+    const sunk = events.find((event) => event.type === 'sunk');
+    expect(sunk).toEqual({ type: 'sunk', hazard: 'snag' });
+    expect(CAUSES.snag).toBe('Arboreal Obstruction');
+  });
+
+  it('leaves its bank soft: hugging the other bank only bumps', () => {
+    const run = oneSnag();
+    expect(collect(run, 900, LEFT).filter(({ type }) => type !== 'bump')).toEqual([]);
+    expect(run.hull).toBe(3);
+  });
+});
+
 /**
  * Every rock the run spawns over `ticks` steps, as it was on the step it first
  * appeared, with the scroll then. Rocks already in `seen` don't count.
@@ -515,7 +563,7 @@ describe('rock spawning', () => {
 
   it('puts one rock in each row, never closer than the tuned minimum gap', () => {
     // 14 rocks per 100 m: rows about 57 px apart on average, so gaps of 30–52 px.
-    const tuning = { ...NO_WARMUP, rockGapMin: 30, startDensity: 14, densityCap: 14 };
+    const tuning = { ...NO_WARMUP, rowGapMin: 30, startDensity: 14, densityCap: 14 };
     const run = createRun({ viewHeight: 320, tuning, planner: planner() });
     // Where each rock sits on the river, bottom row first.
     const rows = spawned(run, 3600).map(({ rock, scroll }) => rock.y + scroll);
@@ -557,7 +605,7 @@ describe('logs', () => {
   const tuning = { ...NO_WARMUP, ...steady(60), logDrift: 30, logSpin: 1 };
   /** A run with one log at `x` sliding `slide` px/s, stepped until the log has spawned. */
   const oneLog = (x: number, slide = 0) => {
-    const run = createRun({ viewHeight: 320, tuning, planner: rowsAt(x, 100_000, 'log', slide) });
+    const run = createRun({ viewHeight: 320, tuning, planner: logRows(x, 100_000, slide) });
     while (run.obstacles.length === 0) run.step();
     return run;
   };
@@ -595,7 +643,7 @@ describe('logs', () => {
     // Logs as common as rocks from the start, packed tight, while the scroll ramps 40 → 180 px/s over 400 m.
     const ramping: Partial<Tuning> = {
       ...NO_WARMUP,
-      rockGapMin: 0,
+      rowGapMin: 0,
       startDensity: 50,
       densityCap: 50,
       startSpeed: 40,
@@ -631,7 +679,7 @@ describe('logs', () => {
     const run = createRun({
       viewHeight: 320,
       tuning: { ...tuning, hitstopDuration: 0, graceDuration: 0 },
-      planner: rowsAt(90, 4, 'log'),
+      planner: logRows(90, 4),
     });
     const events = collect(run, 1200);
     const sunk = events.find((event) => event.type === 'sunk');

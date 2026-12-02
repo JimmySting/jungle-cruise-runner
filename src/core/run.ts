@@ -31,11 +31,14 @@ export const LAUNCH_HEIGHT = 24;
 /** A rock's sprite is this many native px square. */
 export const ROCK_SIZE = 16;
 
+/** A snag's sprite size in native px: a dead tree lying across the river from its bank. */
+export const SNAG_WIDTH = 48;
+export const SNAG_HEIGHT = 16;
+/** How much of a snag's sprite, in native px, sits over its bank: the roots. The rest leans over the water. */
+export const SNAG_BANK_OVERLAP = 8;
+
 /** A log's sprite box is this many native px square: room for the log at any angle as it spins. */
 export const LOG_SIZE = 24;
-
-/** Obstacles spawn this far above the view's top edge, in native px: out of sight for any obstacle up to twice this size. */
-export const SPAWN_MARGIN = ROCK_SIZE;
 
 /** How a drifting obstacle type moves, as the tuning keys holding each value. */
 interface DriftKeys {
@@ -47,28 +50,42 @@ interface DriftKeys {
   readonly spin: keyof Tuning;
 }
 
-/** One obstacle type's fixed traits. */
-interface ObstacleTraits {
+/** What every obstacle of one type shares. */
+export interface ObstacleSpec {
   /** Hazard or nuisance. */
   readonly kind: ObstacleKind;
-  /** Sprite box size, in native px square. */
-  readonly size: number;
-  /** The tuning key holding its hitbox inset. */
-  readonly inset: keyof Tuning;
+  /** Sprite size, in native px. */
+  readonly width: number;
+  readonly height: number;
+  /** The tuning key holding how far its hitbox sits inside its sprite on every side, in px. */
+  readonly hitboxInset: 'rockHitboxInset' | 'snagHitboxInset' | 'logHitboxInset';
   /** How it drifts, for a drifting type; a static one is fixed to the river. */
   readonly drift?: DriftKeys;
 }
 
-/** Every obstacle type's traits. */
-export const OBSTACLE_TYPES: Readonly<Record<ObstacleType, ObstacleTraits>> = {
-  rock: { kind: 'hazard', size: ROCK_SIZE, inset: 'rockHitboxInset' },
+/** Each obstacle type's kind, sprite size, hitbox inset and, for a drifting type, how it drifts. */
+export const OBSTACLE_TYPES: Readonly<Record<ObstacleType, ObstacleSpec>> = {
+  rock: { kind: 'hazard', width: ROCK_SIZE, height: ROCK_SIZE, hitboxInset: 'rockHitboxInset' },
+  snag: { kind: 'hazard', width: SNAG_WIDTH, height: SNAG_HEIGHT, hitboxInset: 'snagHitboxInset' },
   log: {
     kind: 'hazard',
-    size: LOG_SIZE,
-    inset: 'logHitboxInset',
+    width: LOG_SIZE,
+    height: LOG_SIZE,
+    hitboxInset: 'logHitboxInset',
     drift: { speed: 'logDrift', slide: 'logSlide', spin: 'logSpin' },
   },
 };
+
+/**
+ * A filler row's height, in native px: the tallest static type's sprite, since
+ * drifting types never sit in filler rows. Also the spawn line's margin above the
+ * view, which hides any obstacle up to twice as tall.
+ */
+export const ROW_HEIGHT = Math.max(
+  ...Object.values(OBSTACLE_TYPES)
+    .filter(({ drift }) => !drift)
+    .map(({ height }) => height),
+);
 
 /** Hull at the start of every run. */
 export const START_HULL = 3;
@@ -93,6 +110,10 @@ export interface Tuning {
   rockUnlock: number;
   /** Mix: the rock's base weight, relative to other obstacle types. */
   rockWeight: number;
+  /** Mix: distance in metres from which snags can appear; 0 is from the start, at full weight. */
+  snagUnlock: number;
+  /** Mix: the snag's base weight, relative to other obstacle types. */
+  snagWeight: number;
   /** Mix: distance in metres from which logs can appear; 0 is from the start, at full weight. */
   logUnlock: number;
   /** Mix: the log's base weight, relative to other obstacle types. */
@@ -123,16 +144,18 @@ export interface Tuning {
   launchHitboxInset: number;
   /** How far a rock's hitbox sits inside its 16×16 sprite on every side, in px. */
   rockHitboxInset: number;
+  /** How far a snag's hitbox sits inside its 48×16 sprite on every side, in px. */
+  snagHitboxInset: number;
   /** How far a log's hitbox sits inside its 24×24 sprite box on every side, in px; at 8 it stays within the 10 px thick log but for its corners at 45°. */
   logHitboxInset: number;
   /**
    * Shortest clear water between one filler row's obstacle and the next, in px,
-   * however dense the curve gets; so density tops out near 800 ÷ (16 + this) per 100 m.
+   * however dense the curve gets; so density tops out near 800 ÷ (`ROW_HEIGHT` + this) per 100 m.
    */
-  rockGapMin: number;
+  rowGapMin: number;
   /** Seconds the warm-up takes to bring the scroll from 0 up to the curve's scroll speed. */
   warmupDuration: number;
-  /** Length of the opener's breather, in metres: obstacle-free river from the spawn line (`SPAWN_MARGIN` above the view's top edge) at the start. */
+  /** Length of the opener's breather, in metres: obstacle-free river from the spawn line (`ROW_HEIGHT` above the view's top edge) at the start. */
   breatherLength: number;
   /** A filler stretch adds rows until another would take it past this many metres. */
   fillerLength: number;
@@ -161,6 +184,8 @@ export const DEFAULT_TUNING: Readonly<Tuning> = {
   mixRamp: 600,
   rockUnlock: 0,
   rockWeight: 1,
+  snagUnlock: 300,
+  snagWeight: 0.5,
   logUnlock: 1200,
   logWeight: 0.5,
   logDrift: 40,
@@ -176,8 +201,9 @@ export const DEFAULT_TUNING: Readonly<Tuning> = {
   reachBottomMargin: 32,
   launchHitboxInset: 2,
   rockHitboxInset: 3,
+  snagHitboxInset: 3,
   logHitboxInset: 8,
-  rockGapMin: 40,
+  rowGapMin: 40,
   warmupDuration: 1.5,
   breatherLength: 30,
   fillerLength: 50,
@@ -390,8 +416,8 @@ export const createRun = ({
   let scroll = 0;
   /** Seconds stepped since the start, for the warm-up. */
   let elapsed = 0;
-  /** Obstacles spawn this far up from the view's bottom edge: `SPAWN_MARGIN` above its top edge, out of sight. */
-  const spawnLineFor = (height: number) => height + SPAWN_MARGIN;
+  /** Obstacles spawn this far up from the view's bottom edge: the tallest one's height above its top edge, out of sight. */
+  const spawnLineFor = (height: number) => height + ROW_HEIGHT;
   let spawnLine = spawnLineFor(viewHeight);
   let hull = START_HULL;
   let hitstop = 0;
@@ -432,15 +458,15 @@ export const createRun = ({
     let due = 0;
     while (due < planned.length && planned[due]!.riverY - scroll <= spawnLine) due++;
     for (const { placement, riverY } of planned.splice(0, due)) {
-      const { kind, size } = OBSTACLE_TYPES[placement.type];
+      const { kind, width, height } = OBSTACLE_TYPES[placement.type];
       river.push({
         obstacle: {
           type: placement.type,
           kind,
           x: placement.x,
           y: riverY - scroll,
-          width: size,
-          height: size,
+          width,
+          height,
           angle: 0,
           spent: false,
         },
@@ -480,10 +506,8 @@ export const createRun = ({
       const { obstacle } = entry;
       // Spent obstacles are scenery: no hit, no close shave, nothing in the way.
       if (obstacle.spent) continue;
-      const contact = overlap(
-        hitbox,
-        obstacleBox(obstacle, feel[OBSTACLE_TYPES[obstacle.type].inset]),
-      );
+      const inset = feel[OBSTACLE_TYPES[obstacle.type].hitboxInset];
+      const contact = overlap(hitbox, obstacleBox(obstacle, inset));
       if (contact && grace > 0) {
         // Grace: the obstacle stays live, and hits if it's still there when grace ends.
         entry.graced = true;

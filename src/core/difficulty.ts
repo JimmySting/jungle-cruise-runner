@@ -19,6 +19,7 @@ export interface Difficulty {
 /** The mix table: the tuning keys holding each obstacle type's unlock distance (m) and base weight. */
 const MIX: Readonly<Record<ObstacleType, { unlock: keyof Tuning; weight: keyof Tuning }>> = {
   rock: { unlock: 'rockUnlock', weight: 'rockWeight' },
+  snag: { unlock: 'snagUnlock', weight: 'snagWeight' },
   log: { unlock: 'logUnlock', weight: 'logWeight' },
 };
 
