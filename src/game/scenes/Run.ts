@@ -12,6 +12,7 @@ import {
   type Tuning,
 } from '../../core/run';
 import { NEW_RECORD } from '../../core/copy';
+import type { ObstacleType } from '../../core/planner';
 import { hudDistance } from '../../core/hud';
 import { createSession, type Phase, type Session, type Target } from '../../core/session';
 import { formatToggle } from '../../core/storage';
@@ -49,10 +50,11 @@ const HIPPO_SPENT_FRAME = 'hippo/3';
 const CROC_WAITING_FRAMES = ['croc/0', 'croc/1'];
 const CROC_CROSSING_FRAMES = ['croc/2', 'croc/3', 'croc/4', 'croc/5'];
 const CROC_SPENT_FRAME = 'croc/6';
-/** The whirlpool's frames in the atlas: its swirl, turning. */
-const WHIRLPOOL_FRAMES = ['whirlpool/0', 'whirlpool/1'];
-/** The reeds' frames in the atlas: their tips, swaying. */
-const REEDS_FRAMES = ['reeds/0', 'reeds/1'];
+/** Each nuisance's frames in the atlas: the whirlpool's swirl, turning; the reeds' tips, swaying. */
+const NUISANCE_FRAMES: Partial<Record<ObstacleType, readonly string[]>> = {
+  whirlpool: ['whirlpool/0', 'whirlpool/1'],
+  reeds: ['reeds/0', 'reeds/1'],
+};
 /** How long each frame of an obstacle's loop shows, in ms: 4 fps, as `anim bubbles` in `art/hippo.grid`, `anim waiting` and `anim crossing` in `art/croc.grid` and `anim swirl` in `art/whirlpool.grid` and `anim sway` in `art/reeds.grid`. */
 const LOOP_FRAME_MS = 250;
 /** Key of the HUD's bitmap font. */
@@ -760,9 +762,9 @@ export class Run extends Scene {
         this.sprite(sprites++, frame, left, top);
         continue;
       }
-      if (type === 'whirlpool' || type === 'reeds') {
-        const frames = type === 'whirlpool' ? WHIRLPOOL_FRAMES : REEDS_FRAMES;
-        this.sprite(sprites++, this.loopFrame(frames), left, top);
+      const nuisance = NUISANCE_FRAMES[type];
+      if (nuisance) {
+        this.sprite(sprites++, this.loopFrame(nuisance), left, top);
         continue;
       }
       if (type === 'croc') {

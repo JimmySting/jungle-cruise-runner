@@ -353,7 +353,7 @@ describe('planner', () => {
       { at: 'the density cap', from: 300, density: 12 },
       { at: 'far past the caps', from: 50_000, density: 12 },
     ])('lays filler at the curve’s density from $at', ({ from, density }) => {
-      // Two stretches each, so the river stays near `from`; no nuisance gap pushing rows apart past the curve's pitch.
+      // Two stretches each, so the river stays near `from`; no nuisance gap, which knowingly thins filler below the curve where nuisances and hazards meet.
       const stretches = SEEDS.flatMap((seed) =>
         river(seed, 2, { ...curve, breatherLength: 0, nuisanceGap: 0 }, from),
       );

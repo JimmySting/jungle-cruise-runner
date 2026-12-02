@@ -103,7 +103,8 @@ export interface ObstacleSpec {
    * For a pulling nuisance: the tuning keys holding its pull toward its centre,
    * in px/s², full on a launch whose hitbox overlaps its own and fading to
    * nothing `reach` px beyond it. Always weaker than full steering
-   * (`acceleration`), so the launch can always steer out.
+   * (`acceleration`), so the launch can always steer out; inside a slowing
+   * nuisance it weakens as much as steering does, so that holds there too.
    */
   readonly pull?: { readonly force: 'whirlpoolPull'; readonly reach: 'whirlpoolReach' };
   /**
@@ -260,13 +261,13 @@ export interface Tuning {
   reedsDrag: number;
   /**
    * Shortest clear water, in px, between a nuisance's sprite and a hazard's on
-   * the next row either way, so a launch pulled off line has room to steer
+   * the next row either way, so a launch pulled off line or slowed has room to steer
    * clear. Below `rowGapMin` it changes nothing.
    */
   nuisanceGap: number;
-  /** How fast full steering speeds the launch up, in px/s². */
+  /** How fast full steering speeds the launch up, in px/s², on open water; a slowing nuisance keeps only a share of it. */
   acceleration: number;
-  /** Fraction of the launch's own velocity bled off per second. */
+  /** Fraction of the launch's own velocity bled off per second, on open water; a slowing nuisance's drag replaces it. */
   drag: number;
   /** Most the launch's own speed can be, in px/s. The current comes on top. */
   topSpeed: number;
@@ -719,7 +720,7 @@ export const createRun = ({
     const hitbox = launchBox(feel.launchHitboxInset);
     for (const entry of river) {
       const { obstacle } = entry;
-      // Spent obstacles are scenery, a waiting crocodile is only its tell, and a nuisance only pulls: no hit, no close shave, nothing in the way.
+      // Spent obstacles are scenery, a waiting crocodile is only its tell, and a nuisance only acts on the drift model: no hit, no close shave, nothing in the way.
       if (
         !isHazard(obstacle.type) ||
         obstacle.spent ||
@@ -890,8 +891,10 @@ export const createRun = ({
       // Diagonals steer no harder than straight.
       const push = Math.max(1, Math.hypot(steer.x, steer.y));
       const keep = 1 - Math.min(1, drag * TICK);
-      // Nuisances pull through the drift model, like steering, so drift carries what they did.
-      const pull = nuisancePull();
+      // Nuisances pull through the drift model, like steering, so drift carries what they did;
+      // inside reeds the pull weakens as much as steering, so it never beats it there either.
+      const { x: pullX, y: pullY } = nuisancePull();
+      const pull = { x: pullX * steering, y: pullY * steering };
       launch.vx = (launch.vx + ((steer.x / push) * acceleration + pull.x) * TICK) * keep;
       launch.vy = (launch.vy + ((steer.y / push) * acceleration + pull.y) * TICK) * keep;
       const speed = Math.hypot(launch.vx, launch.vy);
