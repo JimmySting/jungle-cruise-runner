@@ -2,6 +2,7 @@ import { type GameObjects, type Input, Scene, TintModes } from 'phaser';
 import {
   BANK_WIDTH,
   type Drag,
+  OBSTACLE_TYPES,
   type Obstacle,
   START_HULL,
   type Steer,
@@ -37,6 +38,9 @@ const SNAG_SNAPPED_WIDTH = 30;
 const LOG_FRAME = 'log/0';
 /** Hit reaction: a spent log spins away like a propeller, this many radians per second on top of its own spin. */
 const LOG_PROPELLER_SPIN = 14;
+/** The rubber duck's frames in the atlas: afloat, then deflated once spent (its hit reaction). */
+const DUCK_FRAME = 'duck/0';
+const DUCK_SPENT_FRAME = 'duck/1';
 /** The hippo's frames in the atlas: two of bubbles while submerged, then surfaced, then spent. */
 const HIPPO_BUBBLE_FRAMES = ['hippo/0', 'hippo/1'];
 const HIPPO_SURFACED_FRAME = 'hippo/2';
@@ -176,10 +180,10 @@ export class Run extends Scene {
   /** Snag and hippo sprites, kept under the launch; one image per such obstacle on the river, reused frame to frame. */
   private spriteLayer!: GameObjects.Layer;
   private sprites: GameObjects.Image[] = [];
-  /** The log sprites, above the rocks, snags and hippos and below the launch. */
-  private logLayer!: GameObjects.Layer;
-  /** One sprite per log on the river, with the extra turn its hit reaction has spun it, in radians. */
-  private logs = new Map<Obstacle, { image: GameObjects.Image; propeller: number }>();
+  /** The drifting obstacles' sprites (logs, the duck), above the rocks, snags and hippos and below the launch. */
+  private drifterLayer!: GameObjects.Layer;
+  /** One sprite per drifting obstacle on the river, with the extra turn its hit reaction has spun it, in radians. */
+  private drifters = new Map<Obstacle, { image: GameObjects.Image; propeller: number }>();
   private hud!: GameObjects.Graphics;
   private launch!: GameObjects.Image;
   /** Grey-box damage state drawn over the launch: the patch, then dents. */
@@ -251,8 +255,8 @@ export class Run extends Scene {
     this.obstacles = this.add.graphics();
     this.spriteLayer = this.add.layer();
     this.sprites = [];
-    this.logLayer = this.add.layer();
-    this.logs = new Map();
+    this.drifterLayer = this.add.layer();
+    this.drifters = new Map();
     const stack = (tint: number, frequency: number, scale: number, lifespan: number) =>
       this.add.particles(0, 0, PIXEL, {
         emitting: false,
@@ -463,7 +467,7 @@ export class Run extends Scene {
     this.shake();
     this.drawRiver();
     this.drawObstacles();
-    this.drawLogs(Math.min(delta / 1000, MAX_FRAME_S));
+    this.drawDrifters(Math.min(delta / 1000, MAX_FRAME_S));
     this.placeLaunch();
     this.showDistance();
     this.drawHull();
@@ -725,14 +729,14 @@ export class Run extends Scene {
    * Obstacles at whole native pixels. Rocks are grey-box rects, spent ones
    * darker with a crack across; snags are sprites, spent ones darker with
    * their tip snapped off; hippos are sprites, bubbles while submerged and
-   * sunk back to the eyes once spent. Logs are `drawLogs`'.
+   * sunk back to the eyes once spent. Drifting types are `drawDrifters`'.
    */
   private drawObstacles(): void {
     const { viewHeight } = this.view;
     const g = this.obstacles.clear();
     let sprites = 0;
     for (const { type, x, y, width, height, spent, submerged } of this.run.obstacles) {
-      if (type === 'log') continue;
+      if (OBSTACLE_TYPES[type].drift) continue;
       const left = Math.round(x - width / 2);
       const top = viewHeight - Math.round(y + height / 2);
       if (type === 'snag') {
@@ -785,32 +789,36 @@ export class Run extends Scene {
   }
 
   /**
-   * The logs at the run's positions and angles, each turned further by its hit
-   * reaction once spent: a propeller spin, purely visual. `seconds` is the frame's
-   * real time, so the spin carries on through the sinking beat and hitstop alike.
+   * The drifting obstacles at the run's positions and angles. A spent log is
+   * turned further by its hit reaction, a propeller spin; a spent duck shows
+   * deflated. Both purely visual. `seconds` is the frame's real time, so the
+   * spin carries on through the sinking beat and hitstop alike.
    */
-  private drawLogs(seconds: number): void {
+  private drawDrifters(seconds: number): void {
     const { viewHeight } = this.view;
     const onRiver = new Set<Obstacle>();
     for (const obstacle of this.run.obstacles) {
-      if (obstacle.type !== 'log') continue;
+      const { type, spent } = obstacle;
+      if (!OBSTACLE_TYPES[type].drift) continue;
       onRiver.add(obstacle);
-      let log = this.logs.get(obstacle);
-      if (!log) {
-        log = { image: this.add.image(0, 0, ATLAS, LOG_FRAME), propeller: 0 };
-        this.logLayer.add(log.image);
-        this.logs.set(obstacle, log);
+      const frame = type === 'duck' ? (spent ? DUCK_SPENT_FRAME : DUCK_FRAME) : LOG_FRAME;
+      let drifter = this.drifters.get(obstacle);
+      if (!drifter) {
+        drifter = { image: this.add.image(0, 0, ATLAS, frame), propeller: 0 };
+        this.drifterLayer.add(drifter.image);
+        this.drifters.set(obstacle, drifter);
       }
-      if (obstacle.spent) log.propeller += LOG_PROPELLER_SPIN * seconds;
-      log.image
+      if (spent && type === 'log') drifter.propeller += LOG_PROPELLER_SPIN * seconds;
+      drifter.image
+        .setFrame(frame)
         .setPosition(Math.round(obstacle.x), viewHeight - Math.round(obstacle.y))
-        .setRotation(obstacle.angle + log.propeller);
+        .setRotation(obstacle.angle + drifter.propeller);
     }
-    // Logs gone below the view, or from a run that ended.
-    for (const [obstacle, { image }] of this.logs) {
+    // Drifters gone below the view, or from a run that ended.
+    for (const [obstacle, { image }] of this.drifters) {
       if (onRiver.has(obstacle)) continue;
       image.destroy();
-      this.logs.delete(obstacle);
+      this.drifters.delete(obstacle);
     }
   }
 
