@@ -9,6 +9,7 @@ import {
   type RunEvent,
   type RunOptions,
   type Steer,
+  TICK,
   type Tuning,
 } from './run';
 import { createPlanner, type Planner } from './planner';
@@ -29,6 +30,9 @@ const UP_RIGHT: Steer = { x: 1, y: 1 };
 const LEFT: Steer = { x: -1, y: 0 };
 const DOWN: Steer = { x: 0, y: -1 };
 
+/** Tuning for a river that scrolls at `speed` px/s all run: the difficulty curve starts at its cap. */
+const steady = (speed: number): Partial<Tuning> => ({ startSpeed: speed, speedCap: speed });
+
 /** Steps until the first hit, then returns the run with that step's events still readable. */
 const untilHit = (run: Run, steer: Steer = NONE): Run => {
   for (let i = 0; i < 6000; i++) {
@@ -40,11 +44,11 @@ const untilHit = (run: Run, steer: Steer = NONE): Run => {
 
 describe('run', () => {
   it('starts with no scroll', () => {
-    expect(createRun({ tuning: { scrollSpeed: 120 } }).scroll).toBe(0);
+    expect(createRun({ tuning: steady(120) }).scroll).toBe(0);
   });
 
   it('advances the scroll by scroll speed × tick per step', () => {
-    const run = createRun({ tuning: { scrollSpeed: 120, warmupDuration: 0 } });
+    const run = createRun({ tuning: { ...steady(120), warmupDuration: 0 } });
     run.step();
     expect(run.scroll).toBeCloseTo(2);
     for (let i = 1; i < 30; i++) run.step();
@@ -52,14 +56,35 @@ describe('run', () => {
     expect(run.scroll).toBeCloseTo(60);
   });
 
-  it('scrolls at the default scroll speed when given no other tuning', () => {
+  it('starts at the default start speed when given no other tuning', () => {
     const run = createRun({ tuning: { warmupDuration: 0 } });
-    for (let i = 0; i < 60; i++) run.step();
-    expect(run.scroll).toBeCloseTo(100);
+    run.step();
+    // 100 px/s for one tick.
+    expect(run.scroll).toBeCloseTo(100 * TICK);
+  });
+
+  it('scrolls at the difficulty curve’s speed for the distance so far', () => {
+    // 60 px/s at the start, up to 120 px/s by 10 m.
+    const curve = { startSpeed: 60, speedCap: 120, speedRamp: 10, warmupDuration: 0 };
+    const run = createRun({ tuning: curve });
+    /** Scroll speed over the next step, in px/s. */
+    const speed = () => {
+      const before = run.scroll;
+      run.step();
+      return (run.scroll - before) / TICK;
+    };
+    expect(speed()).toBeCloseTo(60);
+    while (run.distance < 5) run.step();
+    // Halfway up the ramp; one tick of 2 px is at most 0.25 m, so within 3 px/s.
+    expect(Math.abs(speed() - 90)).toBeLessThan(3);
+    while (run.distance < 10) run.step();
+    expect(speed()).toBeCloseTo(120);
+    while (run.distance < 1000) run.step();
+    expect(speed()).toBeCloseTo(120);
   });
 
   it('grows distance by scroll ÷ 8 per step', () => {
-    const run = createRun({ tuning: { scrollSpeed: 120, warmupDuration: 0 } });
+    const run = createRun({ tuning: { ...steady(120), warmupDuration: 0 } });
     expect(run.distance).toBe(0);
     run.step();
     // 2 px of scroll.
@@ -314,18 +339,18 @@ describe('drag steering', () => {
 
 describe('live tuning', () => {
   it('scrolls at a new scroll speed from the next step', () => {
-    const run = createRun({ tuning: { scrollSpeed: 60, warmupDuration: 0 } });
+    const run = createRun({ tuning: { ...steady(60), warmupDuration: 0 } });
     hold(run, NONE, 60);
     expect(run.scroll).toBeCloseTo(60);
-    run.setTuning({ scrollSpeed: 120 });
+    run.setTuning(steady(120));
     hold(run, NONE, 60);
     // One second at 60 px/s, then one at 120 px/s.
     expect(run.scroll).toBeCloseTo(180);
   });
 
   it('keeps the values a change leaves out', () => {
-    const run = createRun({ viewHeight: 320, tuning: { drag: 0, topSpeed: 50, scrollSpeed: 60 } });
-    run.setTuning({ scrollSpeed: 120 });
+    const run = createRun({ viewHeight: 320, tuning: { drag: 0, topSpeed: 50, ...steady(60) } });
+    run.setTuning(steady(120));
     hold(run, RIGHT, 60);
     expect(run.launch.vx).toBeCloseTo(50);
   });
@@ -487,18 +512,17 @@ describe('rock spawning', () => {
     for (const { rock } of rocks) expect(rock.y - rock.height / 2).toBeGreaterThan(400);
   });
 
-  it('puts one rock in each row, the rows the tuned gap apart', () => {
-    const tuning = { ...NO_WARMUP, rockGapMin: 30, rockGapMax: 50 };
+  it('puts one rock in each row, never closer than the tuned minimum gap', () => {
+    // 14 rocks per 100 m: rows about 57 px apart on average, so gaps of 30–52 px.
+    const tuning = { ...NO_WARMUP, rockGapMin: 30, startDensity: 14, densityCap: 14 };
     const run = createRun({ viewHeight: 320, tuning, planner: planner() });
     // Where each rock sits on the river, bottom row first.
     const rows = spawned(run, 3600).map(({ rock, scroll }) => rock.y + scroll);
     expect(rows.length).toBeGreaterThan(20);
     // Clear water between one 16 px rock and the next.
     const gaps = rows.slice(1).map((row, i) => row - (rows[i] ?? NaN) - 16);
-    for (const gap of gaps) {
-      expect(gap).toBeGreaterThanOrEqual(30 - 1e-9);
-      expect(gap).toBeLessThanOrEqual(50 + 1e-9);
-    }
+    for (const gap of gaps) expect(gap).toBeGreaterThanOrEqual(30 - 1e-9);
+    expect(gaps.some((gap) => gap > 31)).toBe(true);
   });
 
   it.each([0, 3, 6])(
@@ -529,7 +553,7 @@ describe('rock spawning', () => {
 
 describe('warm-up', () => {
   it('ramps the scroll from 0 up to scroll speed over the warm-up duration', () => {
-    const run = createRun({ tuning: { scrollSpeed: 60, warmupDuration: 1 } });
+    const run = createRun({ tuning: { ...steady(60), warmupDuration: 1 } });
     run.step();
     // Barely moving on the first step.
     expect(run.scroll).toBeGreaterThan(0);
@@ -545,7 +569,7 @@ describe('warm-up', () => {
   });
 
   it('scrolls at full speed from the start with no warm-up', () => {
-    const run = createRun({ tuning: { scrollSpeed: 60, warmupDuration: 0 } });
+    const run = createRun({ tuning: { ...steady(60), warmupDuration: 0 } });
     run.step();
     expect(run.scroll).toBeCloseTo(1);
   });
@@ -633,7 +657,7 @@ describe('grace period', () => {
       viewHeight: 320,
       tuning: {
         ...NO_WARMUP,
-        scrollSpeed: 10,
+        ...steady(10),
         hitstopDuration: 0,
         knockbackSpeed: 0,
         graceDuration,
@@ -688,7 +712,7 @@ describe('sinking', () => {
       viewHeight: 320,
       tuning: {
         ...NO_WARMUP,
-        scrollSpeed: 60,
+        ...steady(60),
         hitstopDuration: 0,
         graceDuration: 0,
         sinkingBeatDuration: 1,

@@ -3,6 +3,7 @@
 // inside the Reach, spawns the obstacles the planner lays out and takes hull
 // for hits.
 
+import { difficultyAt } from './difficulty';
 import {
   createPlanner,
   type ObstacleType,
@@ -40,8 +41,24 @@ export const START_HULL = 3;
 
 /** Values that set the run's feel, tuned on phones. */
 export interface Tuning {
-  /** How fast the river moves past the screen, in native px per second. */
-  scrollSpeed: number;
+  /** Difficulty curve: scroll speed at the start of a run, in native px per second. */
+  startSpeed: number;
+  /** Difficulty curve: the most scroll speed rises to, in native px per second. */
+  speedCap: number;
+  /** Difficulty curve: metres from the start over which scroll speed ramps up to its cap. */
+  speedRamp: number;
+  /** Difficulty curve: density at the start of a run, in obstacles per 100 m. */
+  startDensity: number;
+  /** Difficulty curve: the most density rises to, in obstacles per 100 m. */
+  densityCap: number;
+  /** Difficulty curve: metres after speed caps over which density ramps up to its cap. */
+  densityRamp: number;
+  /** Difficulty curve: metres after density caps over which the mix ramps to its full weights. */
+  mixRamp: number;
+  /** Mix: distance in metres from which rocks can appear; 0 is from the start, at full weight. */
+  rockUnlock: number;
+  /** Mix: the rock's base weight, relative to other obstacle types. */
+  rockWeight: number;
   /** How fast full steering speeds the launch up, in px/s². */
   acceleration: number;
   /** Fraction of the launch's own velocity bled off per second. */
@@ -62,11 +79,12 @@ export interface Tuning {
   launchHitboxInset: number;
   /** How far a rock's hitbox sits inside its 16×16 sprite on every side, in px. */
   rockHitboxInset: number;
-  /** Shortest clear water between one filler row's rock and the next, in px. */
+  /**
+   * Shortest clear water between one filler row's obstacle and the next, in px,
+   * however dense the curve gets; so density tops out near 800 ÷ (16 + this) per 100 m.
+   */
   rockGapMin: number;
-  /** Longest clear water between one filler row's rock and the next, in px. */
-  rockGapMax: number;
-  /** Seconds the warm-up takes to bring the scroll from 0 up to scroll speed. */
+  /** Seconds the warm-up takes to bring the scroll from 0 up to the curve's scroll speed. */
   warmupDuration: number;
   /** Length of the opener's breather, in metres: obstacle-free river from the spawn line (a rock's height above the view's top edge) at the start. */
   breatherLength: number;
@@ -88,7 +106,15 @@ export interface Tuning {
 
 /** Committed defaults; final values come from phone testing. */
 export const DEFAULT_TUNING: Readonly<Tuning> = {
-  scrollSpeed: 100,
+  startSpeed: 100,
+  speedCap: 150,
+  speedRamp: 600,
+  startDensity: 9,
+  densityCap: 12,
+  densityRamp: 600,
+  mixRamp: 600,
+  rockUnlock: 0,
+  rockWeight: 1,
   acceleration: 195,
   drag: 2.2,
   topSpeed: 120,
@@ -100,7 +126,6 @@ export const DEFAULT_TUNING: Readonly<Tuning> = {
   launchHitboxInset: 2,
   rockHitboxInset: 3,
   rockGapMin: 40,
-  rockGapMax: 110,
   warmupDuration: 1.5,
   breatherLength: 30,
   fillerLength: 50,
@@ -340,7 +365,7 @@ export const createRun = ({
   /** Plans stretches until the river reaches the spawn line, then adds every planned obstacle that has reached it. */
   const spawnObstacles = () => {
     while (nextStretch - scroll <= spawnLine) {
-      const { length, placements } = planner.next(feel);
+      const { length, placements } = planner.next(feel, nextStretch / PX_PER_METRE);
       for (const placement of placements) {
         planned.push({ placement, riverY: nextStretch + placement.y });
       }
@@ -424,12 +449,22 @@ export const createRun = ({
   };
 
   /**
-   * A step of the sinking beat: the scroll slows evenly to a stop over the beat
-   * and the obstacles ride it; the launch, steering and hits are all done with.
+   * Scroll speed in px/s at `distance` m: the difficulty curve's, scaled by the
+   * warm-up, which brings the river up to speed from a standstill during the
+   * opener's breather.
    */
-  const sinkStep = () => {
+  const speedAt = (distance: number) => {
     const warmup = feel.warmupDuration > 0 ? Math.min(1, elapsed / feel.warmupDuration) : 1;
-    sinkSpeed ??= feel.scrollSpeed * warmup;
+    return difficultyAt(distance, feel).scrollSpeed * warmup;
+  };
+
+  /**
+   * A step of the sinking beat: the scroll slows evenly to a stop over the beat,
+   * from the curve's speed at the final `distance` in metres, and the obstacles
+   * ride it; the launch, steering and hits are all done with.
+   */
+  const sinkStep = (distance: number) => {
+    sinkSpeed ??= speedAt(distance);
     sinkElapsed += TICK;
     const beat = feel.sinkingBeatDuration;
     const slowing = beat > 0 ? Math.max(0, 1 - sinkElapsed / beat) : 0;
@@ -472,17 +507,15 @@ export const createRun = ({
         return;
       }
       if (finalDistance !== undefined) {
-        sinkStep();
+        sinkStep(finalDistance);
         return;
       }
       grace = countDown(grace);
-      const { scrollSpeed, acceleration, drag, topSpeed, current, bankBounce } = feel;
+      const { acceleration, drag, topSpeed, current, bankBounce } = feel;
       // Touch wins over keys.
       const steer = touch ? steerToward(touch) : keys;
       elapsed += TICK;
-      // The warm-up brings the river up to speed from a standstill, during the opener's breather.
-      const warmup = feel.warmupDuration > 0 ? Math.min(1, elapsed / feel.warmupDuration) : 1;
-      scroll += scrollSpeed * warmup * TICK;
+      scroll += speedAt(scroll / PX_PER_METRE) * TICK;
       // Diagonals steer no harder than straight.
       const push = Math.max(1, Math.hypot(steer.x, steer.y));
       const keep = 1 - Math.min(1, drag * TICK);
