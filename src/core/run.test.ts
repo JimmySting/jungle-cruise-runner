@@ -2,20 +2,21 @@ import { describe, expect, it } from 'vitest';
 import {
   createRun as createAnyRun,
   type Drag,
-  type Rock,
+  type Obstacle,
+  PX_PER_METRE,
+  ROCK_SIZE,
   type Run,
   type RunEvent,
   type RunOptions,
   type Steer,
   type Tuning,
 } from './run';
-import { createRockSpawner, type RockSpawner } from './rocks';
+import { createPlanner, type Planner } from './planner';
+import { NO_ROCKS, rowsAt } from './stub-planners';
 
-/** One rock off the water at x 0, then none: a run nothing can hit, so random rocks never knock a test's launch about. */
-const NO_ROCKS: RockSpawner = { next: () => ({ x: 0, gap: Infinity }) };
-/** A run with no rocks in the way unless the test brings its own spawner. */
+/** A run with no rocks in the way unless the test brings its own planner, so random rocks never knock a test's launch about. */
 const createRun = (options: RunOptions = {}): Run =>
-  createAnyRun({ spawner: NO_ROCKS, ...options });
+  createAnyRun({ planner: NO_ROCKS, ...options });
 
 /** Steps the run `ticks` times holding the same steer. */
 const hold = (run: Run, steer: Steer, ticks: number): void => {
@@ -239,9 +240,9 @@ describe('launch movement', () => {
   it('ends in the same state for the same inputs', () => {
     const script: Steer[] = [UP_RIGHT, UP, LEFT, NONE, DOWN, RIGHT, { x: -0.4, y: 0.7 }];
     const play = () => {
-      const run = createRun({ viewHeight: 360, spawner: createRockSpawner(42) });
+      const run = createRun({ viewHeight: 360, planner: createPlanner(42) });
       for (let i = 0; i < 2000; i++) run.step(script[Math.floor(i / 37) % script.length]);
-      return { scroll: run.scroll, ...run.launch, hull: run.hull, rocks: [...run.rocks] };
+      return { scroll: run.scroll, ...run.launch, hull: run.hull, rocks: [...run.obstacles] };
     };
     expect(play()).toEqual(play());
   });
@@ -331,7 +332,7 @@ describe('live tuning', () => {
 
   it('checks hits with new hitbox insets from the next step', () => {
     // 13 px apart: a close shave with the default insets, a hit with none.
-    const run = createRun({ viewHeight: 320, tuning: NO_WARMUP, spawner: oneRockAt(103) });
+    const run = createRun({ viewHeight: 320, tuning: NO_WARMUP, planner: oneRockAt(103) });
     run.setTuning({ launchHitboxInset: 0, rockHitboxInset: 0 });
     collect(run, 600);
     expect(run.hull).toBe(2);
@@ -347,10 +348,10 @@ describe('live tuning', () => {
   });
 });
 
-/** A spawner that puts one rock at `x` as soon as rocks may spawn, then none for a long way. */
-const oneRockAt = (x: number): RockSpawner => ({ next: () => ({ x, gap: 100_000 }) });
-/** No warm-up, so the rock comes straight away. */
-const NO_WARMUP = { warmupDuration: 0, warmupRockFreeDistance: 0 };
+/** A planner that puts one rock at `x` on the spawn line at the start, then none for a long way. */
+const oneRockAt = (x: number): Planner => rowsAt(x, 100_000);
+/** No warm-up, so the rock comes straight at full speed. */
+const NO_WARMUP = { warmupDuration: 0 };
 
 /** Steps the run `ticks` times, collecting every event. */
 const collect = (run: Run, ticks: number, steer: Steer = NONE): RunEvent[] => {
@@ -365,7 +366,7 @@ const collect = (run: Run, ticks: number, steer: Steer = NONE): RunEvent[] => {
 describe('rocks', () => {
   it('costs one hull when its hitbox overlaps the launch hitbox', () => {
     // Straight down onto the launch at the centre.
-    const run = createRun({ viewHeight: 320, tuning: NO_WARMUP, spawner: oneRockAt(90) });
+    const run = createRun({ viewHeight: 320, tuning: NO_WARMUP, planner: oneRockAt(90) });
     expect(run.hull).toBe(3);
     const events = collect(run, 600);
     expect(run.hull).toBe(2);
@@ -374,27 +375,27 @@ describe('rocks', () => {
 
   it('is a close shave, costing nothing, when only the sprites overlap', () => {
     // The launch sits at x 90: sprites 13 px apart overlap, the 12 and 10 px hitboxes don't.
-    const run = createRun({ viewHeight: 320, tuning: NO_WARMUP, spawner: oneRockAt(103) });
+    const run = createRun({ viewHeight: 320, tuning: NO_WARMUP, planner: oneRockAt(103) });
     const events = collect(run, 600);
     expect(run.hull).toBe(3);
     expect(events).toEqual([{ type: 'closeShave' }]);
   });
 
   it('is nothing at all when the sprites never overlap', () => {
-    const run = createRun({ viewHeight: 320, tuning: NO_WARMUP, spawner: oneRockAt(106) });
+    const run = createRun({ viewHeight: 320, tuning: NO_WARMUP, planner: oneRockAt(106) });
     expect(collect(run, 600)).toEqual([]);
     expect(run.hull).toBe(3);
   });
 
   it('reports the hit at the middle of the hitbox overlap, with the hull left', () => {
-    const run = createRun({ viewHeight: 320, tuning: NO_WARMUP, spawner: oneRockAt(94) });
+    const run = createRun({ viewHeight: 320, tuning: NO_WARMUP, planner: oneRockAt(94) });
     const [hit] = collect(run, 600);
     // Launch hitbox x 84–96, rock hitbox x 89–99: they overlap on 89–96.
     expect(hit).toMatchObject({ type: 'hit', at: { x: 92.5 }, hull: 2 });
   });
 
   it('turns spent on a hit: never hits again, never close-shaves, one hull at most', () => {
-    const run = createRun({ viewHeight: 320, tuning: NO_WARMUP, spawner: oneRockAt(90) });
+    const run = createRun({ viewHeight: 320, tuning: NO_WARMUP, planner: oneRockAt(90) });
     const events = collect(run, 600);
     // Leaving, the sprites still overlap after the hitboxes part: no close shave.
     expect(events).toEqual([expect.objectContaining({ type: 'hit' })]);
@@ -403,10 +404,10 @@ describe('rocks', () => {
 
   it('never blocks the launch: it climbs on up through a spent rock', () => {
     const run = untilHit(
-      createRun({ viewHeight: 320, tuning: NO_WARMUP, spawner: oneRockAt(90) }),
+      createRun({ viewHeight: 320, tuning: NO_WARMUP, planner: oneRockAt(90) }),
       UP,
     );
-    const rock = run.rocks.find(({ spent }) => spent)!;
+    const rock = run.obstacles.find(({ spent }) => spent)!;
     expect(run.launch.y).toBeLessThan(rock.y);
     hold(run, UP, 120);
     expect(run.launch.y).toBeGreaterThan(rock.y);
@@ -414,8 +415,7 @@ describe('rocks', () => {
 
   it('stops the hull at 0, where the run sinks', () => {
     // A rock straight at the launch every 20 px.
-    const spawner: RockSpawner = { next: () => ({ x: 90, gap: 20 }) };
-    const run = createRun({ viewHeight: 320, tuning: NO_WARMUP, spawner });
+    const run = createRun({ viewHeight: 320, tuning: NO_WARMUP, planner: rowsAt(90, 20) });
     const hulls = collect(run, 1200).flatMap((event) => (event.type === 'hit' ? [event.hull] : []));
     expect(hulls).toEqual([2, 1, 0]);
     expect(run.hull).toBe(0);
@@ -425,7 +425,7 @@ describe('rocks', () => {
     { bank: 'right', steer: RIGHT, rockX: 31 },
     { bank: 'left', steer: LEFT, rockX: 149 },
   ])('never costs hull at the $bank bank', ({ steer, rockX }) => {
-    const run = createRun({ viewHeight: 320, tuning: NO_WARMUP, spawner: oneRockAt(rockX) });
+    const run = createRun({ viewHeight: 320, tuning: NO_WARMUP, planner: oneRockAt(rockX) });
     // Meeting the bank bumps it, harmlessly; nothing else happens there.
     expect(collect(run, 1200, steer).filter((event) => event.type !== 'bump')).toEqual([]);
     expect(run.hull).toBe(3);
@@ -439,12 +439,12 @@ describe('rocks', () => {
 const spawned = (
   run: Run,
   ticks: number,
-  seen = new Set<Rock>(),
-): { rock: Rock; scroll: number }[] => {
-  const first: { rock: Rock; scroll: number }[] = [];
+  seen = new Set<Obstacle>(),
+): { rock: Obstacle; scroll: number }[] => {
+  const first: { rock: Obstacle; scroll: number }[] = [];
   for (let i = 0; i < ticks; i++) {
     run.step();
-    for (const rock of run.rocks) {
+    for (const rock of run.obstacles) {
       if (seen.has(rock)) continue;
       seen.add(rock);
       first.push({ rock: { ...rock }, scroll: run.scroll });
@@ -454,34 +454,33 @@ const spawned = (
 };
 
 describe('rock spawning', () => {
-  const spawner = () => createRockSpawner(1234);
+  const planner = () => createPlanner(1234);
   // Endless grace after the first hit, so the launch never sinks and the river runs on.
-  const NO_WARMUP = { warmupDuration: 0, warmupRockFreeDistance: 0, graceDuration: Infinity };
+  const NO_WARMUP = { warmupDuration: 0, breatherLength: 0, graceDuration: Infinity };
 
-  it('spawns no rock before the warm-up distance', () => {
-    const run = createRun({
-      viewHeight: 320,
-      tuning: { warmupRockFreeDistance: 40 },
-      spawner: spawner(),
-    });
-    while (run.distance < 40) {
-      expect(run.rocks).toEqual([]);
+  it("spawns no rock during the opener's breather", () => {
+    const breatherLength = 40;
+    const run = createRun({ viewHeight: 320, tuning: { breatherLength }, planner: planner() });
+    while (run.distance < breatherLength) {
+      expect(run.obstacles).toEqual([]);
       run.step();
     }
-    expect(run.rocks).toHaveLength(1);
+    // The first filler rock sits on the breather's top edge, so it spawns a rock's height later.
+    while (run.distance < breatherLength + ROCK_SIZE / PX_PER_METRE) run.step();
+    expect(run.obstacles).toHaveLength(1);
   });
 
   it.each([320, 360, 400])('spawns every rock above the view top on a %i px view', (viewHeight) => {
-    const run = createRun({ viewHeight, tuning: NO_WARMUP, spawner: spawner() });
+    const run = createRun({ viewHeight, tuning: NO_WARMUP, planner: planner() });
     const rocks = spawned(run, 3600);
     expect(rocks.length).toBeGreaterThan(20);
     for (const { rock } of rocks) expect(rock.y - rock.height / 2).toBeGreaterThan(viewHeight);
   });
 
   it('spawns above the new view top when the view grows mid-run', () => {
-    const run = createRun({ viewHeight: 320, tuning: NO_WARMUP, spawner: spawner() });
+    const run = createRun({ viewHeight: 320, tuning: NO_WARMUP, planner: planner() });
     spawned(run, 600);
-    const onScreen = new Set(run.rocks);
+    const onScreen = new Set(run.obstacles);
     run.setViewHeight(400);
     const rocks = spawned(run, 600, onScreen);
     expect(rocks.length).toBeGreaterThan(3);
@@ -490,7 +489,7 @@ describe('rock spawning', () => {
 
   it('puts one rock in each row, the rows the tuned gap apart', () => {
     const tuning = { ...NO_WARMUP, rockGapMin: 30, rockGapMax: 50 };
-    const run = createRun({ viewHeight: 320, tuning, spawner: spawner() });
+    const run = createRun({ viewHeight: 320, tuning, planner: planner() });
     // Where each rock sits on the river, bottom row first.
     const rows = spawned(run, 3600).map(({ rock, scroll }) => rock.y + scroll);
     expect(rows.length).toBeGreaterThan(20);
@@ -508,7 +507,7 @@ describe('rock spawning', () => {
       const run = createRun({
         viewHeight: 320,
         tuning: { ...NO_WARMUP, rockHitboxInset: inset },
-        spawner: spawner(),
+        planner: planner(),
       });
       const rocks = spawned(run, 3600);
       const xs = rocks.map(({ rock }) => rock.x);
@@ -522,7 +521,7 @@ describe('rock spawning', () => {
 
   it('lays out the same rocks for the same seed', () => {
     const play = (seed: number) =>
-      spawned(createRun({ viewHeight: 320, spawner: createRockSpawner(seed) }), 3600);
+      spawned(createRun({ viewHeight: 320, planner: createPlanner(seed) }), 3600);
     expect(play(7)).toEqual(play(7));
     expect(play(7)).not.toEqual(play(8));
   });
@@ -556,7 +555,7 @@ describe('hitstop', () => {
   it('freezes scroll, distance and movement for its duration, then lets go', () => {
     // 6 ticks of hitstop.
     const tuning = { ...NO_WARMUP, hitstopDuration: 0.1 };
-    const run = untilHit(createRun({ viewHeight: 320, tuning, spawner: oneRockAt(90) }));
+    const run = untilHit(createRun({ viewHeight: 320, tuning, planner: oneRockAt(90) }));
     const { scroll, distance } = run;
     const launch = { ...run.launch };
     expect(run.hitstopRemaining).toBeCloseTo(0.1);
@@ -574,13 +573,13 @@ describe('hitstop', () => {
 
   it('holds the grace period still too', () => {
     const tuning = { ...NO_WARMUP, hitstopDuration: 0.1, graceDuration: 1 };
-    const run = untilHit(createRun({ viewHeight: 320, tuning, spawner: oneRockAt(90) }));
+    const run = untilHit(createRun({ viewHeight: 320, tuning, planner: oneRockAt(90) }));
     hold(run, NONE, 6);
     expect(run.graceRemaining).toBeCloseTo(1);
   });
 
   it('starts nothing with no hit', () => {
-    const run = createRun({ viewHeight: 320, tuning: NO_WARMUP, spawner: oneRockAt(106) });
+    const run = createRun({ viewHeight: 320, tuning: NO_WARMUP, planner: oneRockAt(106) });
     hold(run, NONE, 600);
     expect(run.hitstopRemaining).toBe(0);
     expect(run.graceRemaining).toBe(0);
@@ -591,15 +590,15 @@ describe('knockback', () => {
   const tuning = { ...NO_WARMUP, knockbackSpeed: 95 };
 
   it('sends the launch straight down at knockback speed from a rock dead ahead', () => {
-    const run = untilHit(createRun({ viewHeight: 320, tuning, spawner: oneRockAt(90) }));
+    const run = untilHit(createRun({ viewHeight: 320, tuning, planner: oneRockAt(90) }));
     expect(run.launch.vx).toBeCloseTo(0);
     expect(run.launch.vy).toBeCloseTo(-95);
   });
 
   it("points from the rock's centre to the launch's centre", () => {
     // The rock comes down just right of the launch, so the launch goes down and left.
-    const run = untilHit(createRun({ viewHeight: 320, tuning, spawner: oneRockAt(98) }));
-    const rock = run.rocks.find(({ spent }) => spent)!;
+    const run = untilHit(createRun({ viewHeight: 320, tuning, planner: oneRockAt(98) }));
+    const rock = run.obstacles.find(({ spent }) => spent)!;
     const { x, y, vx, vy } = run.launch;
     expect(Math.hypot(vx, vy)).toBeCloseTo(95);
     expect(vx).toBeLessThan(0);
@@ -610,14 +609,14 @@ describe('knockback', () => {
 
   it('replaces the speed the launch had, whatever it was', () => {
     // Climbing hard into the rock still bounces back down.
-    const run = untilHit(createRun({ viewHeight: 320, tuning, spawner: oneRockAt(90) }), UP);
+    const run = untilHit(createRun({ viewHeight: 320, tuning, planner: oneRockAt(90) }), UP);
     expect(run.launch.vy).toBeCloseTo(-95);
   });
 
   it('keeps steering: drift carries the bounce, and the keys still steer', () => {
     // Climbing into the rock, so the hit comes mid-river rather than on the bottom wall.
-    const steered = untilHit(createRun({ viewHeight: 320, tuning, spawner: oneRockAt(90) }), UP);
-    const coasting = untilHit(createRun({ viewHeight: 320, tuning, spawner: oneRockAt(90) }), UP);
+    const steered = untilHit(createRun({ viewHeight: 320, tuning, planner: oneRockAt(90) }), UP);
+    const coasting = untilHit(createRun({ viewHeight: 320, tuning, planner: oneRockAt(90) }), UP);
     const hitY = coasting.launch.y;
     hold(steered, RIGHT, 20);
     hold(coasting, NONE, 20);
@@ -639,7 +638,7 @@ describe('grace period', () => {
         knockbackSpeed: 0,
         graceDuration,
       },
-      spawner: { next: () => ({ x: 90, gap: 4 }) },
+      planner: rowsAt(90, 4),
     });
 
   it('starts at the grace duration on a hit and runs out', () => {
@@ -653,7 +652,7 @@ describe('grace period', () => {
 
   it('blocks hits and leaves the rock it overlaps live', () => {
     const run = untilHit(twoRocks(10));
-    const [first, second] = run.rocks;
+    const [first, second] = run.obstacles;
     // 2.5 s on, the second rock is well inside the launch's hitbox.
     const events = collect(run, 150);
     expect(Math.abs(second!.y - run.launch.y)).toBeLessThan(10);
@@ -695,7 +694,7 @@ describe('sinking', () => {
         sinkingBeatDuration: 1,
         ...tuning,
       },
-      spawner: { next: () => ({ x: 90, gap: 4 }) },
+      planner: rowsAt(90, 4),
     });
   /** Steps until the third hit, then returns the run with that step's events still readable. */
   const untilThirdHit = (run: Run, steer: Steer = NONE): Run => {

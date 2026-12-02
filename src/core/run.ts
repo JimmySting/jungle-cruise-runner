@@ -1,8 +1,15 @@
 // The run: one trip down the river (GLOSSARY.md). Stepped one fixed tick at a
 // time by the scene: scrolls the river, counts distance, moves the launch
-// inside the Reach, spawns rocks and takes hull for hits.
+// inside the Reach, spawns the obstacles the planner lays out and takes hull
+// for hits.
 
-import { createRockSpawner, randomSeed, type RockSpawner } from './rocks';
+import {
+  createPlanner,
+  type ObstacleType,
+  type Placement,
+  type Planner,
+  randomSeed,
+} from './planner';
 import { MIN_VIEW_HEIGHT, type Point, VIEW_WIDTH } from './view';
 
 /** Length of one fixed step, in seconds. */
@@ -22,6 +29,11 @@ export const LAUNCH_HEIGHT = 24;
 
 /** A rock's sprite is this many native px square. */
 export const ROCK_SIZE = 16;
+
+/** Hazard or nuisance and sprite size, in native px square, for each obstacle type. */
+const OBSTACLE_TYPES: Readonly<Record<ObstacleType, { kind: ObstacleKind; size: number }>> = {
+  rock: { kind: 'hazard', size: ROCK_SIZE },
+};
 
 /** Hull at the start of every run. */
 export const START_HULL = 3;
@@ -50,19 +62,23 @@ export interface Tuning {
   launchHitboxInset: number;
   /** How far a rock's hitbox sits inside its 16×16 sprite on every side, in px. */
   rockHitboxInset: number;
-  /** Shortest clear water between one row's rock and the next, in px. */
+  /** Shortest clear water between one filler row's rock and the next, in px. */
   rockGapMin: number;
-  /** Longest clear water between one row's rock and the next, in px. */
+  /** Longest clear water between one filler row's rock and the next, in px. */
   rockGapMax: number;
   /** Seconds the warm-up takes to bring the scroll from 0 up to scroll speed. */
   warmupDuration: number;
-  /** Distance, in metres, before the first rock may spawn. */
-  warmupRockFreeDistance: number;
+  /** Length of the opener's breather, in metres: obstacle-free river from the spawn line (a rock's height above the view's top edge) at the start. */
+  breatherLength: number;
+  /** A filler stretch adds rows until another would take it past this many metres. */
+  fillerLength: number;
+  /** Clear water beyond the launch's width that a filler stretch's way through keeps, in px. */
+  wayThroughMargin: number;
   /** Hitstop: seconds the whole run freezes on a hit. */
   hitstopDuration: number;
-  /** Grace period: seconds after a hit's hitstop when no rock can hit the launch. */
+  /** Grace period: seconds after a hit's hitstop when no obstacle can hit the launch. */
   graceDuration: number;
-  /** Knockback: the launch's own speed straight after a hit, away from the rock, in px/s. */
+  /** Knockback: the launch's own speed straight after a hit, away from the obstacle, in px/s. */
   knockbackSpeed: number;
   /** Sinking beat: seconds from the third hit to the incident report; the scroll slows to a stop over it. */
   sinkingBeatDuration: number;
@@ -86,7 +102,9 @@ export const DEFAULT_TUNING: Readonly<Tuning> = {
   rockGapMin: 40,
   rockGapMax: 110,
   warmupDuration: 1.5,
-  warmupRockFreeDistance: 30,
+  breatherLength: 30,
+  fillerLength: 50,
+  wayThroughMargin: 16,
   hitstopDuration: 0.06,
   graceDuration: 1,
   knockbackSpeed: 95,
@@ -128,8 +146,15 @@ export interface Launch {
   readonly vy: number;
 }
 
-/** A rock on the river: its centre and sprite size, in native px, `y` up from the view's bottom edge. */
-export interface Rock {
+/** Hazard or nuisance (GLOSSARY.md): whether touching it costs hull. */
+export type ObstacleKind = 'hazard' | 'nuisance';
+
+/** An obstacle on the river: its centre and sprite size, in native px, `y` up from the view's bottom edge. */
+export interface Obstacle {
+  /** Which obstacle this is; for a hazard, it picks the Cause. */
+  readonly type: ObstacleType;
+  /** Whether touching it costs hull. */
+  readonly kind: ObstacleKind;
   readonly x: number;
   readonly y: number;
   readonly width: number;
@@ -138,14 +163,14 @@ export interface Rock {
   readonly spent: boolean;
 }
 
-/** What kind of hazard something was; picks its Cause on the incident report. */
-export type HazardType = 'rock';
+/** What kind of hazard something was; picks its Cause on the incident report. Every obstacle yet is a hazard. */
+export type HazardType = ObstacleType;
 
 /** Something that happened during a step. */
 export type RunEvent =
   /** A hazard's hitbox touched the launch's: one hull gone. `at` is the middle of the overlap. */
   | { readonly type: 'hit'; readonly at: Point; readonly hull: number }
-  /** Close shave (GLOSSARY.md): sprites overlapped, hitboxes didn't. Once per rock per pass. */
+  /** Close shave (GLOSSARY.md): sprites overlapped, hitboxes didn't. Once per obstacle per pass. */
   | { readonly type: 'closeShave' }
   /** The third hit, straight after its `hit` event: the run is sunk. `hazard` dealt it, so it is the Cause. */
   | { readonly type: 'sunk'; readonly hazard: HazardType }
@@ -166,13 +191,13 @@ export interface Run {
   readonly launch: Launch;
   /** Hull left, from `START_HULL` down to 0. */
   readonly hull: number;
-  /** Rocks on the river, lowest first once spawned; those fully below the view are gone. */
-  readonly rocks: readonly Rock[];
+  /** Obstacles on the river, lowest first once spawned; those fully below the view are gone. */
+  readonly obstacles: readonly Obstacle[];
   /** What happened during the last step. */
   readonly events: readonly RunEvent[];
   /** Seconds of hitstop left; while above 0 a step does nothing but count it down. */
   readonly hitstopRemaining: number;
-  /** Seconds of grace period left; while above 0 no rock can hit the launch. */
+  /** Seconds of grace period left; while above 0 no obstacle can hit the launch. */
   readonly graceRemaining: number;
   /** Advances the run by one `TICK`, steering with `keys`, or with the `touch` drag instead while there is one. */
   step(keys?: Steer, touch?: Drag): void;
@@ -186,8 +211,8 @@ export interface RunOptions {
   /** Height of the view in native px; sets the top of the Reach. */
   viewHeight?: number;
   tuning?: Partial<Tuning>;
-  /** Lays out the rocks; a spawner with a fresh random seed if left out. */
-  spawner?: RockSpawner;
+  /** Lays out the river; a planner with a fresh random seed if left out. */
+  planner?: Planner;
 }
 
 /** A box by its edges, `bottom` and `top` up from the view's bottom edge. */
@@ -217,10 +242,10 @@ const overlap = (a: Box, b: Box): Box | undefined => {
   return box.left < box.right && box.bottom < box.top ? box : undefined;
 };
 
-/** A rock as the run keeps it: the rock it shows, plus what only the run needs. */
-interface RiverRock {
-  rock: { -readonly [K in keyof Rock]: Rock[K] };
-  /** Where the rock sits on the river: the scroll at which its centre is on the view's bottom edge. */
+/** An obstacle as the run keeps it: the obstacle it shows, plus what only the run needs. */
+interface RiverObstacle {
+  obstacle: { -readonly [K in keyof Obstacle]: Obstacle[K] };
+  /** Where the obstacle sits on the river: the scroll at which its centre is on the view's bottom edge. */
   riverY: number;
   /** Whether the sprites overlap in a pass that hasn't hit yet; ending it so is a close shave. */
   shaving: boolean;
@@ -228,8 +253,8 @@ interface RiverRock {
   graced: boolean;
 }
 
-/** The box around a rock's sprite, or its hitbox with the inset. */
-const rockBox = ({ x, y, width, height }: Rock, inset = 0): Box =>
+/** The box around an obstacle's sprite, or its hitbox with the inset. */
+const obstacleBox = ({ x, y, width, height }: Obstacle, inset = 0): Box =>
   boxAround(x, y, width, height, inset);
 
 /**
@@ -269,7 +294,7 @@ const countDown = (seconds: number) => (seconds - TICK > 1e-9 ? seconds - TICK :
 export const createRun = ({
   viewHeight = MIN_VIEW_HEIGHT,
   tuning = {},
-  spawner = createRockSpawner(randomSeed()),
+  planner = createPlanner(randomSeed()),
 }: RunOptions = {}): Run => {
   let feel: Tuning = { ...DEFAULT_TUNING, ...tuning };
   // The Reach, as limits on the launch's centre.
@@ -282,7 +307,7 @@ export const createRun = ({
   let scroll = 0;
   /** Seconds stepped since the start, for the warm-up. */
   let elapsed = 0;
-  /** Rocks spawn this far up from the view's bottom edge: a rock's height above its top edge, out of sight. */
+  /** Obstacles spawn this far up from the view's bottom edge: a rock's height above its top edge, out of sight. */
   const spawnLineFor = (height: number) => height + ROCK_SIZE;
   let spawnLine = spawnLineFor(viewHeight);
   let hull = START_HULL;
@@ -296,11 +321,13 @@ export const createRun = ({
   let sinkElapsed = 0;
   /** Seconds until the launch can bump a bank again. */
   let bumpCooldown = 0;
-  const river: RiverRock[] = [];
-  /** The rocks as the run shows them, in `river`'s order. */
-  let rocks: Rock[] = [];
-  /** River position of the next row's rock, once the rock-free warm-up is over. */
-  let nextRow: number | undefined;
+  const river: RiverObstacle[] = [];
+  /** The obstacles as the run shows them, in `river`'s order. */
+  let obstacles: Obstacle[] = [];
+  /** River position of the next stretch's bottom edge; the first starts at the spawn line. */
+  let nextStretch = spawnLine;
+  /** Planned obstacles not yet at the spawn line, lowest first. */
+  let planned: { placement: Placement; riverY: number }[] = [];
   const launch = { x: VIEW_WIDTH / 2, y: Math.round(viewHeight * START_HEIGHT), vx: 0, vy: 0 };
   /** Steers in proportion to how far the launch is from the drag's target, full at `fullSteerDistance`. */
   const steerToward = ({ launch: start, from, to }: Drag): Steer => {
@@ -310,57 +337,62 @@ export const createRun = ({
       y: clampUnit((start.y + (to.y - from.y) * dragGain - launch.y) / fullSteerDistance),
     };
   };
-  /** Adds every row whose rock has reached the spawn line. */
-  const spawnRocks = () => {
-    if (nextRow === undefined) {
-      if (scroll / PX_PER_METRE < feel.warmupRockFreeDistance) return;
-      nextRow = scroll + spawnLine;
+  /** Plans stretches until the river reaches the spawn line, then adds every planned obstacle that has reached it. */
+  const spawnObstacles = () => {
+    while (nextStretch - scroll <= spawnLine) {
+      const { length, placements } = planner.next(feel);
+      for (const placement of placements) {
+        planned.push({ placement, riverY: nextStretch + placement.y });
+      }
+      nextStretch += length;
     }
-    const { rockHitboxInset, rockGapMin, rockGapMax } = feel;
-    // Keeps the hitbox, not the whole sprite, on the water.
-    const halfHitbox = ROCK_SIZE / 2 - rockHitboxInset;
-    while (nextRow - scroll <= spawnLine) {
-      const row = spawner.next({
-        minX: BANK_WIDTH + halfHitbox,
-        maxX: VIEW_WIDTH - BANK_WIDTH - halfHitbox,
-        minGap: Math.max(0, rockGapMin),
-        maxGap: Math.max(0, rockGapMin, rockGapMax),
-      });
+    let due = 0;
+    while (due < planned.length && planned[due]!.riverY - scroll <= spawnLine) due++;
+    for (const { placement, riverY } of planned.splice(0, due)) {
+      const { kind, size } = OBSTACLE_TYPES[placement.type];
       river.push({
-        rock: { x: row.x, y: nextRow - scroll, width: ROCK_SIZE, height: ROCK_SIZE, spent: false },
-        riverY: nextRow,
+        obstacle: {
+          type: placement.type,
+          kind,
+          x: placement.x,
+          y: riverY - scroll,
+          width: size,
+          height: size,
+          spent: false,
+        },
+        riverY,
         shaving: false,
         graced: false,
       });
-      nextRow += ROCK_SIZE + row.gap;
     }
   };
 
-  /** Moves the rocks with the river and drops those fully below the view. */
-  const moveRocks = () => {
-    for (const entry of river) entry.rock.y = entry.riverY - scroll;
-    // Rows spawn bottom to top, so the rocks fully below the view are always the first ones.
-    const kept = river.findIndex(({ rock }) => rock.y + rock.height / 2 >= 0);
+  /** Moves the obstacles with the river and drops those fully below the view. */
+  const moveObstacles = () => {
+    for (const entry of river) entry.obstacle.y = entry.riverY - scroll;
+    // Obstacles spawn bottom to top, so those fully below the view are always the first ones.
+    const kept = river.findIndex(({ obstacle }) => obstacle.y + obstacle.height / 2 >= 0);
     river.splice(0, kept === -1 ? river.length : kept);
-    rocks = river.map(({ rock }) => rock);
+    obstacles = river.map(({ obstacle }) => obstacle);
   };
 
-  /** Checks each live rock against the launch: a hit, a touch in grace, or a close shave. */
-  const checkRocks = () => {
+  /** Checks each live obstacle against the launch: a hit, a touch in grace, or a close shave. */
+  const checkObstacles = () => {
     const launchBox = (inset = 0) =>
       boxAround(launch.x, launch.y, LAUNCH_WIDTH, LAUNCH_HEIGHT, inset);
     const sprite = launchBox();
     const hitbox = launchBox(feel.launchHitboxInset);
     for (const entry of river) {
-      const { rock } = entry;
-      // Spent rocks are scenery: no hit, no close shave, nothing in the way.
-      if (rock.spent) continue;
-      const contact = overlap(hitbox, rockBox(rock, feel.rockHitboxInset));
+      const { obstacle } = entry;
+      // Spent obstacles are scenery: no hit, no close shave, nothing in the way.
+      if (obstacle.spent) continue;
+      // shortcut: every obstacle is a rock, so all take the rock's inset; give each type its own when the next lands.
+      const contact = overlap(hitbox, obstacleBox(obstacle, feel.rockHitboxInset));
       if (contact && grace > 0) {
-        // Grace: the rock stays live, and hits if it's still there when grace ends.
+        // Grace: the obstacle stays live, and hits if it's still there when grace ends.
         entry.graced = true;
       } else if (contact) {
-        rock.spent = true;
+        obstacle.spent = true;
         hitstop = feel.hitstopDuration;
         hull = Math.max(0, hull - 1);
         const at = { x: (contact.left + contact.right) / 2, y: (contact.bottom + contact.top) / 2 };
@@ -370,17 +402,17 @@ export const createRun = ({
           finalDistance = scroll / PX_PER_METRE;
           launch.vx = 0;
           launch.vy = 0;
-          events.push({ type: 'sunk', hazard: 'rock' });
+          events.push({ type: 'sunk', hazard: obstacle.type });
           return;
         }
         grace = feel.graceDuration;
-        // Knockback: away from the rock's centre, straight down if the centres meet.
-        const dx = launch.x - rock.x;
-        const dy = launch.y - rock.y;
+        // Knockback: away from the obstacle's centre, straight down if the centres meet.
+        const dx = launch.x - obstacle.x;
+        const dy = launch.y - obstacle.y;
         const length = Math.hypot(dx, dy);
         launch.vx = length > 0 ? (dx / length) * feel.knockbackSpeed : 0;
         launch.vy = length > 0 ? (dy / length) * feel.knockbackSpeed : -feel.knockbackSpeed;
-      } else if (overlap(sprite, rockBox(rock))) {
+      } else if (overlap(sprite, obstacleBox(obstacle))) {
         entry.shaving = true;
       } else {
         // A pass that ends without a hit, and without a touch in grace, was a close shave; the next pass can be one again.
@@ -393,7 +425,7 @@ export const createRun = ({
 
   /**
    * A step of the sinking beat: the scroll slows evenly to a stop over the beat
-   * and the rocks ride it; the launch, steering and hits are all done with.
+   * and the obstacles ride it; the launch, steering and hits are all done with.
    */
   const sinkStep = () => {
     const warmup = feel.warmupDuration > 0 ? Math.min(1, elapsed / feel.warmupDuration) : 1;
@@ -402,8 +434,8 @@ export const createRun = ({
     const beat = feel.sinkingBeatDuration;
     const slowing = beat > 0 ? Math.max(0, 1 - sinkElapsed / beat) : 0;
     scroll += sinkSpeed * slowing * TICK;
-    spawnRocks();
-    moveRocks();
+    spawnObstacles();
+    moveObstacles();
   };
 
   return {
@@ -420,8 +452,8 @@ export const createRun = ({
     get hull() {
       return hull;
     },
-    get rocks() {
-      return rocks;
+    get obstacles() {
+      return obstacles;
     },
     get events() {
       return events;
@@ -448,7 +480,7 @@ export const createRun = ({
       // Touch wins over keys.
       const steer = touch ? steerToward(touch) : keys;
       elapsed += TICK;
-      // The warm-up (standing in for the breather) brings the river up to speed from a standstill.
+      // The warm-up brings the river up to speed from a standstill, during the opener's breather.
       const warmup = feel.warmupDuration > 0 ? Math.min(1, elapsed / feel.warmupDuration) : 1;
       scroll += scrollSpeed * warmup * TICK;
       // Diagonals steer no harder than straight.
@@ -471,14 +503,15 @@ export const createRun = ({
         bumpCooldown = BUMP_COOLDOWN;
       }
       [launch.y, launch.vy] = softWalls(launch.y, launch.vy, bottom, top, bankBounce);
-      spawnRocks();
-      moveRocks();
-      checkRocks();
+      spawnObstacles();
+      moveObstacles();
+      checkObstacles();
     },
     setViewHeight(height) {
       spawnLine = spawnLineFor(height);
-      // Rows the taller view would have spawned already go to the new spawn line, so none appears inside the view.
-      if (nextRow !== undefined) nextRow = Math.max(nextRow, scroll + spawnLine);
+      // Obstacles a taller view would already show are dropped, and the next stretch starts at the new spawn line, so nothing pops in.
+      planned = planned.filter(({ riverY }) => riverY - scroll >= spawnLine);
+      nextStretch = Math.max(nextStretch, scroll + spawnLine);
       top = topFor(height);
       launch.y = Math.min(launch.y, top);
     },

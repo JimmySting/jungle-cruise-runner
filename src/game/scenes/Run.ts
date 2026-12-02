@@ -156,8 +156,8 @@ export class Run extends Scene {
   /** Seconds of real time not yet stepped. */
   private pending = 0;
   private river!: GameObjects.Graphics;
-  /** Rocks and the HUD's hull pips, both grey-box rects drawn each frame. */
-  private rocks!: GameObjects.Graphics;
+  /** Obstacles and the HUD's hull pips, both grey-box rects drawn each frame. */
+  private obstacles!: GameObjects.Graphics;
   private hud!: GameObjects.Graphics;
   private launch!: GameObjects.Image;
   /** Grey-box damage state drawn over the launch: the patch, then dents. */
@@ -226,7 +226,7 @@ export class Run extends Scene {
         .destroy();
     }
     this.river = this.add.graphics();
-    this.rocks = this.add.graphics();
+    this.obstacles = this.add.graphics();
     const stack = (tint: number, frequency: number, scale: number, lifespan: number) =>
       this.add.particles(0, 0, PIXEL, {
         emitting: false,
@@ -436,7 +436,7 @@ export class Run extends Scene {
     this.movePoppedPips(Math.min(delta / 1000, MAX_FRAME_S));
     this.shake();
     this.drawRiver();
-    this.drawRocks();
+    this.drawObstacles();
     this.placeLaunch();
     this.showDistance();
     this.drawHull();
@@ -694,11 +694,11 @@ export class Run extends Scene {
     this.game.canvas.parentElement?.setAttribute('data-distance', String(metres));
   }
 
-  /** Grey-box rocks at whole native pixels; spent ones darker, with a crack across. */
-  private drawRocks(): void {
+  /** Grey-box obstacles at whole native pixels; every one yet is a rock: spent ones darker, with a crack across. */
+  private drawObstacles(): void {
     const { viewHeight } = this.view;
-    const g = this.rocks.clear();
-    for (const { x, y, width, height, spent } of this.run.rocks) {
+    const g = this.obstacles.clear();
+    for (const { x, y, width, height, spent } of this.run.obstacles) {
       const left = Math.round(x - width / 2);
       const top = viewHeight - Math.round(y + height / 2);
       g.fillStyle(spent ? PALETTE.spentRock : PALETTE.rock);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RANKS, REMARK } from './copy';
-import type { RockSpawner } from './rocks';
+import { rowsAt } from './stub-planners';
 import type { Steer, Tuning } from './run';
 import { createMemoryStorage, STORAGE_KEYS } from './storage';
 import {
@@ -16,11 +16,10 @@ const NONE: Steer = { x: 0, y: 0 };
 const UP: Steer = { x: 0, y: 1 };
 
 /** A rock straight at the launch's start column every 4 px, with no grace: three quick hits. */
-const ROCKS_AHEAD = (): RockSpawner => ({ next: () => ({ x: 90, gap: 4 }) });
+const ROCKS_AHEAD = () => rowsAt(90, 4);
 
 const QUICK: Partial<Tuning> = {
   warmupDuration: 0,
-  warmupRockFreeDistance: 0,
   hitstopDuration: 0,
   graceDuration: 0,
   sinkingBeatDuration: 1,
@@ -32,7 +31,7 @@ const createQuickSession = (options: SessionOptions = {}): Session => {
   const session = createSession({
     viewHeight: 320,
     tuning: QUICK,
-    spawner: ROCKS_AHEAD,
+    planner: ROCKS_AHEAD,
     ...options,
   });
   session.press('world');
@@ -83,7 +82,7 @@ const flips = (session: Session, which: 'music' | 'sfx'): boolean => {
 
 describe('title', () => {
   it('opens on the title with a fresh run at its start position', () => {
-    const session = createSession({ viewHeight: 320, tuning: QUICK, spawner: ROCKS_AHEAD });
+    const session = createSession({ viewHeight: 320, tuning: QUICK, planner: ROCKS_AHEAD });
     expect(session.phase).toBe('title');
     expect(session.run.hull).toBe(3);
     expect(session.run.distance).toBe(0);
@@ -91,7 +90,7 @@ describe('title', () => {
   });
 
   it('ignores steering and does not scroll', () => {
-    const session = createSession({ viewHeight: 320, tuning: QUICK, spawner: ROCKS_AHEAD });
+    const session = createSession({ viewHeight: 320, tuning: QUICK, planner: ROCKS_AHEAD });
     tick(session, 60, UP);
     session.step(NONE, { launch: { x: 90, y: 80 }, from: { x: 0, y: 0 }, to: { x: 50, y: 50 } });
     expect(session.phase).toBe('title');
@@ -102,7 +101,7 @@ describe('title', () => {
   it.each(['touch', 'key'] as const)(
     'starts the run in place on a %s gesture and records how it started',
     (gesture) => {
-      const session = createSession({ viewHeight: 320, tuning: QUICK, spawner: ROCKS_AHEAD });
+      const session = createSession({ viewHeight: 320, tuning: QUICK, planner: ROCKS_AHEAD });
       const run = session.run;
       expect(session.startedWith).toBeUndefined();
       expect(startBy(session, gesture)).toBe(true);
@@ -291,7 +290,7 @@ describe('hold', () => {
   });
 
   it('is entered only from running: not on the title, the sinking beat or the report', () => {
-    const session = createSession({ viewHeight: 320, tuning: QUICK, spawner: ROCKS_AHEAD });
+    const session = createSession({ viewHeight: 320, tuning: QUICK, planner: ROCKS_AHEAD });
     expect(session.hold()).toBe(false);
     expect(session.phase).toBe('title');
     session.press('world');
@@ -331,7 +330,7 @@ describe('hold', () => {
   });
 
   it('resumes only while held', () => {
-    const session = createSession({ viewHeight: 320, tuning: QUICK, spawner: ROCKS_AHEAD });
+    const session = createSession({ viewHeight: 320, tuning: QUICK, planner: ROCKS_AHEAD });
     session.key(KEY);
     expect(session.key(KEY)).toBe(false);
     expect(session.phase).toBe('running');
@@ -361,7 +360,7 @@ describe('landscape', () => {
   });
 
   it('freezes nothing on the title, the sinking beat or the report', () => {
-    const session = createSession({ viewHeight: 320, tuning: QUICK, spawner: ROCKS_AHEAD });
+    const session = createSession({ viewHeight: 320, tuning: QUICK, planner: ROCKS_AHEAD });
     session.setLandscape(true);
     expect(session.phase).toBe('title');
     session.setLandscape(false);
@@ -375,7 +374,7 @@ describe('landscape', () => {
   });
 
   it('starts no run in landscape, from the title or on Again', () => {
-    const session = createSession({ viewHeight: 320, tuning: QUICK, spawner: ROCKS_AHEAD });
+    const session = createSession({ viewHeight: 320, tuning: QUICK, planner: ROCKS_AHEAD });
     session.setLandscape(true);
     expect(session.press('world')).toBe(false);
     expect(session.phase).toBe('title');
@@ -415,7 +414,7 @@ describe('phase events', () => {
   };
 
   it('emits one phase event per successful command', () => {
-    const session = createSession({ viewHeight: 320, tuning: QUICK, spawner: ROCKS_AHEAD });
+    const session = createSession({ viewHeight: 320, tuning: QUICK, planner: ROCKS_AHEAD });
     expect(phases(session)).toEqual([]);
     session.key(KEY);
     expect(phases(session)).toEqual(['title>running']);
@@ -489,7 +488,7 @@ describe('phase events', () => {
     held.hold();
     expect(phases(held)).toEqual(['title>running', 'running>held', 'held>running', 'running>held']);
 
-    const mixed = createSession({ viewHeight: 320, tuning: QUICK, spawner: ROCKS_AHEAD });
+    const mixed = createSession({ viewHeight: 320, tuning: QUICK, planner: ROCKS_AHEAD });
     /** Steps until the hull is down to `hull`. */
     const hitTo = (hull: number) => {
       for (let i = 0; i < 3600 && mixed.run.hull > hull; i++) mixed.step();
@@ -672,7 +671,7 @@ describe('rank', () => {
 
 describe('pinned seed', () => {
   // The smoke test (e2e/boot.spec.ts) loads `?seed=25` and waits for the report.
-  // If a tuning or spawner change breaks this, it fails here first.
+  // If a tuning or planner change breaks this, it fails here first.
   const PINNED_SEED = 25;
 
   it.each([320, 360, 400])(
@@ -688,7 +687,7 @@ describe('pinned seed', () => {
 
 describe('Music and SFX toggles and mute', () => {
   const onTitle = (options: SessionOptions = {}) =>
-    createSession({ viewHeight: 320, tuning: QUICK, spawner: ROCKS_AHEAD, ...options });
+    createSession({ viewHeight: 320, tuning: QUICK, planner: ROCKS_AHEAD, ...options });
 
   it('starts with both toggles on and unmuted', () => {
     const session = onTitle();
@@ -782,10 +781,10 @@ describe('Music and SFX toggles and mute', () => {
 });
 
 describe('first-run hint', () => {
-  /** No rock for a long way: the run lasts. */
-  const CLEAR = (): RockSpawner => ({ next: () => ({ x: 90, gap: 1e9 }) });
+  /** One rock straight at the launch's start column, then none for a long way: the run lasts. */
+  const CLEAR = () => rowsAt(90, 1e9);
   const fresh = (options: SessionOptions = {}) =>
-    createSession({ viewHeight: 320, tuning: QUICK, spawner: CLEAR, ...options });
+    createSession({ viewHeight: 320, tuning: QUICK, planner: CLEAR, ...options });
 
   it.each([
     ['touch', 'DRAG TO STEER'],
@@ -820,7 +819,7 @@ describe('first-run hint', () => {
 
   it('never shows again once seen: not on Again, nor in a later session', () => {
     const storage = createMemoryStorage();
-    const session = createQuickSession({ storage, tuning: QUICK, spawner: CLEAR });
+    const session = createQuickSession({ storage, tuning: QUICK, planner: CLEAR });
     tick(session, HINT_TICKS);
     expect(session.hint).toBeUndefined();
     const later = createQuickSession({ storage });
@@ -870,7 +869,7 @@ describe('first-run hint', () => {
 });
 
 describe('input', () => {
-  const onTitle = () => createSession({ viewHeight: 320, tuning: QUICK, spawner: ROCKS_AHEAD });
+  const onTitle = () => createSession({ viewHeight: 320, tuning: QUICK, planner: ROCKS_AHEAD });
   /** A quick session on the report, `lockout` true to stay inside the input lockout. */
   const onReport = (lockout = false): Session => {
     const session = createQuickSession();

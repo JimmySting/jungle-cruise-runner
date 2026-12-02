@@ -88,7 +88,7 @@ test('plays through one AudioContext of its own, with Phaser audio off', async (
 test('Esc on the incident report goes to the title, which waits for the next key press', async ({
   page,
 }) => {
-  // Seed 25 sinks a hands-off run in about 13 s (the pinned-seed test in src/core/session.test.ts).
+  // Seed 25 sinks a hands-off run in under 20 s (the pinned-seed test in src/core/session.test.ts).
   await page.goto('./?seed=25');
   const container = page.locator('#game-container');
   await expect(container).toHaveAttribute('data-phase', 'title');
@@ -190,7 +190,7 @@ for (const [name, attribute, other] of [
 test('M mutes on the title without starting the run, and mutes and unmutes mid-run and on the report', async ({
   page,
 }) => {
-  // Seed 25 sinks a hands-off run in about 13 s (the pinned-seed test in src/core/session.test.ts).
+  // Seed 25 sinks a hands-off run in under 20 s (the pinned-seed test in src/core/session.test.ts).
   await page.goto('./?seed=25');
   const container = page.locator('#game-container');
   await expect(container).toHaveAttribute('data-phase', 'title');
@@ -282,7 +282,7 @@ test.describe('on a touch screen', () => {
   test('a tap on the title starts a run, which plays to the incident report, then a tap on Again starts a new run', async ({
     page,
   }) => {
-    // Seed 25 sinks a hands-off run in about 13 s (the pinned-seed test in src/core/session.test.ts).
+    // Seed 25 sinks a hands-off run in under 20 s (the pinned-seed test in src/core/session.test.ts).
     await page.goto('./?seed=25');
     const container = page.locator('#game-container');
     await expect(container).toHaveAttribute('data-phase', 'title');
