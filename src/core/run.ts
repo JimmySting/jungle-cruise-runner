@@ -174,6 +174,12 @@ export interface Tuning {
    */
   hippoTellDistance: number;
   /**
+   * Width of the strip of river a hippo watches, in px, centred on it: the
+   * launch lines up with it when its hitbox overlaps the strip. 360 or more
+   * covers the whole river from any spot.
+   */
+  hippoLineUpWidth: number;
+  /**
    * Shortest clear water between one filler row's obstacle and the next, in px,
    * however dense the curve gets; so density tops out near 800 ÷ (`ROW_HEIGHT` + this) per 100 m.
    */
@@ -232,6 +238,7 @@ export const DEFAULT_TUNING: Readonly<Tuning> = {
   logHitboxInset: 8,
   hippoHitboxInset: 4,
   hippoTellDistance: 72,
+  hippoLineUpWidth: 48,
   rowGapMin: 40,
   warmupDuration: 1.5,
   breatherLength: 30,
@@ -543,8 +550,9 @@ export const createRun = ({
       const inset = feel[OBSTACLE_TYPES[obstacle.type].hitboxInset];
       if (obstacle.submerged) {
         // Surfaces only once its bubbles are all in view, so they always show first, and only with the launch a tell distance below or more, so it never rises on top of it; nothing to hit until then.
-        const box = obstacleBox(obstacle, inset);
-        const linedUp = box.left < hitbox.right && hitbox.left < box.right;
+        const halfStrip = Math.max(0, feel.hippoLineUpWidth) / 2;
+        const linedUp =
+          obstacle.x - halfStrip < hitbox.right && hitbox.left < obstacle.x + halfStrip;
         const { top, bottom } = obstacleBox(obstacle);
         const inView = top <= viewTop;
         if (inView && linedUp && bottom - sprite.top >= feel.hippoTellDistance) {

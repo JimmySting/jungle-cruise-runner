@@ -53,6 +53,7 @@ const SLIDERS: readonly Slider[] = [
   { key: 'logHitboxInset', label: 'Log hitbox inset (px)', min: 0, max: 12, step: 0.5 },
   { key: 'hippoHitboxInset', label: 'Hippo hitbox inset (px)', min: 0, max: 8, step: 0.5 },
   { key: 'hippoTellDistance', label: 'Hippo tell distance (px)', min: 0, max: 200, step: 2 },
+  { key: 'hippoLineUpWidth', label: 'Hippo line-up width (px)', min: 0, max: 360, step: 4 },
   { key: 'rowGapMin', label: 'Row gap min (px)', min: 0, max: 300, step: 2 },
   { key: 'warmupDuration', label: 'Warm-up duration (s)', min: 0, max: 6, step: 0.1 },
   { key: 'breatherLength', label: 'Opener breather (m)', min: 0, max: 200, step: 1 },

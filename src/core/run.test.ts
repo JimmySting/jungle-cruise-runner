@@ -552,6 +552,13 @@ describe('hippos', () => {
     expect(run.hull).toBe(3);
   });
 
+  it('lines up with a launch off to one side, within its line-up width', () => {
+    // A 120 px strip centred on the hippo reaches the launch mid-river, 50 px off.
+    const run = oneHippo(BY_LEFT_BANK, { hippoLineUpWidth: 120 });
+    while (run.obstacles[0]!.y + HIPPO_HEIGHT / 2 > 320) run.step();
+    expect(run.obstacles[0]!.submerged).toBe(false);
+  });
+
   it('stays down, and never hits, when the launch lines up closer than a tell distance', () => {
     // Slow, so the launch reaches the hippo's spot before it passes.
     const run = oneHippo(BY_LEFT_BANK, steady(40));
