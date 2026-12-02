@@ -181,9 +181,9 @@ export class Run extends Scene {
   private spriteLayer!: GameObjects.Layer;
   private sprites: GameObjects.Image[] = [];
   /** The drifting obstacles' sprites (logs, the duck), above the rocks, snags and hippos and below the launch. */
-  private drifterLayer!: GameObjects.Layer;
+  private driftingLayer!: GameObjects.Layer;
   /** One sprite per drifting obstacle on the river, with the extra turn its hit reaction has spun it, in radians. */
-  private drifters = new Map<Obstacle, { image: GameObjects.Image; propeller: number }>();
+  private drifting = new Map<Obstacle, { image: GameObjects.Image; propeller: number }>();
   private hud!: GameObjects.Graphics;
   private launch!: GameObjects.Image;
   /** Grey-box damage state drawn over the launch: the patch, then dents. */
@@ -255,8 +255,8 @@ export class Run extends Scene {
     this.obstacles = this.add.graphics();
     this.spriteLayer = this.add.layer();
     this.sprites = [];
-    this.drifterLayer = this.add.layer();
-    this.drifters = new Map();
+    this.driftingLayer = this.add.layer();
+    this.drifting = new Map();
     const stack = (tint: number, frequency: number, scale: number, lifespan: number) =>
       this.add.particles(0, 0, PIXEL, {
         emitting: false,
@@ -467,7 +467,7 @@ export class Run extends Scene {
     this.shake();
     this.drawRiver();
     this.drawObstacles();
-    this.drawDrifters(Math.min(delta / 1000, MAX_FRAME_S));
+    this.drawDrifting(Math.min(delta / 1000, MAX_FRAME_S));
     this.placeLaunch();
     this.showDistance();
     this.drawHull();
@@ -729,7 +729,7 @@ export class Run extends Scene {
    * Obstacles at whole native pixels. Rocks are grey-box rects, spent ones
    * darker with a crack across; snags are sprites, spent ones darker with
    * their tip snapped off; hippos are sprites, bubbles while submerged and
-   * sunk back to the eyes once spent. Drifting types are `drawDrifters`'.
+   * sunk back to the eyes once spent. Drifting types are `drawDrifting`'.
    */
   private drawObstacles(): void {
     const { viewHeight } = this.view;
@@ -794,7 +794,7 @@ export class Run extends Scene {
    * deflated. Both purely visual. `seconds` is the frame's real time, so the
    * spin carries on through the sinking beat and hitstop alike.
    */
-  private drawDrifters(seconds: number): void {
+  private drawDrifting(seconds: number): void {
     const { viewHeight } = this.view;
     const onRiver = new Set<Obstacle>();
     for (const obstacle of this.run.obstacles) {
@@ -802,23 +802,23 @@ export class Run extends Scene {
       if (!OBSTACLE_TYPES[type].drift) continue;
       onRiver.add(obstacle);
       const frame = type === 'duck' ? (spent ? DUCK_SPENT_FRAME : DUCK_FRAME) : LOG_FRAME;
-      let drifter = this.drifters.get(obstacle);
-      if (!drifter) {
-        drifter = { image: this.add.image(0, 0, ATLAS, frame), propeller: 0 };
-        this.drifterLayer.add(drifter.image);
-        this.drifters.set(obstacle, drifter);
+      let sprite = this.drifting.get(obstacle);
+      if (!sprite) {
+        sprite = { image: this.add.image(0, 0, ATLAS, frame), propeller: 0 };
+        this.driftingLayer.add(sprite.image);
+        this.drifting.set(obstacle, sprite);
       }
-      if (spent && type === 'log') drifter.propeller += LOG_PROPELLER_SPIN * seconds;
-      drifter.image
+      if (spent && type === 'log') sprite.propeller += LOG_PROPELLER_SPIN * seconds;
+      sprite.image
         .setFrame(frame)
         .setPosition(Math.round(obstacle.x), viewHeight - Math.round(obstacle.y))
-        .setRotation(obstacle.angle + drifter.propeller);
+        .setRotation(obstacle.angle + sprite.propeller);
     }
-    // Drifters gone below the view, or from a run that ended.
-    for (const [obstacle, { image }] of this.drifters) {
+    // Drifting obstacles gone below the view, or from a run that ended.
+    for (const [obstacle, { image }] of this.drifting) {
       if (onRiver.has(obstacle)) continue;
       image.destroy();
-      this.drifters.delete(obstacle);
+      this.drifting.delete(obstacle);
     }
   }
 

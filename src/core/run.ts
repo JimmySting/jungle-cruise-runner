@@ -249,7 +249,7 @@ export const DEFAULT_TUNING: Readonly<Tuning> = {
   logSpin: 1,
   hippoUnlock: 1500,
   hippoWeight: 0.5,
-  duckUnlock: 800,
+  duckUnlock: 1200,
   duckWeight: 0.1,
   duckDrift: 30,
   duckSlide: 8,

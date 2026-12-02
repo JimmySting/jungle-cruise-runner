@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createPlanner, snagX, type Stretch } from './planner';
+import { createPlanner, type ObstacleType, snagX, type Stretch } from './planner';
 import {
   BANK_WIDTH,
   DEFAULT_TUNING,
@@ -52,10 +52,10 @@ const widestWayThrough = ({ placements }: Stretch): number => {
 };
 
 /** Weights that keep the drifting types, logs and the duck, off the river. */
-const NO_DRIFTERS = { logWeight: 0, duckWeight: 0 };
+const NO_DRIFTING = { logWeight: 0, duckWeight: 0 };
 
 /** Default tuning with no drifting types. */
-const NO_LOGS: Tuning = { ...DEFAULT_TUNING, ...NO_DRIFTERS };
+const STATIC_ONLY: Tuning = { ...DEFAULT_TUNING, ...NO_DRIFTING };
 
 /** A steady 100 px/s river with logs as common as rocks from the start, drifting 40 px/s and sliding up to 12 px/s; no ducks. */
 const LOGS: Tuning = {
@@ -66,10 +66,10 @@ const LOGS: Tuning = {
   densityRamp: 0,
   mixRamp: 0,
   logUnlock: 0,
-  logWeight: 1,
   logDrift: 40,
   logSlide: 12,
-  duckWeight: 0,
+  ...NO_DRIFTING,
+  logWeight: 1,
 };
 
 describe('planner', () => {
@@ -99,7 +99,7 @@ describe('planner', () => {
   it('follows the breather with filler, each leaving a way through wider than the launch', () => {
     const wayThrough = LAUNCH_WIDTH + DEFAULT_TUNING.wayThroughMargin;
     for (const seed of SEEDS) {
-      const [, ...rest] = river(seed, 30, NO_LOGS);
+      const [, ...rest] = river(seed, 30, STATIC_ONLY);
       for (const stretch of rest) {
         expect(stretch.kind).toBe('filler');
         expect(stretch.placements.length).toBeGreaterThan(0);
@@ -112,7 +112,7 @@ describe('planner', () => {
     const wayThroughMargin = 60;
     const tuning = { ...DEFAULT_TUNING, wayThroughMargin };
     for (const seed of SEEDS) {
-      for (const stretch of river(seed, 30, { ...tuning, ...NO_DRIFTERS })) {
+      for (const stretch of river(seed, 30, { ...tuning, ...NO_DRIFTING })) {
         expect(widestWayThrough(stretch)).toBeGreaterThanOrEqual(LAUNCH_WIDTH + wayThroughMargin);
       }
     }
@@ -120,7 +120,7 @@ describe('planner', () => {
 
   describe('snags', () => {
     /** Snags and rocks at equal weight from the start, and no drifting types. */
-    const mixed: Tuning = { ...DEFAULT_TUNING, snagUnlock: 0, snagWeight: 1, ...NO_DRIFTERS };
+    const mixed: Tuning = { ...DEFAULT_TUNING, snagUnlock: 0, snagWeight: 1, ...NO_DRIFTING };
 
     it('sits every snag on a bank, both banks used', () => {
       const tuning = { ...mixed, rockWeight: 0 };
@@ -332,19 +332,24 @@ describe('planner', () => {
   });
 
   describe('the rubber duck', () => {
-    /** Ducks and logs both unlocked from the start on a steady river, at the default weights. */
+    /** Ducks and logs at their default unlocks and weights, on a steady river whose mix is at full weight once each unlocks. */
     const tuning: Tuning = {
       ...LOGS,
+      logUnlock: DEFAULT_TUNING.logUnlock,
       logWeight: DEFAULT_TUNING.logWeight,
+      duckUnlock: DEFAULT_TUNING.duckUnlock,
       duckWeight: DEFAULT_TUNING.duckWeight,
-      duckUnlock: 0,
     };
-    const placements = SEEDS.flatMap((seed) =>
-      river(seed, 30, tuning).flatMap(({ kind, placements }) =>
-        placements.map(({ type }) => ({ kind, type })),
-      ),
-    );
-    const count = (type: string) =>
+    /** Every placement over many seeds, with its stretch's kind and the distance, in m, the stretch starts at. */
+    const placements = SEEDS.flatMap((seed) => {
+      let distance = 0;
+      return river(seed, 60, tuning).flatMap(({ kind, length, placements }) => {
+        const at = distance;
+        distance += length / PX_PER_METRE;
+        return placements.map(({ type }) => ({ kind, type, at }));
+      });
+    });
+    const count = (type: ObstacleType) =>
       placements.filter((placement) => placement.type === type).length;
 
     it('comes only as a lone moving hazard', () => {
@@ -354,15 +359,19 @@ describe('planner', () => {
     });
 
     it('is rarer than the log at the same distance', () => {
+      // Never out ahead of the log, so wherever ducks come, logs can too, and more often.
+      const ducks = placements.filter(({ type }) => type === 'duck');
+      for (const { at } of ducks) expect(at).toBeGreaterThanOrEqual(DEFAULT_TUNING.logUnlock);
       expect(count('duck')).toBeLessThan(count('log') / 2);
     });
 
     it('never comes before its unlock distance', () => {
-      const late = { ...tuning, duckWeight: 1, duckUnlock: 500 };
+      const unlock = 500;
+      const late = { ...tuning, duckWeight: 1, duckUnlock: unlock };
       for (const seed of SEEDS) {
         let distance = 0;
         const planner = createPlanner(seed);
-        while (distance < 500) {
+        while (distance < unlock) {
           const stretch = planner.next(late, distance);
           expect(stretch.placements.every(({ type }) => type !== 'duck')).toBe(true);
           distance += stretch.length / PX_PER_METRE;
