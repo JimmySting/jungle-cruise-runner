@@ -51,7 +51,9 @@ const CROC_CROSSING_FRAMES = ['croc/2', 'croc/3', 'croc/4', 'croc/5'];
 const CROC_SPENT_FRAME = 'croc/6';
 /** The whirlpool's frames in the atlas: its swirl, turning. */
 const WHIRLPOOL_FRAMES = ['whirlpool/0', 'whirlpool/1'];
-/** How long each frame of an obstacle's loop shows, in ms: 4 fps, as `anim bubbles` in `art/hippo.grid`, `anim waiting` and `anim crossing` in `art/croc.grid` and `anim swirl` in `art/whirlpool.grid`. */
+/** The reeds' frames in the atlas: their tips, swaying. */
+const REEDS_FRAMES = ['reeds/0', 'reeds/1'];
+/** How long each frame of an obstacle's loop shows, in ms: 4 fps, as `anim bubbles` in `art/hippo.grid`, `anim waiting` and `anim crossing` in `art/croc.grid` and `anim swirl` in `art/whirlpool.grid` and `anim sway` in `art/reeds.grid`. */
 const LOOP_FRAME_MS = 250;
 /** Key of the HUD's bitmap font. */
 const FONT = 'galmuri7';
@@ -183,7 +185,7 @@ export class Run extends Scene {
   private river!: GameObjects.Graphics;
   /** Rocks and the HUD's hull pips, both grey-box rects drawn each frame. */
   private obstacles!: GameObjects.Graphics;
-  /** Snag, hippo, crocodile and whirlpool sprites, kept under the launch; one image per such obstacle on the river, reused frame to frame. */
+  /** Snag, hippo, crocodile, whirlpool and reeds sprites, kept under the launch; one image per such obstacle on the river, reused frame to frame. */
   private spriteLayer!: GameObjects.Layer;
   private sprites: GameObjects.Image[] = [];
   /** The drifting obstacles' sprites (logs, the duck), above the rocks, snags, hippos and crocodiles and below the launch. */
@@ -737,7 +739,7 @@ export class Run extends Scene {
    * their tip snapped off; hippos are sprites, bubbles while submerged and
    * sunk back to the eyes once spent; crocodiles are sprites facing the way
    * they cross, eyes and ripple while waiting and dived once spent;
-   * whirlpools are sprites, a turning swirl. Drifting types are `drawDrifting`'.
+   * whirlpools are sprites, a turning swirl; reeds are sprites, swaying. Drifting types are `drawDrifting`'.
    */
   private drawObstacles(): void {
     const { viewHeight } = this.view;
@@ -758,8 +760,9 @@ export class Run extends Scene {
         this.sprite(sprites++, frame, left, top);
         continue;
       }
-      if (type === 'whirlpool') {
-        this.sprite(sprites++, this.loopFrame(WHIRLPOOL_FRAMES), left, top);
+      if (type === 'whirlpool' || type === 'reeds') {
+        const frames = type === 'whirlpool' ? WHIRLPOOL_FRAMES : REEDS_FRAMES;
+        this.sprite(sprites++, this.loopFrame(frames), left, top);
         continue;
       }
       if (type === 'croc') {

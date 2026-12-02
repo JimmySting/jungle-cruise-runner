@@ -251,9 +251,9 @@ describe('planner', () => {
     });
   });
 
-  describe('whirlpools', () => {
-    /** Whirlpools as common as rocks from the start, among every hazard type, on a steady 100 px/s river. */
-    const whirlpools: Tuning = {
+  describe('nuisances', () => {
+    /** Every type as common as every other from the start, so nuisances turn up among every hazard type, on a steady 100 px/s river. */
+    const everyType: Tuning = {
       ...DEFAULT_TUNING,
       startSpeed: 100,
       speedCap: 100,
@@ -275,13 +275,13 @@ describe('planner', () => {
      */
     const sprites = (seed: number) => {
       let start = 0;
-      return river(seed, 40, whirlpools).flatMap(({ length, placements }) => {
+      return river(seed, 40, everyType).flatMap(({ length, placements }) => {
         const boxes = placements.map(({ type, x, y }) => {
           const { kind, width, height, drift } = OBSTACLE_TYPES[type];
           const top = start + y + height / 2;
           const drifts = drift
-            ? (whirlpools[drift.speed] * (MAX_VIEW_HEIGHT + ROW_HEIGHT + height / 2)) /
-              (whirlpools.startSpeed + whirlpools[drift.speed])
+            ? (everyType[drift.speed] * (MAX_VIEW_HEIGHT + ROW_HEIGHT + height / 2)) /
+              (everyType.startSpeed + everyType[drift.speed])
             : 0;
           const bottom = top - height - drifts;
           return { kind, left: x - width / 2, right: x + width / 2, bottom, top };
@@ -301,7 +301,7 @@ describe('planner', () => {
       for (const nuisance of nuisances) {
         for (const hazard of all.filter(({ kind }) => kind === 'hazard')) {
           // Less a hair for float noise: stretches add up their lengths, the planner measures back from each.
-          expect(rowGap(nuisance, hazard)).toBeGreaterThan(whirlpools.nuisanceGap - 1e-6);
+          expect(rowGap(nuisance, hazard)).toBeGreaterThan(everyType.nuisanceGap - 1e-6);
         }
       }
     });
@@ -316,14 +316,17 @@ describe('planner', () => {
       });
     });
 
-    it('never come before their unlock distance', () => {
-      const tuning = { ...whirlpools, whirlpoolUnlock: 500 };
+    it.each([
+      { type: 'whirlpool', unlock: 'whirlpoolUnlock' },
+      { type: 'reeds', unlock: 'reedsUnlock' },
+    ] as const)('never put $type before its unlock distance', ({ type: nuisance, unlock }) => {
+      const tuning = { ...everyType, [unlock]: 500 };
       for (const seed of SEEDS) {
         let distance = 0;
         const planner = createPlanner(seed);
         while (distance < 500) {
           const stretch = planner.next(tuning, distance);
-          expect(stretch.placements.every(({ type }) => type !== 'whirlpool')).toBe(true);
+          expect(stretch.placements.every(({ type }) => type !== nuisance)).toBe(true);
           distance += stretch.length / PX_PER_METRE;
         }
       }
@@ -350,9 +353,9 @@ describe('planner', () => {
       { at: 'the density cap', from: 300, density: 12 },
       { at: 'far past the caps', from: 50_000, density: 12 },
     ])('lays filler at the curve’s density from $at', ({ from, density }) => {
-      // Two stretches each, so the river stays near `from`.
+      // Two stretches each, so the river stays near `from`; no nuisance gap pushing rows apart past the curve's pitch.
       const stretches = SEEDS.flatMap((seed) =>
-        river(seed, 2, { ...curve, breatherLength: 0 }, from),
+        river(seed, 2, { ...curve, breatherLength: 0, nuisanceGap: 0 }, from),
       );
       expect(densityOf(stretches)).toBeGreaterThan(density * 0.95);
       expect(densityOf(stretches)).toBeLessThan(density * 1.05);
