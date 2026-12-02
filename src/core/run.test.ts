@@ -4,6 +4,7 @@ import {
   DEFAULT_TUNING,
   type Drag,
   CROC_HEIGHT,
+  EDDY_HEIGHT,
   HIPPO_HEIGHT,
   HIPPO_WIDTH,
   LAUNCH_HEIGHT,
@@ -1159,12 +1160,12 @@ describe('eddies', () => {
   };
 
   it.each([
-    { half: 'left', x: 84, pushed: (x: number) => x > 90 },
-    { half: 'right', x: 96, pushed: (x: number) => x < 90 },
+    { half: 'left', x: 84, shoved: (x: number) => x > 90 },
+    { half: 'right', x: 96, shoved: (x: number) => x < 90 },
   ])(
-    "pushes an overlapping launch sideways, to the river's middle, from its $half half",
-    ({ x, pushed }) => {
-      expect(pushed(pastOne(x).run.launch.x)).toBe(true);
+    "shoves an overlapping launch sideways, to the river's middle, from its $half half",
+    ({ x, shoved }) => {
+      expect(shoved(pastOne(x).run.launch.x)).toBe(true);
     },
   );
 
@@ -1182,7 +1183,7 @@ describe('eddies', () => {
     expect(again.obstacles[0]!.kind).toBe('nuisance');
   });
 
-  /** Lets eddies at x 84 push `run`'s launch right past x 92, then steers left for half a minute: whether it gets back past their centre. */
+  /** Lets eddies at x 84 shove `run`'s launch right past x 92, then steers left for half a minute: whether it gets back past their centre. */
   const steerBack = (run: Run): boolean => {
     for (let i = 0; i < 1200 && run.launch.x <= 92; i++) run.step();
     expect(run.launch.x).toBeGreaterThan(92);
@@ -1191,28 +1192,28 @@ describe('eddies', () => {
   };
 
   it.each([
-    { push: 'the default', eddyPush: DEFAULT_TUNING.eddyPush, corrects: true },
-    // The control: a push past full steering wins, so the check above can fail.
-    { push: 'past full steering', eddyPush: 2 * DEFAULT_TUNING.acceleration, corrects: false },
-  ])('lets a launch correct its line when its push is $push', ({ eddyPush, corrects }) => {
-    // An endless column of eddies at x 84, all pushing right; the launch steers left against them.
+    { shove: 'the default', eddyShove: DEFAULT_TUNING.eddyShove, corrects: true },
+    // The control: a shove past full steering wins, so the check above can fail.
+    { shove: 'past full steering', eddyShove: 2 * DEFAULT_TUNING.acceleration, corrects: false },
+  ])('lets a launch correct its line when its shove is $shove', ({ eddyShove, corrects }) => {
+    // An endless column of eddies at x 84, all shoving right; the launch steers left against them.
     const run = createRun({
       viewHeight: 320,
-      tuning: { ...tuning, eddyPush },
+      tuning: { ...tuning, eddyShove },
       planner: eddyRows(84, 0),
     });
     expect(steerBack(run)).toBe(corrects);
   });
 
   it("counts with a whirlpool's pull reaching into it, so together they never beat steering", () => {
-    // An eddy at x 84 pushing right beside a whirlpool at x 140 pulling right, row after row; the pull reaches everywhere, near full.
+    // An eddy at x 84 shoving right beside a whirlpool at x 140 pulling right, row after row; the pull reaches everywhere, near full.
     const beside: Planner = {
       next: () => ({
         kind: 'filler',
-        length: REEDS_HEIGHT,
+        length: EDDY_HEIGHT,
         placements: [
-          { type: 'eddy', x: 84, y: REEDS_HEIGHT / 2 },
-          { type: 'whirlpool', x: 140, y: REEDS_HEIGHT / 2 },
+          { type: 'eddy', x: 84, y: EDDY_HEIGHT / 2 },
+          { type: 'whirlpool', x: 140, y: EDDY_HEIGHT / 2 },
         ],
       }),
     };

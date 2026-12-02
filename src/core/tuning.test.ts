@@ -40,7 +40,7 @@ const TUNING: Tuning = {
   reedsDrag: 4,
   eddyUnlock: 400,
   eddyWeight: 0.3,
-  eddyPush: 70,
+  eddyShove: 70,
   nuisanceGap: 60,
   acceleration: 220,
   drag: 2.2,
@@ -114,7 +114,7 @@ describe('formatTuning', () => {
   reedsDrag: 4,
   eddyUnlock: 400,
   eddyWeight: 0.3,
-  eddyPush: 70,
+  eddyShove: 70,
   nuisanceGap: 60,
   acceleration: 220,
   drag: 2.2,
@@ -183,8 +183,8 @@ describe('parseStoredTuning', () => {
 });
 
 describe('default tuning', () => {
-  const nuisances = Object.entries(OBSTACLE_TYPES).flatMap(([type, { pull, push }]) => {
-    const force = pull?.force ?? push?.force;
+  const nuisances = Object.entries(OBSTACLE_TYPES).flatMap(([type, { pull, shove }]) => {
+    const force = pull?.force ?? shove?.force;
     return force ? [{ type, force }] : [];
   });
   const slowing = Object.entries(OBSTACLE_TYPES).flatMap(([type, { slow }]) =>
@@ -194,14 +194,11 @@ describe('default tuning', () => {
   it('has a nuisance of each effect to check', () => {
     expect(nuisances.length).toBeGreaterThan(0);
     expect(slowing.length).toBeGreaterThan(0);
+    expect(nuisances.map(({ type }) => type)).toContain('eddy');
   });
 
   it.each(nuisances)("keeps the $type's force below full steering", ({ force }) => {
     expect(DEFAULT_TUNING[force]).toBeLessThan(DEFAULT_TUNING.acceleration);
-  });
-
-  it('checks the eddy', () => {
-    expect(nuisances.map(({ type }) => type)).toContain('eddy');
   });
 
   it.each(slowing)('keeps some steering, but less than full, inside $type', ({ slow }) => {

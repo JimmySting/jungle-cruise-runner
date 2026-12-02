@@ -1,6 +1,6 @@
 # Eddy: the third nuisance, a patch of churned water flowing sideways, seen at
 # the launch's slant: streaks of foam running into a curl that points the way
-# it pushes. Drawn pushing right; the game flips it for an eddy pushing left.
+# it shoves. Drawn shoving right; the game flips it for an eddy shoving left.
 # Grey-box placeholder at the real size; M4 draws it. No outline, only pale
 # mint and blues on the water, so it reads as water, never as something solid.
 # Two frames move the streaks along, so it flows.

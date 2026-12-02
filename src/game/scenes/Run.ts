@@ -743,7 +743,7 @@ export class Run extends Scene {
    * sunk back to the eyes once spent; crocodiles are sprites facing the way
    * they cross, eyes and ripple while waiting and dived once spent;
    * whirlpools are sprites, a turning swirl; reeds are sprites, swaying;
-   * eddies are sprites, flowing the way they push. Drifting types are `drawDrifting`'.
+   * eddies are sprites, flowing the way they shove. Drifting types are `drawDrifting`'.
    */
   private drawObstacles(): void {
     const { viewHeight } = this.view;
@@ -766,7 +766,7 @@ export class Run extends Scene {
       }
       const nuisance = NUISANCE_FRAMES[type];
       if (nuisance) {
-        // An eddy turned half round pushes left; flipped, its sprite flows that way.
+        // An eddy turned half round shoves left; flipped, its sprite flows that way.
         this.sprite(sprites++, this.loopFrame(nuisance), left, top).setFlipX(angle !== 0);
         continue;
       }

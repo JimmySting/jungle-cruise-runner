@@ -120,15 +120,15 @@ export interface ObstacleSpec {
    */
   readonly slow?: { readonly steering: 'reedsSteering'; readonly drag: 'reedsDrag' };
   /**
-   * For a pushing nuisance: the tuning key holding its sideways push on the
+   * For a shoving nuisance: the tuning key holding its sideways shove on the
    * launch, in px/s², while their hitboxes overlap: toward the river's middle,
    * so right from the left half and left from the right. It counts with any
    * pull reaching the launch, so together they never beat full steering either.
    */
-  readonly push?: { readonly force: 'eddyPush' };
+  readonly shove?: { readonly force: 'eddyShove' };
 }
 
-/** Each obstacle type's kind, sprite size, hitbox inset and, for a drifting type, how it drifts; whether it is reactive or patrolling; and a nuisance's pull, slowing or push. */
+/** Each obstacle type's kind, sprite size, hitbox inset and, for a drifting type, how it drifts; whether it is reactive or patrolling; and a nuisance's pull, slowing or shove. */
 export const OBSTACLE_TYPES: Readonly<Record<ObstacleType, ObstacleSpec>> = {
   rock: { kind: 'hazard', width: ROCK_SIZE, height: ROCK_SIZE, hitboxInset: 'rockHitboxInset' },
   snag: { kind: 'hazard', width: SNAG_WIDTH, height: SNAG_HEIGHT, hitboxInset: 'snagHitboxInset' },
@@ -179,7 +179,7 @@ export const OBSTACLE_TYPES: Readonly<Record<ObstacleType, ObstacleSpec>> = {
     width: EDDY_WIDTH,
     height: EDDY_HEIGHT,
     hitboxInset: 'eddyHitboxInset',
-    push: { force: 'eddyPush' },
+    shove: { force: 'eddyShove' },
   },
 };
 
@@ -282,11 +282,11 @@ export interface Tuning {
   eddyUnlock: number;
   /** Mix: the eddy's base weight, relative to other obstacle types. */
   eddyWeight: number;
-  /** An eddy's sideways push on the launch, in px/s², while their hitboxes overlap; kept below `acceleration`, full steering. */
-  eddyPush: number;
+  /** An eddy's sideways shove on the launch, in px/s², while their hitboxes overlap; kept below `acceleration`, full steering. */
+  eddyShove: number;
   /**
    * Shortest clear water, in px, between a nuisance's sprite and a hazard's on
-   * the next row either way, so a launch pulled off line or slowed has room to steer
+   * the next row either way, so a launch pulled or shoved off line, or slowed, has room to steer
    * clear. Below `rowGapMin` it changes nothing.
    */
   nuisanceGap: number;
@@ -335,7 +335,7 @@ export interface Tuning {
   whirlpoolHitboxInset: number;
   /** How far reeds' hitbox, the area they slow the launch in, sits inside their 40×24 sprite on every side, in px. */
   reedsHitboxInset: number;
-  /** How far an eddy's hitbox, the area it pushes the launch in, sits inside its 40×24 sprite on every side, in px. */
+  /** How far an eddy's hitbox, the area it shoves the launch in, sits inside its 40×24 sprite on every side, in px. */
   eddyHitboxInset: number;
   /**
    * Shortest clear water between one filler row's obstacle and the next, in px,
@@ -400,7 +400,7 @@ export const DEFAULT_TUNING: Readonly<Tuning> = {
   reedsDrag: 15,
   eddyUnlock: 1200,
   eddyWeight: 0.4,
-  eddyPush: 150,
+  eddyShove: 150,
   nuisanceGap: 64,
   acceleration: 195,
   drag: 2.2,
@@ -481,7 +481,7 @@ export interface Obstacle {
   readonly y: number;
   readonly width: number;
   readonly height: number;
-  /** How far it has turned, in radians clockwise as drawn: a log's spin, or π for a crocodile facing left from the right bank or an eddy pushing left from the river's right half; 0 for the rest. */
+  /** How far it has turned, in radians clockwise as drawn: a log's spin, or π for a crocodile facing left from the right bank or an eddy shoving left from the river's right half; 0 for the rest. */
   readonly angle: number;
   /** Spent (GLOSSARY.md): it has hit the launch, and from then on is only scenery. */
   readonly spent: boolean;
@@ -696,7 +696,7 @@ export const createRun = ({
     let due = 0;
     while (due < planned.length && planned[due]!.riverY - scroll <= spawnLine) due++;
     for (const { placement, riverY } of planned.splice(0, due)) {
-      const { kind, reactive, patrol, push, width, height } = OBSTACLE_TYPES[placement.type];
+      const { kind, reactive, patrol, shove, width, height } = OBSTACLE_TYPES[placement.type];
       river.push({
         obstacle: {
           type: placement.type,
@@ -705,8 +705,8 @@ export const createRun = ({
           y: riverY - scroll,
           width,
           height,
-          // A crocodile on the right bank faces left, across the river; an eddy on the right half pushes left, to the middle.
-          angle: (patrol || push) && placement.x > VIEW_WIDTH / 2 ? Math.PI : 0,
+          // A crocodile on the right bank faces left, across the river; an eddy on the right half shoves left, to the middle.
+          angle: (patrol || shove) && placement.x > VIEW_WIDTH / 2 ? Math.PI : 0,
           spent: false,
           submerged: reactive === true,
           crossing: false,
@@ -822,9 +822,9 @@ export const createRun = ({
   };
 
   /**
-   * The nuisances' pull and push on the launch, in px/s²: each whirlpool within
+   * The nuisances' pull and shove on the launch, in px/s²: each whirlpool within
    * reach pulls it toward that one's centre, the closer the harder, and each
-   * eddy it overlaps pushes it the way that one faces. Together never stronger
+   * eddy it overlaps shoves it the way that one faces. Together never stronger
    * than the strongest one's full force, so stacked nuisances can't beat steering.
    */
   const nuisanceForce = (): Point => {
@@ -833,11 +833,11 @@ export const createRun = ({
     let y = 0;
     let most = 0;
     for (const obstacle of obstacles) {
-      const { pull, push, hitboxInset } = OBSTACLE_TYPES[obstacle.type];
+      const { pull, shove, hitboxInset } = OBSTACLE_TYPES[obstacle.type];
       const box = obstacleBox(obstacle, feel[hitboxInset]);
-      if (push) {
+      if (shove) {
         if (overlap(hitbox, box)) {
-          const force = Math.max(0, feel[push.force]);
+          const force = Math.max(0, feel[shove.force]);
           most = Math.max(most, force);
           x += Math.cos(obstacle.angle) * force;
         }
@@ -932,12 +932,13 @@ export const createRun = ({
       // Diagonals steer no harder than straight.
       const push = Math.max(1, Math.hypot(steer.x, steer.y));
       const keep = 1 - Math.min(1, drag * TICK);
-      // Nuisances pull and push through the drift model, like steering, so drift carries what they did;
+      // Nuisances pull and shove through the drift model, like steering, so drift carries what they did;
       // inside reeds their force weakens as much as steering, so it never beats it there either.
-      const { x: pullX, y: pullY } = nuisanceForce();
-      const pull = { x: pullX * steering, y: pullY * steering };
-      launch.vx = (launch.vx + ((steer.x / push) * acceleration + pull.x) * TICK) * keep;
-      launch.vy = (launch.vy + ((steer.y / push) * acceleration + pull.y) * TICK) * keep;
+      const nuisance = nuisanceForce();
+      launch.vx =
+        (launch.vx + ((steer.x / push) * acceleration + nuisance.x * steering) * TICK) * keep;
+      launch.vy =
+        (launch.vy + ((steer.y / push) * acceleration + nuisance.y * steering) * TICK) * keep;
       const speed = Math.hypot(launch.vx, launch.vy);
       if (speed > topSpeed) {
         launch.vx *= topSpeed / speed;
