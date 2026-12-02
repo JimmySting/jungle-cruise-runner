@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { createPlanner, type Stretch } from './planner';
+import { createPlanner, snagX, type Stretch } from './planner';
 import {
   BANK_WIDTH,
   DEFAULT_TUNING,
   LAUNCH_WIDTH,
+  OBSTACLE_TYPES,
   PX_PER_METRE,
-  ROCK_SIZE,
   type Tuning,
 } from './run';
 import { VIEW_WIDTH } from './view';
@@ -35,7 +35,10 @@ const densityOf = (stretches: Stretch[]): number => {
 /** The widest way through `stretch`, in px: water no obstacle sprite in it reaches, along its whole length. */
 const widestWayThrough = ({ placements }: Stretch): number => {
   const sprites = placements
-    .map(({ x }) => [x - ROCK_SIZE / 2, x + ROCK_SIZE / 2] as const)
+    .map(({ type, x }) => {
+      const { width } = OBSTACLE_TYPES[type];
+      return [x - width / 2, x + width / 2] as const;
+    })
     .sort(([a], [b]) => a - b);
   let widest = 0;
   let open = BANK_WIDTH;
@@ -60,10 +63,11 @@ describe('planner', () => {
     for (const seed of SEEDS) {
       for (const { length, placements } of river(seed)) {
         expect(length).toBeGreaterThan(0);
-        // The whole rock sprite inside the stretch.
-        for (const { y } of placements) {
-          expect(y - ROCK_SIZE / 2).toBeGreaterThanOrEqual(0);
-          expect(y + ROCK_SIZE / 2).toBeLessThanOrEqual(length);
+        // The whole sprite inside the stretch.
+        for (const { type, y } of placements) {
+          const { height } = OBSTACLE_TYPES[type];
+          expect(y - height / 2).toBeGreaterThanOrEqual(0);
+          expect(y + height / 2).toBeLessThanOrEqual(length);
         }
       }
     }
@@ -89,6 +93,60 @@ describe('planner', () => {
         expect(widestWayThrough(stretch)).toBeGreaterThanOrEqual(LAUNCH_WIDTH + wayThroughMargin);
       }
     }
+  });
+
+  describe('snags', () => {
+    /** Snags and rocks at equal weight from the start. */
+    const mixed: Tuning = { ...DEFAULT_TUNING, snagUnlock: 0, snagWeight: 1 };
+
+    it('sits every snag on a bank, both banks used', () => {
+      const tuning = { ...mixed, rockWeight: 0 };
+      const xs = new Set(
+        SEEDS.flatMap((seed) => river(seed, 5, tuning).flatMap(({ placements }) => placements)).map(
+          ({ type, x }) => {
+            expect(type).toBe('snag');
+            return x;
+          },
+        ),
+      );
+      expect(xs).toEqual(new Set([snagX('left'), snagX('right')]));
+      // Each snag's roots over its bank: 18–66 px on the left, 114–162 px on the right.
+      expect([snagX('left'), snagX('right')]).toEqual([42, 138]);
+    });
+
+    it('lays no snag before its unlock distance', () => {
+      // Snags unlock at 500 m; the mix ramp runs from 300 m to 900 m.
+      const tuning = { ...mixed, speedRamp: 100, densityRamp: 200, mixRamp: 600, snagUnlock: 500 };
+      const snagsFrom = (from: number, to: number) =>
+        SEEDS.flatMap((seed) => {
+          const planner = createPlanner(seed);
+          const snags = [];
+          for (let distance = 0; distance < to;) {
+            const stretch = planner.next(tuning, distance);
+            if (distance >= from)
+              snags.push(...stretch.placements.filter(({ type }) => type === 'snag'));
+            distance += stretch.length / PX_PER_METRE;
+          }
+          return snags;
+        });
+      expect(snagsFrom(0, 500)).toEqual([]);
+      expect(snagsFrom(900, 1100).length).toBeGreaterThan(0);
+    });
+
+    it.each([
+      { what: 'the default margin', wayThroughMargin: DEFAULT_TUNING.wayThroughMargin },
+      { what: 'a wide margin', wayThroughMargin: 60 },
+    ])('keeps filler’s way through among snags and rocks with $what', ({ wayThroughMargin }) => {
+      const tuning = { ...mixed, wayThroughMargin };
+      let snags = 0;
+      for (const seed of SEEDS) {
+        for (const stretch of river(seed, 30, tuning)) {
+          snags += stretch.placements.filter(({ type }) => type === 'snag').length;
+          expect(widestWayThrough(stretch)).toBeGreaterThanOrEqual(LAUNCH_WIDTH + wayThroughMargin);
+        }
+      }
+      expect(snags).toBeGreaterThan(0);
+    });
   });
 
   it('lays out the same river for the same seed', () => {
@@ -130,8 +188,8 @@ describe('planner', () => {
     });
 
     it('never places a type before its unlock distance', () => {
-      // Rocks unlock at 500 m; the mix ramp runs from 300 m to 900 m.
-      const tuning = { ...curve, rockUnlock: 500, mixRamp: 600 };
+      // Rocks unlock at 500 m, and no snags; the mix ramp runs from 300 m to 900 m.
+      const tuning = { ...curve, rockUnlock: 500, snagWeight: 0, mixRamp: 600 };
       for (const seed of SEEDS) {
         let distance = 0;
         const planner = createPlanner(seed);

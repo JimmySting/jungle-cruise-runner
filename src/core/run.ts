@@ -31,10 +31,31 @@ export const LAUNCH_HEIGHT = 24;
 /** A rock's sprite is this many native px square. */
 export const ROCK_SIZE = 16;
 
-/** Hazard or nuisance and sprite size, in native px square, for each obstacle type. */
-const OBSTACLE_TYPES: Readonly<Record<ObstacleType, { kind: ObstacleKind; size: number }>> = {
-  rock: { kind: 'hazard', size: ROCK_SIZE },
+/** A snag's sprite size in native px: a dead tree lying across the river from its bank. */
+export const SNAG_WIDTH = 48;
+export const SNAG_HEIGHT = 16;
+/** How much of a snag's sprite, in native px, sits over its bank: the roots. The rest leans over the water. */
+export const SNAG_BANK_OVERLAP = 8;
+
+/** What every obstacle of one type shares. */
+export interface ObstacleSpec {
+  /** Hazard or nuisance. */
+  readonly kind: ObstacleKind;
+  /** Sprite size, in native px. */
+  readonly width: number;
+  readonly height: number;
+  /** The tuning key holding how far its hitbox sits inside its sprite on every side, in px. */
+  readonly hitboxInset: 'rockHitboxInset' | 'snagHitboxInset';
+}
+
+/** Each obstacle type's kind, sprite size and hitbox inset. */
+export const OBSTACLE_TYPES: Readonly<Record<ObstacleType, ObstacleSpec>> = {
+  rock: { kind: 'hazard', width: ROCK_SIZE, height: ROCK_SIZE, hitboxInset: 'rockHitboxInset' },
+  snag: { kind: 'hazard', width: SNAG_WIDTH, height: SNAG_HEIGHT, hitboxInset: 'snagHitboxInset' },
 };
+
+/** A filler row's height, in native px: the tallest obstacle type's sprite. */
+export const ROW_HEIGHT = Math.max(...Object.values(OBSTACLE_TYPES).map(({ height }) => height));
 
 /** Hull at the start of every run. */
 export const START_HULL = 3;
@@ -59,6 +80,10 @@ export interface Tuning {
   rockUnlock: number;
   /** Mix: the rock's base weight, relative to other obstacle types. */
   rockWeight: number;
+  /** Mix: distance in metres from which snags can appear; 0 is from the start, at full weight. */
+  snagUnlock: number;
+  /** Mix: the snag's base weight, relative to other obstacle types. */
+  snagWeight: number;
   /** How fast full steering speeds the launch up, in px/s². */
   acceleration: number;
   /** Fraction of the launch's own velocity bled off per second. */
@@ -79,14 +104,16 @@ export interface Tuning {
   launchHitboxInset: number;
   /** How far a rock's hitbox sits inside its 16×16 sprite on every side, in px. */
   rockHitboxInset: number;
+  /** How far a snag's hitbox sits inside its 48×16 sprite on every side, in px. */
+  snagHitboxInset: number;
   /**
    * Shortest clear water between one filler row's obstacle and the next, in px,
-   * however dense the curve gets; so density tops out near 800 ÷ (16 + this) per 100 m.
+   * however dense the curve gets; so density tops out near 800 ÷ (`ROW_HEIGHT` + this) per 100 m.
    */
-  rockGapMin: number;
+  rowGapMin: number;
   /** Seconds the warm-up takes to bring the scroll from 0 up to the curve's scroll speed. */
   warmupDuration: number;
-  /** Length of the opener's breather, in metres: obstacle-free river from the spawn line (a rock's height above the view's top edge) at the start. */
+  /** Length of the opener's breather, in metres: obstacle-free river from the spawn line (`ROW_HEIGHT` above the view's top edge) at the start. */
   breatherLength: number;
   /** A filler stretch adds rows until another would take it past this many metres. */
   fillerLength: number;
@@ -115,6 +142,8 @@ export const DEFAULT_TUNING: Readonly<Tuning> = {
   mixRamp: 600,
   rockUnlock: 0,
   rockWeight: 1,
+  snagUnlock: 300,
+  snagWeight: 0.5,
   acceleration: 195,
   drag: 2.2,
   topSpeed: 120,
@@ -125,7 +154,8 @@ export const DEFAULT_TUNING: Readonly<Tuning> = {
   reachBottomMargin: 32,
   launchHitboxInset: 2,
   rockHitboxInset: 3,
-  rockGapMin: 40,
+  snagHitboxInset: 3,
+  rowGapMin: 40,
   warmupDuration: 1.5,
   breatherLength: 30,
   fillerLength: 50,
@@ -332,8 +362,8 @@ export const createRun = ({
   let scroll = 0;
   /** Seconds stepped since the start, for the warm-up. */
   let elapsed = 0;
-  /** Obstacles spawn this far up from the view's bottom edge: a rock's height above its top edge, out of sight. */
-  const spawnLineFor = (height: number) => height + ROCK_SIZE;
+  /** Obstacles spawn this far up from the view's bottom edge: the tallest one's height above its top edge, out of sight. */
+  const spawnLineFor = (height: number) => height + ROW_HEIGHT;
   let spawnLine = spawnLineFor(viewHeight);
   let hull = START_HULL;
   let hitstop = 0;
@@ -374,15 +404,15 @@ export const createRun = ({
     let due = 0;
     while (due < planned.length && planned[due]!.riverY - scroll <= spawnLine) due++;
     for (const { placement, riverY } of planned.splice(0, due)) {
-      const { kind, size } = OBSTACLE_TYPES[placement.type];
+      const { kind, width, height } = OBSTACLE_TYPES[placement.type];
       river.push({
         obstacle: {
           type: placement.type,
           kind,
           x: placement.x,
           y: riverY - scroll,
-          width: size,
-          height: size,
+          width,
+          height,
           spent: false,
         },
         riverY,
@@ -411,8 +441,8 @@ export const createRun = ({
       const { obstacle } = entry;
       // Spent obstacles are scenery: no hit, no close shave, nothing in the way.
       if (obstacle.spent) continue;
-      // shortcut: every obstacle is a rock, so all take the rock's inset; give each type its own when the next lands.
-      const contact = overlap(hitbox, obstacleBox(obstacle, feel.rockHitboxInset));
+      const inset = feel[OBSTACLE_TYPES[obstacle.type].hitboxInset];
+      const contact = overlap(hitbox, obstacleBox(obstacle, inset));
       if (contact && grace > 0) {
         // Grace: the obstacle stays live, and hits if it's still there when grace ends.
         entry.graced = true;
