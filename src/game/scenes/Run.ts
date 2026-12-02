@@ -54,7 +54,7 @@ const CROC_SPENT_FRAME = 'croc/6';
 const NUISANCE_FRAMES: Partial<Record<ObstacleType, readonly string[]>> = {
   whirlpool: ['whirlpool/0', 'whirlpool/1'],
   reeds: ['reeds/0', 'reeds/1'],
-  eddy: ['eddy/0', 'eddy/1'],
+  eddy: ['eddy/0', 'eddy/1', 'eddy/2', 'eddy/3'],
 };
 /** How long each frame of an obstacle's loop shows, in ms: 4 fps, as `anim bubbles` in `art/hippo.grid`, `anim waiting` and `anim crossing` in `art/croc.grid` and `anim swirl` in `art/whirlpool.grid`, `anim sway` in `art/reeds.grid` and `anim flow` in `art/eddy.grid`. */
 const LOOP_FRAME_MS = 250;
