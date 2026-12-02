@@ -1009,8 +1009,8 @@ describe('whirlpools', () => {
     // Pulled in: the launch's hitbox overlaps the column.
     expect(run.launch.x).toBeLessThan(90);
     hold(run, RIGHT, 600);
-    // Clear of the column once its hitbox's left edge passes the whirlpools' pull: 84 + 10 + 6.
-    expect(run.launch.x > 100).toBe(escapes);
+    // Clear of the column once its hitbox's left edge passes the whirlpools' pull: 84 + 18 + 6.
+    expect(run.launch.x > 108).toBe(escapes);
   });
 
   it('never costs hull, never hits and is never a close shave', () => {

@@ -64,8 +64,8 @@ export const CROC_HEIGHT = 16;
 export const CROC_WATER_OVERLAP = 24;
 
 /** The whirlpool's sprite size in native px: a swirl on the water's surface, seen at the launch's slant. */
-export const WHIRLPOOL_WIDTH = 24;
-export const WHIRLPOOL_HEIGHT = 16;
+export const WHIRLPOOL_WIDTH = 40;
+export const WHIRLPOOL_HEIGHT = 24;
 
 /** What every obstacle of one type shares. */
 export interface ObstacleSpec {
@@ -275,7 +275,7 @@ export interface Tuning {
   duckHitboxInset: number;
   /** How far a crocodile's hitbox sits inside its 32×16 sprite on every side, in px. */
   crocHitboxInset: number;
-  /** How far a whirlpool's hitbox, the area it pulls the launch from, sits inside its 24×16 sprite on every side, in px. */
+  /** How far a whirlpool's hitbox, the area it pulls the launch from, sits inside its 40×24 sprite on every side, in px. */
   whirlpoolHitboxInset: number;
   /**
    * Shortest clear water between one filler row's obstacle and the next, in px,
@@ -332,7 +332,7 @@ export const DEFAULT_TUNING: Readonly<Tuning> = {
   crocCrossHeight: 240,
   whirlpoolUnlock: 600,
   whirlpoolWeight: 0.4,
-  whirlpoolPull: 90,
+  whirlpoolPull: 170,
   nuisanceGap: 64,
   acceleration: 195,
   drag: 2.2,

@@ -394,7 +394,7 @@ describe('planner', () => {
     );
     /**
      * Seconds a log is in view on the tallest view: from the spawn line until
-     * fully below the view (428 px), at the scroll plus drift speed (140 px/s).
+     * fully below the view (436 px), at the scroll plus drift speed (140 px/s).
      */
     const inView =
       (MAX_VIEW_HEIGHT + ROW_HEIGHT + LOG_SIZE / 2) / (LOGS.startSpeed + LOGS.logDrift);
@@ -412,7 +412,7 @@ describe('planner', () => {
     });
 
     it('keep clear water below the log for all it gains on the river while in view', () => {
-      // The drift speed for the time in view: 122.3 px.
+      // The drift speed for the time in view: 124.6 px.
       for (const { stretch } of lones) {
         const [log] = stretch.placements;
         expect(log!.y - halfLog).toBeGreaterThanOrEqual(LOGS.logDrift * inView - 1e-9);
