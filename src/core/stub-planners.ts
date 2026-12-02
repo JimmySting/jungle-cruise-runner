@@ -33,3 +33,6 @@ export const snagRows = (bank: Bank, gap: number): Planner => rows('snag', snagX
 
 /** One log at `x` per stretch, sliding `slide` px/s, with `gap` px of clear water above it. */
 export const logRows = (x: number, gap: number, slide = 0): Planner => rows('log', x, gap, slide);
+
+/** One hippo at `x` per stretch, with `gap` px of clear water above it. */
+export const hippoRows = (x: number, gap: number): Planner => rows('hippo', x, gap);

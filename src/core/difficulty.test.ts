@@ -16,6 +16,8 @@ const CURVE: Tuning = {
   rockWeight: 2,
   snagUnlock: 0,
   snagWeight: 1,
+  hippoUnlock: 0,
+  hippoWeight: 1,
 };
 
 describe('difficultyAt', () => {
@@ -44,7 +46,7 @@ describe('difficultyAt', () => {
 
   it('gives a type unlocked from the start its base weight all run', () => {
     for (const distance of [0, 150, 450, 50_000]) {
-      expect(difficultyAt(distance, CURVE).mix).toMatchObject({ rock: 2, snag: 1 });
+      expect(difficultyAt(distance, CURVE).mix).toMatchObject({ rock: 2, snag: 1, hippo: 1 });
     }
   });
 

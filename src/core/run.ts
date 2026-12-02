@@ -50,6 +50,10 @@ interface DriftKeys {
   readonly spin: keyof Tuning;
 }
 
+/** A hippo's sprite size in native px, surfaced or as bubbles. */
+export const HIPPO_WIDTH = 24;
+export const HIPPO_HEIGHT = 16;
+
 /** What every obstacle of one type shares. */
 export interface ObstacleSpec {
   /** Hazard or nuisance. */
@@ -58,12 +62,15 @@ export interface ObstacleSpec {
   readonly width: number;
   readonly height: number;
   /** The tuning key holding how far its hitbox sits inside its sprite on every side, in px. */
-  readonly hitboxInset: 'rockHitboxInset' | 'snagHitboxInset' | 'logHitboxInset';
+  readonly hitboxInset:
+    'rockHitboxInset' | 'snagHitboxInset' | 'logHitboxInset' | 'hippoHitboxInset';
   /** How it drifts, for a drifting type; a static one is fixed to the river. */
   readonly drift?: DriftKeys;
+  /** Reactive (GLOSSARY.md), for a reactive type: it starts submerged, and surfaces in reply to the launch. */
+  readonly reactive?: true;
 }
 
-/** Each obstacle type's kind, sprite size, hitbox inset and, for a drifting type, how it drifts. */
+/** Each obstacle type's kind, sprite size, hitbox inset and, for a drifting type, how it drifts; and whether it is reactive. */
 export const OBSTACLE_TYPES: Readonly<Record<ObstacleType, ObstacleSpec>> = {
   rock: { kind: 'hazard', width: ROCK_SIZE, height: ROCK_SIZE, hitboxInset: 'rockHitboxInset' },
   snag: { kind: 'hazard', width: SNAG_WIDTH, height: SNAG_HEIGHT, hitboxInset: 'snagHitboxInset' },
@@ -73,6 +80,13 @@ export const OBSTACLE_TYPES: Readonly<Record<ObstacleType, ObstacleSpec>> = {
     height: LOG_SIZE,
     hitboxInset: 'logHitboxInset',
     drift: { speed: 'logDrift', slide: 'logSlide', spin: 'logSpin' },
+  },
+  hippo: {
+    kind: 'hazard',
+    width: HIPPO_WIDTH,
+    height: HIPPO_HEIGHT,
+    hitboxInset: 'hippoHitboxInset',
+    reactive: true,
   },
 };
 
@@ -124,6 +138,10 @@ export interface Tuning {
   logSlide: number;
   /** A log's spin speed, in radians per second, turning the way it slides. */
   logSpin: number;
+  /** Mix: distance in metres from which hippos can appear; 0 is from the start, at full weight. */
+  hippoUnlock: number;
+  /** Mix: the hippo's base weight, relative to other obstacle types. */
+  hippoWeight: number;
   /** How fast full steering speeds the launch up, in px/s². */
   acceleration: number;
   /** Fraction of the launch's own velocity bled off per second. */
@@ -148,6 +166,19 @@ export interface Tuning {
   snagHitboxInset: number;
   /** How far a log's hitbox sits inside its 24×24 sprite box on every side, in px; at 8 it stays within the 10 px thick log but for its corners at 45°. */
   logHitboxInset: number;
+  /** How far a surfaced hippo's hitbox sits inside its 24×16 sprite on every side, in px. */
+  hippoHitboxInset: number;
+  /**
+   * A hippo's tell distance, in px: the clear water between the launch's sprite
+   * and the bubbles above it, at least, for the hippo to surface on lining up.
+   */
+  hippoTellDistance: number;
+  /**
+   * Width of the strip of river a hippo watches, in px, centred on it: the
+   * launch lines up with it when its hitbox overlaps the strip. 360 or more
+   * covers the whole river from any spot.
+   */
+  hippoLineUpWidth: number;
   /**
    * Shortest clear water between one filler row's obstacle and the next, in px,
    * however dense the curve gets; so density tops out near 800 ÷ (`ROW_HEIGHT` + this) per 100 m.
@@ -191,6 +222,8 @@ export const DEFAULT_TUNING: Readonly<Tuning> = {
   logDrift: 40,
   logSlide: 12,
   logSpin: 1,
+  hippoUnlock: 1500,
+  hippoWeight: 0.5,
   acceleration: 195,
   drag: 2.2,
   topSpeed: 120,
@@ -203,6 +236,9 @@ export const DEFAULT_TUNING: Readonly<Tuning> = {
   rockHitboxInset: 3,
   snagHitboxInset: 3,
   logHitboxInset: 8,
+  hippoHitboxInset: 4,
+  hippoTellDistance: 72,
+  hippoLineUpWidth: 48,
   rowGapMin: 40,
   warmupDuration: 1.5,
   breatherLength: 30,
@@ -266,6 +302,8 @@ export interface Obstacle {
   readonly angle: number;
   /** Spent (GLOSSARY.md): it has hit the launch, and from then on is only scenery. */
   readonly spent: boolean;
+  /** A reactive obstacle still under water: it shows only bubbles, its tell, and has no hitbox. Always false for the rest. */
+  readonly submerged: boolean;
 }
 
 /** What kind of hazard something was; picks its Cause on the incident report. Every obstacle yet is a hazard. */
@@ -419,6 +457,8 @@ export const createRun = ({
   /** Obstacles spawn this far up from the view's bottom edge: the tallest one's height above its top edge, out of sight. */
   const spawnLineFor = (height: number) => height + ROW_HEIGHT;
   let spawnLine = spawnLineFor(viewHeight);
+  /** The view's top edge, in native px up from its bottom edge. */
+  let viewTop = viewHeight;
   let hull = START_HULL;
   let hitstop = 0;
   let grace = 0;
@@ -458,7 +498,7 @@ export const createRun = ({
     let due = 0;
     while (due < planned.length && planned[due]!.riverY - scroll <= spawnLine) due++;
     for (const { placement, riverY } of planned.splice(0, due)) {
-      const { kind, width, height } = OBSTACLE_TYPES[placement.type];
+      const { kind, reactive, width, height } = OBSTACLE_TYPES[placement.type];
       river.push({
         obstacle: {
           type: placement.type,
@@ -469,6 +509,7 @@ export const createRun = ({
           height,
           angle: 0,
           spent: false,
+          submerged: reactive === true,
         },
         riverY,
         drifted: 0,
@@ -496,7 +537,7 @@ export const createRun = ({
     obstacles = river.map(({ obstacle }) => obstacle);
   };
 
-  /** Checks each live obstacle against the launch: a hit, a touch in grace, or a close shave. */
+  /** Checks each live obstacle against the launch: a hit, a touch in grace, or a close shave; surfaces a submerged one lined up with it. */
   const checkObstacles = () => {
     const launchBox = (inset = 0) =>
       boxAround(launch.x, launch.y, LAUNCH_WIDTH, LAUNCH_HEIGHT, inset);
@@ -507,6 +548,18 @@ export const createRun = ({
       // Spent obstacles are scenery: no hit, no close shave, nothing in the way.
       if (obstacle.spent) continue;
       const inset = feel[OBSTACLE_TYPES[obstacle.type].hitboxInset];
+      if (obstacle.submerged) {
+        // Surfaces only once its bubbles are all in view, so they always show first, and only with the launch a tell distance below or more, so it never rises on top of it; nothing to hit until then.
+        const halfStrip = Math.max(0, feel.hippoLineUpWidth) / 2;
+        const linedUp =
+          obstacle.x - halfStrip < hitbox.right && hitbox.left < obstacle.x + halfStrip;
+        const { top, bottom } = obstacleBox(obstacle);
+        const inView = top <= viewTop;
+        if (inView && linedUp && bottom - sprite.top >= feel.hippoTellDistance) {
+          obstacle.submerged = false;
+        }
+        continue;
+      }
       const contact = overlap(hitbox, obstacleBox(obstacle, inset));
       if (contact && grace > 0) {
         // Grace: the obstacle stays live, and hits if it's still there when grace ends.
@@ -637,6 +690,7 @@ export const createRun = ({
     },
     setViewHeight(height) {
       spawnLine = spawnLineFor(height);
+      viewTop = height;
       // Obstacles a taller view would already show are dropped, and the next stretch starts at the new spawn line, so nothing pops in.
       planned = planned.filter(({ riverY }) => riverY - scroll >= spawnLine);
       nextStretch = Math.max(nextStretch, scroll + spawnLine);

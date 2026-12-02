@@ -15,6 +15,7 @@ export const CAUSES: Readonly<Record<HazardType, string>> = {
   rock: 'Unscheduled Geological Contact',
   snag: 'Arboreal Obstruction',
   log: 'Floating Timber (Unlicensed)',
+  hippo: 'Hippopotamus (Disgruntled)',
 };
 
 /** The field labels on the incident report; `highScore` also labels it on the title screen. */

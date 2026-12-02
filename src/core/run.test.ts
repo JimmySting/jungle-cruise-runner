@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   createRun as createAnyRun,
   type Drag,
+  HIPPO_HEIGHT,
+  HIPPO_WIDTH,
+  LAUNCH_HEIGHT,
+  LAUNCH_WIDTH,
   type Obstacle,
   PX_PER_METRE,
   ROCK_SIZE,
@@ -13,7 +17,8 @@ import {
   type Tuning,
 } from './run';
 import { createPlanner, type Planner } from './planner';
-import { logRows, NO_ROCKS, rowsAt, snagRows } from './stub-planners';
+import { hippoRows, logRows, NO_ROCKS, rowsAt, snagRows } from './stub-planners';
+import { VIEW_WIDTH } from './view';
 import { CAUSES } from './copy';
 
 /** A run with no rocks in the way unless the test brings its own planner, so random rocks never knock a test's launch about. */
@@ -503,6 +508,102 @@ describe('snags', () => {
     const run = oneSnag();
     expect(collect(run, 900, LEFT).filter(({ type }) => type !== 'bump')).toEqual([]);
     expect(run.hull).toBe(3);
+  });
+});
+
+describe('hippos', () => {
+  /** Straight above the launch's start, mid-river. */
+  const MID_RIVER = VIEW_WIDTH / 2;
+  /** Just off the left bank: clear of a launch mid-river, in the way of one hugging the left bank. */
+  const BY_LEFT_BANK = 40;
+  /** A run with one hippo at `x`, stepped until it spawns, then none for a long way. */
+  const oneHippo = (x: number, tuning: Partial<Tuning> = {}): Run => {
+    const run = createRun({
+      viewHeight: 320,
+      tuning: { ...NO_WARMUP, ...tuning },
+      planner: hippoRows(x, 100_000),
+    });
+    while (run.obstacles.length === 0) run.step();
+    return run;
+  };
+
+  it('surfaces when the launch lines up with it from at least a tell distance below, once its bubbles are in view', () => {
+    const run = oneHippo(MID_RIVER);
+    // Out of sight above the view's top edge, it stays down, so its bubbles always show first.
+    while (run.obstacles[0]!.y + HIPPO_HEIGHT / 2 > 320) {
+      expect(run.obstacles[0]!.submerged).toBe(true);
+      run.step();
+    }
+    expect(run.obstacles[0]).toMatchObject({
+      type: 'hippo',
+      kind: 'hazard',
+      width: HIPPO_WIDTH,
+      height: HIPPO_HEIGHT,
+      submerged: false,
+    });
+  });
+
+  it('stays down while the launch is not lined up with it', () => {
+    const run = oneHippo(BY_LEFT_BANK);
+    for (let i = 0; i < 900; i++) {
+      run.step();
+      expect(run.obstacles.every(({ submerged }) => submerged)).toBe(true);
+    }
+    expect(run.hull).toBe(3);
+  });
+
+  it('lines up with a launch off to one side, within its line-up width', () => {
+    // A 120 px strip centred on the hippo reaches the launch mid-river, 50 px off.
+    const run = oneHippo(BY_LEFT_BANK, { hippoLineUpWidth: 120 });
+    while (run.obstacles[0]!.y + HIPPO_HEIGHT / 2 > 320) run.step();
+    expect(run.obstacles[0]!.submerged).toBe(false);
+  });
+
+  it('stays down, and never hits, when the launch lines up closer than a tell distance', () => {
+    // Slow, so the launch reaches the hippo's spot before it passes.
+    const run = oneHippo(BY_LEFT_BANK, steady(40));
+    // Wait mid-river until the hippo is 40 px above the launch, centre to centre: closer than a tell distance.
+    while (run.obstacles[0]!.y - run.launch.y > 40) run.step();
+    let crossed = false;
+    const events: RunEvent[] = [];
+    while (run.obstacles.length > 0) {
+      run.step(LEFT);
+      events.push(...run.events.filter(({ type }) => type !== 'bump'));
+      const [hippo] = run.obstacles;
+      if (!hippo) break;
+      expect(hippo.submerged).toBe(true);
+      // Sprites overlapping: the launch is over the bubbles.
+      crossed ||=
+        Math.abs(hippo.x - run.launch.x) < (HIPPO_WIDTH + LAUNCH_WIDTH) / 2 &&
+        Math.abs(hippo.y - run.launch.y) < (HIPPO_HEIGHT + LAUNCH_HEIGHT) / 2;
+    }
+    expect(crossed).toBe(true);
+    expect(events).toEqual([]);
+    expect(run.hull).toBe(3);
+  });
+
+  it('stays where it rose once up, riding the river', () => {
+    const run = oneHippo(MID_RIVER);
+    const { x, y } = run.obstacles[0]!;
+    const scroll = run.scroll;
+    hold(run, RIGHT, 30);
+    expect(run.obstacles[0]).toMatchObject({ x, submerged: false });
+    expect(run.obstacles[0]!.y).toBeCloseTo(y - (run.scroll - scroll));
+  });
+
+  it('hits a launch in its path once, then is spent', () => {
+    const run = oneHippo(MID_RIVER);
+    const events = collect(run, 900).filter(({ type }) => type !== 'bump');
+    expect(events).toEqual([expect.objectContaining({ type: 'hit', hull: 2 })]);
+    expect(run.obstacles.every(({ spent }) => spent)).toBe(true);
+  });
+
+  it('names its Cause when it sinks the launch', () => {
+    const tuning = { ...NO_WARMUP, ...steady(60), hitstopDuration: 0, graceDuration: 0 };
+    const run = createRun({ viewHeight: 320, tuning, planner: hippoRows(MID_RIVER, 80) });
+    const sunk = collect(run, 1800).find((event) => event.type === 'sunk');
+    expect(sunk).toEqual({ type: 'sunk', hazard: 'hippo' });
+    expect(CAUSES.hippo).toBe('Hippopotamus (Disgruntled)');
   });
 });
 

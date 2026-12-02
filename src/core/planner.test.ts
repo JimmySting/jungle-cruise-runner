@@ -168,6 +168,49 @@ describe('planner', () => {
     });
   });
 
+  describe('hippos', () => {
+    /** Hippos and rocks at equal weight from the start. */
+    const mixed: Tuning = { ...DEFAULT_TUNING, hippoUnlock: 0, hippoWeight: 1 };
+
+    it('lays no hippo before its unlock distance', () => {
+      // Hippos unlock at 500 m; the mix ramp runs from 300 m to 900 m.
+      const tuning = { ...mixed, speedRamp: 100, densityRamp: 200, mixRamp: 600, hippoUnlock: 500 };
+      const hipposFrom = (from: number, to: number) =>
+        SEEDS.flatMap((seed) => {
+          const planner = createPlanner(seed);
+          const hippos = [];
+          for (let distance = 0; distance < to;) {
+            const stretch = planner.next(tuning, distance);
+            if (distance >= from)
+              hippos.push(...stretch.placements.filter(({ type }) => type === 'hippo'));
+            distance += stretch.length / PX_PER_METRE;
+          }
+          return hippos;
+        });
+      expect(hipposFrom(0, 500)).toEqual([]);
+      expect(hipposFrom(900, 1100).length).toBeGreaterThan(0);
+    });
+
+    it('keeps filler’s way through clear of surfaced hippos, their hitboxes on the water', () => {
+      const tuning = { ...mixed, snagWeight: 0 };
+      let hippos = 0;
+      for (const seed of SEEDS) {
+        for (const stretch of river(seed, 30, tuning)) {
+          for (const { type, x } of stretch.placements.filter(({ type }) => type === 'hippo')) {
+            hippos++;
+            const halfHitbox = OBSTACLE_TYPES[type].width / 2 - tuning.hippoHitboxInset;
+            expect(x - halfHitbox).toBeGreaterThanOrEqual(BANK_WIDTH);
+            expect(x + halfHitbox).toBeLessThanOrEqual(VIEW_WIDTH - BANK_WIDTH);
+          }
+          expect(widestWayThrough(stretch)).toBeGreaterThanOrEqual(
+            LAUNCH_WIDTH + tuning.wayThroughMargin,
+          );
+        }
+      }
+      expect(hippos).toBeGreaterThan(0);
+    });
+  });
+
   it('lays out the same river for the same seed', () => {
     expect(river(7)).toEqual(river(7));
     expect(river(7)).not.toEqual(river(8));
