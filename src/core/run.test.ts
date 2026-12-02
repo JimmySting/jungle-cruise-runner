@@ -1099,7 +1099,8 @@ describe('reeds', () => {
     'let a launch push through when the steering kept is $steering',
     ({ reedsSteering, escapes }) => {
       const run = inside({ reedsSteering });
-      hold(run, RIGHT, 600);
+      // Sluggish: at default tuning about 2 px/s sideways, so it takes half a minute.
+      hold(run, RIGHT, 1800);
       expect(run.launch.x > OUT_OF_REEDS).toBe(escapes);
     },
   );
@@ -1118,7 +1119,8 @@ describe('reeds', () => {
     };
     const run = createRun({
       viewHeight: 320,
-      tuning: { ...tuning, whirlpoolReach: 10_000 },
+      // Its own reeds, so the defaults can change: half steering, against the whirlpool's near-full pull.
+      tuning: { ...tuning, whirlpoolReach: 10_000, reedsSteering: 0.5, reedsDrag: 5 },
       planner: beside,
     });
     hold(run, NONE, 600);
