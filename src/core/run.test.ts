@@ -961,8 +961,8 @@ describe('the rubber duck', () => {
 });
 
 describe('whirlpools', () => {
-  // 60 px/s scroll; the launch sits still at x 90 unless something moves it.
-  const tuning = { ...NO_WARMUP, ...steady(60), current: 0 };
+  // 60 px/s scroll; the launch sits still at x 90 unless something moves it. The pull reaches 24 px past a whirlpool's hitbox.
+  const tuning = { ...NO_WARMUP, ...steady(60), current: 0, whirlpoolReach: 24 };
   /** A run with one whirlpool at `x`, stepped until it has gone fully below the view; with every event on the way. */
   const pastOne = (x: number) => {
     const run = createRun({ viewHeight: 320, tuning, planner: whirlpoolRows(x, 100_000) });
@@ -989,9 +989,25 @@ describe('whirlpools', () => {
     expect(pulled(pastOne(x).run.launch.x)).toBe(true);
   });
 
-  it('leaves a launch it never overlaps alone', () => {
-    // 40 px left of the launch: the sprites never meet.
-    expect(pastOne(50).run.launch.x).toBe(90);
+  it('leaves a launch beyond its reach alone', () => {
+    // Its hitbox's right edge at 58, the launch's left at 84: 26 px apart.
+    expect(pastOne(40).run.launch.x).toBe(90);
+  });
+
+  it('pulls a launch within its reach, harder the closer it comes', () => {
+    /** How far left one whirlpool passing at `x` moves the launch, with drag so high it keeps almost no drift: about the pull it felt, added up. */
+    const pulled = (x: number) => {
+      const run = createRun({
+        viewHeight: 320,
+        tuning: { ...tuning, drag: 30 },
+        planner: whirlpoolRows(x, 100_000),
+      });
+      hold(run, NONE, 1200);
+      return 90 - run.launch.x;
+    };
+    // 16 px and 6 px between the hitboxes as it passes.
+    expect(pulled(50)).toBeGreaterThan(0);
+    expect(pulled(60)).toBeGreaterThan(pulled(50));
   });
 
   it.each([
@@ -999,7 +1015,7 @@ describe('whirlpools', () => {
     // The control: a pull well past full steering traps it, so the check above can fail.
     { pull: 'twice full steering', whirlpoolPull: 2 * DEFAULT_TUNING.acceleration, escapes: false },
   ])('lets a launch steer out when its pull is $pull', ({ whirlpoolPull, escapes }) => {
-    // Whirlpools 16 px apart at x 84: a long run of pull, never two at once on the launch's 20 px tall hitbox.
+    // Whirlpools 16 px apart at x 84: a long run of pull, with several reaching the launch at once.
     const run = createRun({
       viewHeight: 320,
       tuning: { ...tuning, whirlpoolPull },
@@ -1009,7 +1025,7 @@ describe('whirlpools', () => {
     // Pulled in: the launch's hitbox overlaps the column.
     expect(run.launch.x).toBeLessThan(90);
     hold(run, RIGHT, 600);
-    // Clear of the column once its hitbox's left edge passes the whirlpools' pull: 84 + 18 + 6.
+    // Clear of the column's full pull once its hitbox's left edge passes the whirlpools' hitboxes: 84 + 18 + 6.
     expect(run.launch.x > 108).toBe(escapes);
   });
 

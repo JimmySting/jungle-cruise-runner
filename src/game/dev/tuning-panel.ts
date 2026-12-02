@@ -57,6 +57,7 @@ const SLIDERS: readonly Slider[] = [
   { key: 'whirlpoolUnlock', label: 'Whirlpool unlock (m)', min: 0, max: 3000, step: 10 },
   { key: 'whirlpoolWeight', label: 'Whirlpool weight', min: 0, max: 10, step: 0.1 },
   { key: 'whirlpoolPull', label: 'Whirlpool pull (px/s²)', min: 0, max: 400, step: 5 },
+  { key: 'whirlpoolReach', label: 'Whirlpool pull reach (px)', min: 0, max: 120, step: 2 },
   { key: 'nuisanceGap', label: 'Nuisance gap to hazards (px)', min: 0, max: 300, step: 2 },
   { key: 'bankBounce', label: 'Bank bounce (×)', min: 0, max: 1, step: 0.05 },
   { key: 'launchHitboxInset', label: 'Launch hitbox inset (px)', min: 0, max: 8, step: 0.5 },

@@ -95,11 +95,12 @@ export interface ObstacleSpec {
    */
   readonly patrol?: true;
   /**
-   * For a nuisance: the tuning key holding its pull, in px/s², toward its
-   * centre on a launch whose hitbox overlaps its own. Always weaker than full
-   * steering (`acceleration`), so the launch can always steer out.
+   * For a pulling nuisance: the tuning keys holding its pull toward its centre,
+   * in px/s², full on a launch whose hitbox overlaps its own and fading to
+   * nothing `reach` px beyond it. Always weaker than full steering
+   * (`acceleration`), so the launch can always steer out.
    */
-  readonly pull?: 'whirlpoolPull';
+  readonly pull?: { readonly force: 'whirlpoolPull'; readonly reach: 'whirlpoolReach' };
 }
 
 /** Each obstacle type's kind, sprite size, hitbox inset and, for a drifting type, how it drifts; whether it is reactive or patrolling; and a nuisance's pull. */
@@ -139,7 +140,7 @@ export const OBSTACLE_TYPES: Readonly<Record<ObstacleType, ObstacleSpec>> = {
     width: WHIRLPOOL_WIDTH,
     height: WHIRLPOOL_HEIGHT,
     hitboxInset: 'whirlpoolHitboxInset',
-    pull: 'whirlpoolPull',
+    pull: { force: 'whirlpoolPull', reach: 'whirlpoolReach' },
   },
 };
 
@@ -226,8 +227,10 @@ export interface Tuning {
   whirlpoolUnlock: number;
   /** Mix: the whirlpool's base weight, relative to other obstacle types. */
   whirlpoolWeight: number;
-  /** A whirlpool's pull on the launch toward its centre, in px/s²; kept below `acceleration`, full steering. */
+  /** A whirlpool's full pull on the launch toward its centre, in px/s², once their hitboxes overlap; kept below `acceleration`, full steering. */
   whirlpoolPull: number;
+  /** How far, in px, a whirlpool's pull reaches past its hitbox, fading evenly from full at its edge to nothing here. */
+  whirlpoolReach: number;
   /**
    * Shortest clear water, in px, between a nuisance's sprite and a hazard's on
    * the next row either way, so a launch pulled off line has room to steer
@@ -332,7 +335,8 @@ export const DEFAULT_TUNING: Readonly<Tuning> = {
   crocCrossHeight: 240,
   whirlpoolUnlock: 600,
   whirlpoolWeight: 0.4,
-  whirlpoolPull: 170,
+  whirlpoolPull: 185,
+  whirlpoolReach: 32,
   nuisanceGap: 64,
   acceleration: 195,
   drag: 2.2,
@@ -491,6 +495,13 @@ const boxAround = (x: number, y: number, width: number, height: number, inset = 
   bottom: y - height / 2 + inset,
   top: y + height / 2 - inset,
 });
+
+/** The clear distance between two boxes, in px; 0 where they touch or overlap. */
+const boxGap = (a: Box, b: Box): number =>
+  Math.hypot(
+    Math.max(0, a.left - b.right, b.left - a.right),
+    Math.max(0, a.bottom - b.top, b.bottom - a.top),
+  );
 
 /** Where two boxes overlap, or nothing where they only touch or are apart. */
 const overlap = (a: Box, b: Box): Box | undefined => {
@@ -731,22 +742,32 @@ export const createRun = ({
     }
   };
 
-  /** The nuisances' pull on the launch, in px/s²: each one its hitbox overlaps pulls it toward that one's centre. */
+  /**
+   * The nuisances' pull on the launch, in px/s²: each one within reach pulls it
+   * toward that one's centre, the closer the harder. Together never stronger
+   * than the strongest one's full pull, so stacked reaches can't beat steering.
+   */
   const nuisancePull = (): Point => {
     const hitbox = launchBox(feel.launchHitboxInset);
     let x = 0;
     let y = 0;
+    let most = 0;
     for (const obstacle of obstacles) {
       const { pull, hitboxInset } = OBSTACLE_TYPES[obstacle.type];
-      if (!pull || !overlap(hitbox, obstacleBox(obstacle, feel[hitboxInset]))) continue;
+      if (!pull) continue;
+      const gap = boxGap(hitbox, obstacleBox(obstacle, feel[hitboxInset]));
+      const share = gap <= 0 ? 1 : Math.max(0, 1 - gap / Math.max(0, feel[pull.reach]));
       const dx = obstacle.x - launch.x;
       const dy = obstacle.y - launch.y;
       const length = Math.hypot(dx, dy);
-      if (length === 0) continue;
-      x += (dx / length) * feel[pull];
-      y += (dy / length) * feel[pull];
+      if (share === 0 || length === 0) continue;
+      const force = Math.max(0, feel[pull.force]);
+      most = Math.max(most, force);
+      x += (dx / length) * force * share;
+      y += (dy / length) * force * share;
     }
-    return { x, y };
+    const total = Math.hypot(x, y);
+    return total > most ? { x: (x * most) / total, y: (y * most) / total } : { x, y };
   };
 
   /**

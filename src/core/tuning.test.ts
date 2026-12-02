@@ -33,6 +33,7 @@ const TUNING: Tuning = {
   whirlpoolUnlock: 500,
   whirlpoolWeight: 0.3,
   whirlpoolPull: 80,
+  whirlpoolReach: 28,
   nuisanceGap: 60,
   acceleration: 220,
   drag: 2.2,
@@ -97,6 +98,7 @@ describe('formatTuning', () => {
   whirlpoolUnlock: 500,
   whirlpoolWeight: 0.3,
   whirlpoolPull: 80,
+  whirlpoolReach: 28,
   nuisanceGap: 60,
   acceleration: 220,
   drag: 2.2,
@@ -172,6 +174,6 @@ describe('default tuning', () => {
   });
 
   it.each(nuisances)("keeps the $type's pull below full steering", ({ pull }) => {
-    expect(DEFAULT_TUNING[pull]).toBeLessThan(DEFAULT_TUNING.acceleration);
+    expect(DEFAULT_TUNING[pull.force]).toBeLessThan(DEFAULT_TUNING.acceleration);
   });
 });
