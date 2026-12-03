@@ -231,14 +231,16 @@ Decided in [Do pickups or power-ups join the game, and what do they do?](https:/
 
 - **One pickup only: the repair crate.** A floating crate stencilled "SPARES (ASSORTED)", a River Authority supply drop that has gone astray. It is not an obstacle: it never costs hull and is never a _Cause_.
 - **Score stays distance only.** Nothing on the river adds points. No timed power-ups.
-- **Collecting restores 1 hull, never above 3.** The lost lifebuoy pip pops back onto the HUD (the reverse of the pop-off), the damage state steps back one level, and a short chime and splinter burst play (code effects). No grace period, no score change.
+- **Collecting restores 1 hull, never above 3.** The lost lifebuoy pip pops back onto the HUD (the reverse of the pop-off), the damage state steps back one level, and a short chime, a splinter burst and a lime heal glow play (code effects): the launch pulses lime and the restored pip glows in a fading halo. No grace period, no score change.
 - **It drifts.** It is carried by the current, like a drifting obstacle, so it comes down-screen a little faster than the scroll. If it is missed, it drifts off-screen and is gone.
-- **Its own signature.** A slow bob, a periodic code glint, and a palette accent reserved for it. No hazard or gag obstacle may use the glint or that accent, so a solid thing on the water is a hazard unless it carries all three.
+- **Its own signature.** A slow bob, a periodic code glint, and a palette accent reserved for it. Its lid is painted in that accent and carries a red-and-white lifebuoy, the same as the HUD's hull pips, so it reads as a hull point to fetch rather than a box to avoid. No hazard or gag obstacle may use the glint or that accent, so a solid thing on the water is a hazard unless it carries all three.
 - **Spawning.** Only while hull is below 3, rarely, with a minimum distance between crates, and never in a breather.
 - **Placement.** Placed like filler, and may sit near hazards so that fetching it is a risk. Hard rules: it is never reachable only by taking an unavoidable hit, and it never sits inside a nuisance. Skipping it is always safe.
 - **Edge cases follow existing rules.** Obstacles ignore it. It works during the grace period. The third hit starts the sinking beat with input locked, so no crate can save the launch then.
 - **Voice.** The wit lives in the stencil and an occasional bank sign (e.g. "SPARES DISPENSED: 1. PAPERWORK PENDING."). The incident report is unchanged.
 - **Rejected:** score collectibles (they would make the score mean two things and reopen the HUD and report), timed power-ups such as a shield, slow-mo, magnet or boost (they clash with the game setting scroll speed and the HUD has no room for timers), repairs on a fixed schedule (no choice involved), crates that spawn at full hull (wasted). A floating lifebuoy was liked as an alternative look and may be revisited; the crate comes first.
+
+- **Grey-box exceptions (M3, [#121](https://github.com/JimmySting/jungle-cruise-runner/issues/121)):** the chime waits for the MVP SFX ([#28](https://github.com/JimmySting/jungle-cruise-runner/issues/28)); the pip "pops back" by showing a pixel bigger in its halo for a moment, not yet as the reverse of the pop-off's fall. Revisit with the art and audio passes.
 
 Rarity, spacing, glint timing and the accent colour are tuned during the build, not here.
 

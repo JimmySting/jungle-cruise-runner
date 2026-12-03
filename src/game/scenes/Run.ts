@@ -3,6 +3,7 @@ import {
   BANK_WIDTH,
   type Drag,
   ROW_HEIGHT,
+  CRATE_SIZE,
   OBSTACLE_TYPES,
   type Obstacle,
   START_HULL,
@@ -52,6 +53,16 @@ const HIPPO_SPENT_FRAME = 'hippo/3';
 const CROC_WAITING_FRAMES = ['croc/0', 'croc/1'];
 const CROC_CROSSING_FRAMES = ['croc/2', 'croc/3', 'croc/4', 'croc/5'];
 const CROC_SPENT_FRAME = 'croc/6';
+/** The repair crate's bob in the atlas, the second frame a pixel lower, and how long each shows, in ms: 1 fps, as `anim float` in `art/crate.grid`. */
+const CRATE_FRAMES = ['crate/0', 'crate/1'];
+const CRATE_FRAME_MS = 1000;
+/** The crate's glint: a sparkle on its lid's top-right corner, `CRATE_GLINT_X`, `CRATE_GLINT_Y` px into its sprite, showing for `CRATE_GLINT_MS` every `CRATE_GLINT_PERIOD_MS`. */
+const CRATE_GLINT_X = 11;
+const CRATE_GLINT_Y = 3;
+const CRATE_GLINT_MS = 300;
+const CRATE_GLINT_PERIOD_MS = 800;
+/** The glint's arm length, in px, through each fifth of it: a dot growing to a five-pixel star and back. */
+const CRATE_GLINT_ARMS = [0, 1, 2, 1, 0];
 /** Each nuisance's frames in the atlas: the whirlpool's swirl, turning; the reeds' tips, swaying; the eddy's streaks, flowing right. */
 const NUISANCE_FRAMES: Partial<Record<ObstacleType, readonly string[]>> = {
   whirlpool: ['whirlpool/0', 'whirlpool/1'],
@@ -119,9 +130,16 @@ const FLASH_MS = 120;
 const BLINK_MS = 70;
 /** Spray at a hit: how many specks. */
 const SPRAY_COUNT = 6;
+/** Splinters bursting off a collected crate: how many. */
+const SPLINTER_COUNT = 8;
 /** A popped pip: its fall, in native px/s², and how long it takes to fade out, in seconds. */
 const PIP_GRAVITY = 160;
 const PIP_LIFE_S = 1;
+/** The heal glow on collecting a crate: how long the launch pulses and the restored pip's halo fades, and the pulse's half-period, in ms. */
+const HEAL_MS = 600;
+const HEAL_PULSE_MS = 100;
+/** How far the restored pip's halo reaches past it, in native px. */
+const HEAL_HALO_PX = 2;
 /** The lean at 1 hull, in radians. */
 const LEAN = 0.12;
 /** Where the stack puffs come from, from the launch's centre, in native px (up is negative). */
@@ -213,9 +231,11 @@ export class Run extends Scene {
   private zoneTo!: Zone;
   /** Rocks and the HUD's hull pips, both grey-box rects drawn each frame. */
   private obstacles!: GameObjects.Graphics;
-  /** Snag, hippo, crocodile, whirlpool, reeds and eddy sprites, kept under the launch; one image per such obstacle on the river, reused frame to frame. */
+  /** Snag, hippo, crocodile, whirlpool, reeds, eddy and repair crate sprites, kept under the launch; one image per such thing on the river, reused frame to frame. */
   private spriteLayer!: GameObjects.Layer;
   private sprites: GameObjects.Image[] = [];
+  /** The repair crates' glints, drawn in code over their sprites. */
+  private glints!: GameObjects.Graphics;
   /** The drifting obstacles' sprites (logs, the duck), above the rocks, snags, hippos and crocodiles and below the launch. */
   private driftingLayer!: GameObjects.Layer;
   /** One sprite per drifting obstacle on the river, with the extra turn its hit reaction has spun it, in radians. */
@@ -226,6 +246,8 @@ export class Run extends Scene {
   private damage!: GameObjects.Graphics;
   /** Spray at a hit's contact point, and the stack's grey puffs (2 hull) and black smoke (1 hull). */
   private spray!: GameObjects.Particles.ParticleEmitter;
+  /** Splinters off a collected repair crate, at the launch. */
+  private splinters!: GameObjects.Particles.ParticleEmitter;
   private puffs!: GameObjects.Particles.ParticleEmitter;
   private smoke!: GameObjects.Particles.ParticleEmitter;
   /** Bubbles rising off the launch through the sinking beat. */
@@ -234,8 +256,10 @@ export class Run extends Scene {
   private shakeUntil = 0;
   private flashUntil = 0;
   private poppedPips: PoppedPip[] = [];
-  /** Hull after the last hit, so a hit at 0 hull pops no pip. */
+  /** Hull after the last hit or crate, so a hit at 0 hull pops no pip. */
   private lastHitHull = START_HULL;
+  /** The pip a crate just popped back, and the scene-clock time its heal glow ends at. */
+  private healed = { pip: -1, until: 0 };
   /** Distance in the right-bank slot of the HUD strip. */
   private distanceText!: GameObjects.BitmapText;
   /** Whole metres last shown, so the HUD and `data-distance` change only when it does. */
@@ -279,6 +303,7 @@ export class Run extends Scene {
     this.recordUntil = 0;
     this.poppedPips = [];
     this.lastHitHull = START_HULL;
+    this.healed = { pip: -1, until: 0 };
     if (!this.textures.exists(PIXEL)) {
       this.make
         .graphics({}, false)
@@ -303,6 +328,7 @@ export class Run extends Scene {
       .setTint(PALETTE.zoneTagline);
     this.obstacles = this.add.graphics();
     this.spriteLayer = this.add.layer();
+    this.glints = this.add.graphics();
     this.sprites = [];
     this.driftingLayer = this.add.layer();
     this.drifting = new Map();
@@ -340,6 +366,13 @@ export class Run extends Scene {
       speed: { min: 10, max: 30 },
       lifespan: 350,
       tint: PALETTE.hitWhite,
+      alpha: { start: 1, end: 0 },
+    });
+    this.splinters = this.add.particles(0, 0, PIXEL, {
+      emitting: false,
+      speed: { min: 15, max: 40 },
+      lifespan: 300,
+      tint: PALETTE.splinter,
       alpha: { start: 1, end: 0 },
     });
     this.hud = this.add.graphics();
@@ -502,7 +535,8 @@ export class Run extends Scene {
       if (event.type === 'hit') {
         this.showHit(event);
         playSfx('hit');
-      } else if (event.type === 'bump') playSfx('bump');
+      } else if (event.type === 'collect') this.showCollect(event);
+      else if (event.type === 'bump') playSfx('bump');
       else if (event.type === 'zoneEntry') this.enterZone(event.zone);
       else if (event.type === 'newRecord') this.recordUntil = this.time.now + RECORD_FLASH_MS;
       else if (event.type === 'phase') this.enter(event.from, event.to);
@@ -609,6 +643,7 @@ export class Run extends Scene {
     this.touch = undefined;
     this.poppedPips = [];
     this.lastHitHull = START_HULL;
+    this.healed = { pip: -1, until: 0 };
     this.shakeUntil = 0;
     this.flashUntil = 0;
     this.recordUntil = 0;
@@ -687,6 +722,16 @@ export class Run extends Scene {
         vy: -50,
         life: PIP_LIFE_S,
       });
+    }
+    this.lastHitHull = hull;
+  }
+
+  /** A crate collected: a splinter burst at the launch, the launch pulsing with the heal glow, and the lost pip popping back onto the HUD in a fading halo. The damage state steps back by itself, drawn from hull. */
+  private showCollect({ hull }: Extract<RunEvent, { type: 'collect' }>): void {
+    const { x, y } = this.run.launch;
+    this.splinters.explode(SPLINTER_COUNT, x, this.view.viewHeight - y);
+    if (hull > this.lastHitHull) {
+      this.healed = { pip: hull - 1, until: this.time.now + HEAL_MS };
     }
     this.lastHitHull = hull;
   }
@@ -781,7 +826,10 @@ export class Run extends Scene {
       .setRotation(lean)
       .setAlpha(1 - sinking)
       .setVisible(visible);
+    const healing = now < this.healed.until && Math.floor(now / HEAL_PULSE_MS) % 2 === 0;
     if (now < this.flashUntil) this.launch.setTint(PALETTE.hitWhite).setTintMode(TintModes.FILL);
+    // Added, not filled, so the launch glows lime rather than turning into a lime silhouette.
+    else if (healing) this.launch.setTint(PALETTE.heal).setTintMode(TintModes.ADD);
     else this.launch.setTint(NO_TINT).setTintMode(TintModes.MULTIPLY);
 
     // Damage state (GLOSSARY.md), grey-box: a patch at 2 hull, dents and the lean at 1.
@@ -879,6 +927,22 @@ export class Run extends Scene {
         for (let i = 3; i < width - 3; i++) g.fillRect(left + i, top + i, 1, 1);
       }
     }
+    // Crates on top of the static obstacles they drift past, each glinting: its signature, never on an obstacle.
+    const now = this.time.now;
+    const bob = Math.floor(now / CRATE_FRAME_MS) % CRATE_FRAMES.length;
+    const glint = now % CRATE_GLINT_PERIOD_MS;
+    const glints = this.glints.clear().fillStyle(PALETTE.crateGlint);
+    for (const { x, y } of this.run.crates) {
+      const left = Math.round(x - CRATE_SIZE / 2);
+      const top = viewHeight - Math.round(y + CRATE_SIZE / 2);
+      this.sprite(sprites++, CRATE_FRAMES[bob]!, left, top);
+      if (glint >= CRATE_GLINT_MS) continue;
+      // The frame's index is how far it has bobbed down.
+      const gx = left + CRATE_GLINT_X;
+      const gy = top + bob + CRATE_GLINT_Y;
+      const arm = CRATE_GLINT_ARMS[Math.floor((glint / CRATE_GLINT_MS) * CRATE_GLINT_ARMS.length)]!;
+      glints.fillRect(gx - arm, gy, 2 * arm + 1, 1).fillRect(gx, gy - arm, 1, 2 * arm + 1);
+    }
     for (const image of this.sprites.slice(sprites)) image.setVisible(false);
   }
 
@@ -950,9 +1014,17 @@ export class Run extends Scene {
   private drawHull(): void {
     const g = this.hud.clear();
     const radius = PIP_SIZE / 2;
+    // The restored pip's heal glow, from 1 down to 0.
+    const glow = Math.max(0, this.healed.until - this.time.now) / HEAL_MS;
     for (let i = 0; i < START_HULL; i++) {
+      const healing = i === this.healed.pip && glow > 0;
+      if (healing) {
+        g.fillStyle(PALETTE.heal, glow);
+        g.fillCircle(pipX(i), HUD_TOP + radius, radius + HEAL_HALO_PX);
+      }
       g.fillStyle(i < this.run.hull ? PALETTE.hullPip : PALETTE.hullPipLost);
-      g.fillCircle(pipX(i), HUD_TOP + radius, radius);
+      // A pixel bigger for the first half of the glow: the pop.
+      g.fillCircle(pipX(i), HUD_TOP + radius, healing && glow > 0.5 ? radius + 1 : radius);
     }
     for (const { x, y, life } of this.poppedPips) {
       g.fillStyle(PALETTE.hullPip, life / PIP_LIFE_S);

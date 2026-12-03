@@ -2,7 +2,7 @@
 // exactly the obstacles it set up and no random ones. Never imported by the game.
 
 import { type Bank, crocX, type ObstacleType, type Planner, snagX } from './planner';
-import { OBSTACLE_TYPES } from './run';
+import { CRATE_SIZE, OBSTACLE_TYPES, ROCK_SIZE } from './run';
 
 /** Endless empty water: a run nothing can hit. */
 export const NO_ROCKS: Planner = {
@@ -50,3 +50,20 @@ export const reedsRows = (x: number, gap: number): Planner => rows('reeds', x, g
 
 /** One eddy at `x` per stretch, with `gap` px of clear water above it. */
 export const eddyRows = (x: number, gap: number): Planner => rows('eddy', x, gap);
+
+/**
+ * One crate slot at `x` per stretch, `gap` px above a rock at `rockX` on the
+ * stretch's bottom edge (or above that edge, with no rock), with `gap` px of
+ * clear water above the slot.
+ */
+export const crateRows = (x: number, gap: number, rockX?: number): Planner => {
+  const below = rockX === undefined ? 0 : ROCK_SIZE;
+  return {
+    next: () => ({
+      kind: 'filler',
+      length: below + gap + CRATE_SIZE + gap,
+      placements: rockX === undefined ? [] : [{ type: 'rock', x: rockX, y: ROCK_SIZE / 2 }],
+      crate: { x, y: below + gap + CRATE_SIZE / 2 },
+    }),
+  };
+};

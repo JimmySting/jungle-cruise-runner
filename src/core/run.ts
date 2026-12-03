@@ -1,7 +1,7 @@
 // The run: one trip down the river (GLOSSARY.md). Stepped one fixed tick at a
 // time by the scene: scrolls the river, counts distance, moves the launch
 // inside the Reach, spawns the obstacles the planner lays out and takes hull
-// for hits.
+// for hits, and spawns repair crates at its crate slots, giving hull back for each one collected.
 
 import { difficultyAt } from './difficulty';
 import {
@@ -75,6 +75,9 @@ export const REEDS_HEIGHT = 24;
 /** The eddy's sprite size in native px: a patch of churned water curling one way, seen at the launch's slant. */
 export const EDDY_WIDTH = 40;
 export const EDDY_HEIGHT = 24;
+
+/** The repair crate's sprite is this many native px square: it fits the narrowest way through, the launch's width. */
+export const CRATE_SIZE = 16;
 
 /** What every obstacle of one type shares. */
 export interface ObstacleSpec {
@@ -291,6 +294,10 @@ export interface Tuning {
    * clear. Below `rowGapMin` it changes nothing.
    */
   nuisanceGap: number;
+  /** The repair crate's drift speed (GLOSSARY.md): how much faster than the scroll it comes down the river, in px/s. */
+  crateDrift: number;
+  /** Shortest distance between one crate slot and the next, in metres, so repairs stay rare. */
+  crateGap: number;
   /** How fast full steering speeds the launch up, in px/s², on open water; a slowing nuisance keeps only a share of it. */
   acceleration: number;
   /** Fraction of the launch's own velocity bled off per second, on open water; a slowing nuisance's drag replaces it. */
@@ -405,6 +412,8 @@ export const DEFAULT_TUNING: Readonly<Tuning> = {
   eddyWeight: 0.4,
   eddyShove: 185,
   nuisanceGap: 64,
+  crateDrift: 20,
+  crateGap: 250,
   acceleration: 195,
   drag: 2.2,
   topSpeed: 120,
@@ -512,7 +521,9 @@ export type RunEvent =
   /** The launch met a bank at `BUMP_MIN_SPEED` or more. Harmless; it only bounces. */
   | { readonly type: 'bump' }
   /** The river entered `zone`: the opener on the first step, then each zone boundary as it reaches the spawn line. */
-  | { readonly type: 'zoneEntry'; readonly zone: Zone };
+  | { readonly type: 'zoneEntry'; readonly zone: Zone }
+  /** The launch collected a repair crate: one hull back, never above `START_HULL`, with the hull now. */
+  | { readonly type: 'collect'; readonly hull: number };
 
 export interface Run {
   /** Total river scrolled since the start, in native px. */
@@ -530,6 +541,8 @@ export interface Run {
   readonly hull: number;
   /** Obstacles on the river, lowest first once spawned; those fully below the view are gone. */
   readonly obstacles: readonly Obstacle[];
+  /** Repair crates' centres on the river, `CRATE_SIZE` square, lowest first; collected ones and those fully below the view are gone. */
+  readonly crates: readonly Point[];
   /** What happened during the last step. */
   readonly events: readonly RunEvent[];
   /** The zone the river last entered (see the `zoneEntry` event); the opener until then. */
@@ -605,6 +618,12 @@ interface RiverObstacle {
   shaving: boolean;
   /** Whether the hitboxes overlapped during the grace period this pass, which rules out a close shave. */
   graced: boolean;
+}
+
+/** A repair crate, or a slot for one, as the run keeps it: its centre's `x`, and where its centre sits on the river (the scroll at which it is on the view's bottom edge). */
+interface RiverCrate {
+  x: number;
+  riverY: number;
 }
 
 /** The box around an obstacle's sprite, or its hitbox with the inset. */
@@ -689,6 +708,15 @@ export const createRun = ({
   let nextStretch = spawnLine;
   /** Planned obstacles not yet at the spawn line, lowest first. */
   let planned: { placement: Placement; riverY: number }[] = [];
+  /** Crate slots not yet at the spawn line, lowest first. */
+  let plannedCrates: RiverCrate[] = [];
+  /** Crates on the river, lowest first: drifting moves each one's `riverY` down. */
+  let floating: RiverCrate[] = [];
+  /** The crates as the run shows them, in `floating`'s order. */
+  let crates: Point[] = [];
+  const showCrates = () => {
+    crates = floating.map(({ x, riverY }) => ({ x, y: riverY - scroll }));
+  };
   const launch = { x: VIEW_WIDTH / 2, y: Math.round(viewHeight * START_HEIGHT), vx: 0, vy: 0 };
   /** Steers in proportion to how far the launch is from the drag's target, full at `fullSteerDistance`. */
   const steerToward = ({ launch: start, from, to }: Drag): Steer => {
@@ -710,10 +738,11 @@ export const createRun = ({
       events.push({ type: 'zoneEntry', zone: zones(zoneIndex) });
     }
     while (nextStretch - scroll <= spawnLine) {
-      const { length, placements } = planner.next(feel, nextStretch / PX_PER_METRE);
+      const { length, placements, crate } = planner.next(feel, nextStretch / PX_PER_METRE);
       for (const placement of placements) {
         planned.push({ placement, riverY: nextStretch + placement.y });
       }
+      if (crate) plannedCrates.push({ x: crate.x, riverY: nextStretch + crate.y });
       nextStretch += length;
     }
     let due = 0;
@@ -741,6 +770,11 @@ export const createRun = ({
         graced: false,
       });
     }
+    // A slot spawns a crate only while hull is down; otherwise it stays empty water.
+    while (plannedCrates.length > 0 && plannedCrates[0]!.riverY - scroll <= spawnLine) {
+      const slot = plannedCrates.shift()!;
+      if (hull < START_HULL) floating.push(slot);
+    }
   };
 
   /** Moves the obstacles with the river, drifting and crossing ones on top of it, and drops those fully below the view. */
@@ -766,6 +800,10 @@ export const createRun = ({
     // Filtered, not cut from the front: a drifting obstacle can leave the view before one spawned earlier.
     river = river.filter(({ obstacle }) => obstacle.y + obstacle.height / 2 >= 0);
     obstacles = river.map(({ obstacle }) => obstacle);
+    // Crates drift like a drifting obstacle, without the slide.
+    for (const crate of floating) crate.riverY -= Math.max(0, feel.crateDrift) * TICK;
+    floating = floating.filter(({ riverY }) => riverY - scroll + CRATE_SIZE / 2 >= 0);
+    showCrates();
   };
 
   /** Checks each live obstacle against the launch: a hit, a touch in grace, or a close shave; surfaces a submerged one lined up with it. */
@@ -829,6 +867,19 @@ export const createRun = ({
         entry.graced = false;
       }
     }
+  };
+
+  /** Collects every crate the launch's hitbox touches: one hull back each, grace period or not; never once sunk. */
+  const checkCrates = () => {
+    if (finalDistance !== undefined) return;
+    const hitbox = launchBox(feel.launchHitboxInset);
+    floating = floating.filter(({ x, riverY }) => {
+      if (!overlap(hitbox, boxAround(x, riverY - scroll, CRATE_SIZE, CRATE_SIZE))) return true;
+      hull = Math.min(START_HULL, hull + 1);
+      events.push({ type: 'collect', hull });
+      return false;
+    });
+    showCrates();
   };
 
   /** The share of full steering the launch keeps and the drag it feels: its own, or those of the slowing nuisance its hitbox overlaps. */
@@ -924,6 +975,9 @@ export const createRun = ({
     get obstacles() {
       return obstacles;
     },
+    get crates() {
+      return crates;
+    },
     get events() {
       return events;
     },
@@ -986,12 +1040,14 @@ export const createRun = ({
       spawnObstacles();
       moveObstacles();
       checkObstacles();
+      checkCrates();
     },
     setViewHeight(height) {
       spawnLine = spawnLineFor(height);
       viewTop = height;
       // Obstacles a taller view would already show are dropped, and the next stretch starts at the new spawn line, so nothing pops in.
       planned = planned.filter(({ riverY }) => riverY - scroll >= spawnLine);
+      plannedCrates = plannedCrates.filter(({ riverY }) => riverY - scroll >= spawnLine);
       nextStretch = Math.max(nextStretch, scroll + spawnLine);
       top = topFor(height);
       launch.y = Math.min(launch.y, top);

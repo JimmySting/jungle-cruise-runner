@@ -1,0 +1,44 @@
+# Repair crate: the one pickup, a floating "SPARES (ASSORTED)" crate. Top-down
+# 3/4 view: the lid painted in the crate's reserved lavender accent (no other
+# sprite may use it) with a red-and-white lifebuoy on it, the same as the HUD's
+# hull pips, so it reads as a hull point to fetch, not a box to avoid. A
+# darker violet front face below the lid and a dark outline, so it reads as
+# solid. Grey-box placeholder at the real size; M4 draws it.
+# float: its slow bob, down a pixel into the ripple at its waterline and back.
+# Its glint is drawn in code (src/game/scenes/Run.ts).
+size 16 16
+anim float 2 1
+
+................
+..kkkkkkkkkkkk..
+..kaaarrwwaaak..
+..kaarrrwwwaak..
+..karrraawwwak..
+..karraaaawwak..
+..kawwaaaarrak..
+..kawwwaarrrak..
+..kaawwwrrraak..
+..kaaawwrraaak..
+..kvvVvvvvVvvk..
+..kVVVVVVVVVVk..
+..kkkkkkkkkkkk..
+.mm..........mm.
+...mmmmmmmmmm...
+................
+
+................
+................
+..kkkkkkkkkkkk..
+..kaaarrwwaaak..
+..kaarrrwwwaak..
+..karrraawwwak..
+..karraaaawwak..
+..kawwaaaarrak..
+..kawwwaarrrak..
+..kaawwwrrraak..
+..kaaawwrraaak..
+..kvvVvvvvVvvk..
+..kVVVVVVVVVVk..
+.mkkkkkkkkkkkkm.
+...mmmmmmmmmm...
+................
