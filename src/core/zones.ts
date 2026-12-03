@@ -8,7 +8,7 @@ import { PX_PER_METRE, type Tuning } from './run';
 
 /** One zone, as data. */
 export interface Zone {
-  /** Its name, as the River Authority signs it. */
+  /** Its name, as the River Authority signs it, shown over the water at its entry. */
   readonly name: string;
   /** Flat grey-box water colour, from the palette (`art/palette.txt`), as 0xRRGGBB. */
   readonly water: number;
@@ -18,8 +18,6 @@ export interface Zone {
   readonly bankTick: number;
   /** Emphasis: what each obstacle type's mix weight is multiplied by in this zone; 1 for a type left out. */
   readonly emphasis: Readonly<Partial<Record<ObstacleType, number>>>;
-  /** The zone-entry bank sign's line. shortcut: one fixed placeholder line, until the sign pools ticket deals them from a pool. */
-  readonly sign: string;
 }
 
 /** The opener: every run starts here, and only here. Calm, and leaning on rocks and logs. */
@@ -29,7 +27,6 @@ export const OPENER: Zone = {
   bank: 0x26854c, // G
   bankTick: 0x5ab552, // g
   emphasis: { rock: 2, log: 2, snag: 0.5 },
-  sign: 'BROCHURE WATERS. AS ADVERTISED.',
 };
 
 /** Every zone but the opener: dealt from a shuffle-bag after it. */
@@ -40,7 +37,6 @@ export const DEALT_ZONES: readonly Zone[] = [
     bank: 0x006554, // j
     bankTick: 0x62a477, // S
     emphasis: { hippo: 3, snag: 1.5, reeds: 1.5, log: 1.5 },
-    sign: 'HIPPOS: NOT NATIVE. PRESENT ANYWAY.',
   },
   {
     name: 'The Nil',
@@ -48,7 +44,6 @@ export const DEALT_ZONES: readonly Zone[] = [
     bank: 0xce9248, // t
     bankTick: 0xdab163, // Y
     emphasis: { croc: 3, reeds: 1.5, rock: 1.5 },
-    sign: 'THE NIL. NOT TO BE CONFUSED WITH.',
   },
 ];
 

@@ -74,8 +74,11 @@ const SIGN_BOARD_WIDTH = 20;
 const SIGN_BOARD_HEIGHT = 10;
 const SIGN_POST_WIDTH = 2;
 const SIGN_POST_HEIGHT = 6;
-/** Gap between the sign's line, on the water beside the board, and either bank, in native px. */
+/** Gap between the zone name, centred over the water, and either bank, in native px. */
 const SIGN_TEXT_GAP = 3;
+/** The zone name blinks between these two opacities, this many ms each: always see-through, so it plainly reads as something to pass through. */
+const ZONE_NAME_ALPHAS = [0.75, 0.35] as const;
+const ZONE_NAME_BLINK_MS = 300;
 /** Gap between the top of the view and the HUD text, in native px. */
 const HUD_TOP = 1;
 /** Gap between the bottom of the view and the first-run hint, in native px: inside the thumb margin below the Reach. */
@@ -196,7 +199,7 @@ export class Run extends Scene {
   /** Seconds of real time not yet stepped. */
   private pending = 0;
   private river!: GameObjects.Graphics;
-  /** The zone-entry bank sign's board and post, and its line beside it, scrolling with the river. */
+  /** The zone-entry bank sign's board and post, and the zone's name over the water beside it, scrolling with the river. */
   private signBoard!: GameObjects.Graphics;
   private signText!: GameObjects.BitmapText;
   /** Where the bottom of the sign is, in native px of river (comparable with the run's scroll); none while no sign is up. */
@@ -283,8 +286,9 @@ export class Run extends Scene {
     this.river = this.add.graphics();
     this.signBoard = this.add.graphics();
     this.signText = this.add
-      .bitmapText(0, 0, FONT, '')
-      .setOrigin(0, 1)
+      .bitmapText(VIEW_WIDTH / 2, 0, FONT, '')
+      .setOrigin(0.5, 1)
+      .setCenterAlign()
       .setMaxWidth(VIEW_WIDTH - 2 * BANK_WIDTH - 2 * SIGN_TEXT_GAP)
       .setTint(PALETTE.hudText);
     this.obstacles = this.add.graphics();
@@ -622,10 +626,10 @@ export class Run extends Scene {
     this.zoneFrom = this.zoneTo;
     this.zoneTo = zone;
     this.signAt = this.run.scroll + this.view.viewHeight + ROW_HEIGHT;
-    this.signText.setText(zone.sign);
+    this.signText.setText(zone.name.toUpperCase());
   }
 
-  /** The zone-entry bank sign where the river has brought it, until it is fully below the view. */
+  /** The zone-entry bank sign and the zone's name, blinking, where the river has brought them, until fully below the view. */
   private drawSign(): void {
     const g = this.signBoard.clear();
     // Up from the view's bottom edge.
@@ -648,7 +652,8 @@ export class Run extends Scene {
       SIGN_BOARD_WIDTH,
       SIGN_BOARD_HEIGHT,
     );
-    this.signText.setPosition(BANK_WIDTH + SIGN_TEXT_GAP, y).setVisible(true);
+    const blink = Math.floor(this.time.now / ZONE_NAME_BLINK_MS) % ZONE_NAME_ALPHAS.length;
+    this.signText.setY(y).setAlpha(ZONE_NAME_ALPHAS[blink]).setVisible(true);
   }
 
   /** The Slap's looks for one hit: shake, flash, spray at the contact and the lost pip popping off. */

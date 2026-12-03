@@ -30,7 +30,7 @@ Decided in [What is the game's tone, identity, and how does wit show up?](https:
   - **Title tagline**: a rotating deadpan line under the title on the title screen. No loading-screen jokes.
   - **Zone names** and **gag obstacle behaviors**: content decided in the zones and obstacle-catalog work, under these tone rules. Every gag must still read instantly as a hazard.
 - **Freshness: shuffle-bag pools with cross-run memory.** Each pool (per obstacle type, per zone, taglines, signs) deals lines without repeats until exhausted, and lines already seen in earlier runs (remembered in localStorage) are dealt after unseen ones.
-- **Hard rule: wit never blocks play.** No joke text covers the river during a run, and no joke carries information needed to survive.
+- **Hard rule: wit never blocks play.** No joke carries information needed to survive. Text may cross the river, but always see-through, so it never hides the water or anything on it and plainly reads as something to pass through (e.g. the zone name at each zone entry).
 - **Rejected:** a visible skipper with quip bubbles and an unseen narrator (deferred, not ruled out forever; a skipper could return after the MVP), second-person copy, newspaper-headline and tombstone game-over formats, pure-random line selection.
 
 Actual line content, rank names, and thresholds are written during the build, not here.
@@ -205,7 +205,6 @@ Decided in [What are the game flow screens and HUD?](https://github.com/JimmySti
   - **Right bank:** current distance in whole metres, no space ("1240m"), right-aligned in Galmuri7.
   - **Past 9,999 m** the "m" is dropped ("12400"), so the 26 px right-bank slot fits up to 99,999. The incident report always shows the unit.
   - No high score during the run; a one-time "NEW RECORD" flash shows when it is passed. The bottom of the screen stays clear for the thumb.
-  - **Zone-entry sign exception (provisional, M3 grey-box):** the zone-entry bank sign's line is too wide for a 26 px bank, so it scrolls past on the water beside its board, over the obstacle-free breather that opens the zone. Revisit with the real sign art (M4).
   - **NEW RECORD exception:** the flash is too wide for a 26 px bank slot (46 px in Galmuri7), so it blinks for about 1.5 s centred in the top strip, over the water above the Reach, where the launch can never be. Playtesting at the M2 scroll speed found it not distracting. Revisit once scroll speed and obstacle density ramp up ([#88](https://github.com/JimmySting/jungle-cruise-runner/issues/88)).
 - **Rejected:** a pause feature (with its overlay, countdown resume and pause button), resuming instantly after the tab returns, ending the run when the tab is hidden, playing letterboxed in landscape, a separate tap-to-enable-sound step, a countdown before each run, a high score in the in-run HUD, a bottom HUD strip, extra stats on the report, joke distance units.
 
