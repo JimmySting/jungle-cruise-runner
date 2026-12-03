@@ -53,9 +53,14 @@ const HIPPO_SPENT_FRAME = 'hippo/3';
 const CROC_WAITING_FRAMES = ['croc/0', 'croc/1'];
 const CROC_CROSSING_FRAMES = ['croc/2', 'croc/3', 'croc/4', 'croc/5'];
 const CROC_SPENT_FRAME = 'croc/6';
-/** The repair crate's float loop in the atlas, and how long each frame shows, in ms: 2 fps, as `anim float` in `art/crate.grid`. */
-const CRATE_FRAMES = ['crate/0', 'crate/1', 'crate/2', 'crate/3'];
-const CRATE_FRAME_MS = 500;
+/** The repair crate's bob in the atlas, the second frame a pixel lower, and how long each shows, in ms: 1 fps, as `anim float` in `art/crate.grid`. */
+const CRATE_FRAMES = ['crate/0', 'crate/1'];
+const CRATE_FRAME_MS = 1000;
+/** The crate's glint: a sparkle on its lid's top-right corner, `CRATE_GLINT_X`, `CRATE_GLINT_Y` px into its sprite, showing for `CRATE_GLINT_MS` every `CRATE_GLINT_PERIOD_MS`. */
+const CRATE_GLINT_X = 11;
+const CRATE_GLINT_Y = 3;
+const CRATE_GLINT_MS = 180;
+const CRATE_GLINT_PERIOD_MS = 1400;
 /** Each nuisance's frames in the atlas: the whirlpool's swirl, turning; the reeds' tips, swaying; the eddy's streaks, flowing right. */
 const NUISANCE_FRAMES: Partial<Record<ObstacleType, readonly string[]>> = {
   whirlpool: ['whirlpool/0', 'whirlpool/1'],
@@ -227,6 +232,8 @@ export class Run extends Scene {
   /** Snag, hippo, crocodile, whirlpool, reeds, eddy and repair crate sprites, kept under the launch; one image per such thing on the river, reused frame to frame. */
   private spriteLayer!: GameObjects.Layer;
   private sprites: GameObjects.Image[] = [];
+  /** The repair crates' glints, drawn in code over their sprites. */
+  private glints!: GameObjects.Graphics;
   /** The drifting obstacles' sprites (logs, the duck), above the rocks, snags, hippos and crocodiles and below the launch. */
   private driftingLayer!: GameObjects.Layer;
   /** One sprite per drifting obstacle on the river, with the extra turn its hit reaction has spun it, in radians. */
@@ -319,6 +326,7 @@ export class Run extends Scene {
       .setTint(PALETTE.zoneTagline);
     this.obstacles = this.add.graphics();
     this.spriteLayer = this.add.layer();
+    this.glints = this.add.graphics();
     this.sprites = [];
     this.driftingLayer = this.add.layer();
     this.drifting = new Map();
@@ -917,18 +925,31 @@ export class Run extends Scene {
         for (let i = 3; i < width - 3; i++) g.fillRect(left + i, top + i, 1, 1);
       }
     }
-    // Crates on top of the static obstacles they drift past.
+    // Crates on top of the static obstacles they drift past, each glinting: its signature, never on an obstacle.
+    const now = this.time.now;
+    const bob = Math.floor(now / CRATE_FRAME_MS) % CRATE_FRAMES.length;
+    const glint = now % CRATE_GLINT_PERIOD_MS;
+    const glints = this.glints.clear().fillStyle(PALETTE.crateGlint);
     for (const { x, y } of this.run.crates) {
       const left = Math.round(x - CRATE_SIZE / 2);
       const top = viewHeight - Math.round(y + CRATE_SIZE / 2);
-      this.sprite(sprites++, this.loopFrame(CRATE_FRAMES, CRATE_FRAME_MS), left, top);
+      this.sprite(sprites++, CRATE_FRAMES[bob]!, left, top);
+      if (glint >= CRATE_GLINT_MS) continue;
+      // The frame's index is how far it has bobbed down.
+      const gx = left + CRATE_GLINT_X;
+      const gy = top + bob + CRATE_GLINT_Y;
+      glints.fillRect(gx, gy, 1, 1);
+      // A dot, then a four-point star at its middle third, then a dot again.
+      if (glint >= CRATE_GLINT_MS / 3 && glint < (2 * CRATE_GLINT_MS) / 3) {
+        glints.fillRect(gx - 1, gy, 3, 1).fillRect(gx, gy - 1, 1, 3);
+      }
     }
     for (const image of this.sprites.slice(sprites)) image.setVisible(false);
   }
 
-  /** The frame of a loop showing now, each frame `frameMs` long: an obstacle's 4 fps unless given. */
-  private loopFrame(frames: readonly string[], frameMs = LOOP_FRAME_MS): string {
-    return frames[Math.floor(this.time.now / frameMs) % frames.length]!;
+  /** The frame of an obstacle's 4 fps loop showing now. */
+  private loopFrame(frames: readonly string[]): string {
+    return frames[Math.floor(this.time.now / LOOP_FRAME_MS) % frames.length]!;
   }
 
   /** The `index`th sprite on the river, showing atlas `frame` with its top-left corner at (`left`, `top`) in native px, unflipped, untinted and uncropped. */

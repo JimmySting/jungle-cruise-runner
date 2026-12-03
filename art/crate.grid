@@ -1,25 +1,26 @@
 # Repair crate: the one pickup, a floating "SPARES (ASSORTED)" crate. Top-down
-# 3/4 view: the lid in tan planks with a brown seam, the darker front face
-# below it, a dark outline so it reads as solid, and the crate's reserved
-# lavender accent stencilled across the lid (no other sprite may use it).
-# Grey-box placeholder at the real size; M4 draws it.
-# float: its signature, a slow bob down a pixel and back in the ripple at its
-# waterline, with a glint on the lid's corner as it rises.
+# 3/4 view: the lid painted in the crate's reserved lavender accent (no other
+# sprite may use it) with a red-and-white lifebuoy on it, the same as the HUD's
+# hull pips, so it reads as a hull point to fetch, not a box to avoid. A
+# darker violet front face below the lid and a dark outline, so it reads as
+# solid. Grey-box placeholder at the real size; M4 draws it.
+# float: its slow bob, down a pixel into the ripple at its waterline and back.
+# Its glint is drawn in code (src/game/scenes/Run.ts).
 size 16 16
-anim float 4 2
+anim float 2 1
 
 ................
-................
 ..kkkkkkkkkkkk..
-..kttttttttttk..
-..ktaaaaaaaatk..
-..kttttttttttk..
-..kbbbbbbbbbbk..
-..kttttttttttk..
-..ktaaaaaaaatk..
-..kttttttttttk..
-..kddddddddddk..
-..kDDDDDDDDDDk..
+..kaaarrwwaaak..
+..kaarrrwwwaak..
+..karrraawwwak..
+..karraaaawwak..
+..kawwaaaarrak..
+..kawwwaarrrak..
+..kaawwwrrraak..
+..kaaawwrraaak..
+..kvvVvvvvVvvk..
+..kVVVVVVVVVVk..
 ..kkkkkkkkkkkk..
 .mm..........mm.
 ...mmmmmmmmmm...
@@ -28,50 +29,16 @@ anim float 4 2
 ................
 ................
 ..kkkkkkkkkkkk..
-..kwwttttttttk..
-..kwaaaaaaaatk..
-..kttttttttttk..
-..kbbbbbbbbbbk..
-..kttttttttttk..
-..ktaaaaaaaatk..
-..kttttttttttk..
-..kddddddddddk..
-..kDDDDDDDDDDk..
-..kkkkkkkkkkkk..
-.mm..........mm.
-...mmmmmmmmmm...
-................
-
-................
-................
-................
-..kkkkkkkkkkkk..
-..kttttttttttk..
-..ktaaaaaaaatk..
-..kttttttttttk..
-..kbbbbbbbbbbk..
-..kttttttttttk..
-..ktaaaaaaaatk..
-..kttttttttttk..
-..kddddddddddk..
-..kDDDDDDDDDDk..
-.mkkkkkkkkkkkkm.
-...mmmmmmmmmm...
-................
-
-................
-................
-................
-..kkkkkkkkkkkk..
-..kttttttttttk..
-..ktaaaaaaaatk..
-..kttttttttttk..
-..kbbbbbbbbbbk..
-..kttttttttttk..
-..ktaaaaaaaatk..
-..kttttttttttk..
-..kddddddddddk..
-..kDDDDDDDDDDk..
+..kaaarrwwaaak..
+..kaarrrwwwaak..
+..karrraawwwak..
+..karraaaawwak..
+..kawwaaaarrak..
+..kawwwaarrrak..
+..kaawwwrrraak..
+..kaaawwrraaak..
+..kvvVvvvvVvvk..
+..kVVVVVVVVVVk..
 .mkkkkkkkkkkkkm.
 ...mmmmmmmmmm...
 ................
