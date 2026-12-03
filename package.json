@@ -21,7 +21,8 @@
     "art:preview": "node scripts/preview-art.ts",
     "audio:encode": "node scripts/encode-audio.ts",
     "sfx:links": "node scripts/sfx-links.ts",
-    "worktrees:clean": "bash scripts/clean-worktrees.sh"
+    "worktrees:clean": "bash scripts/clean-worktrees.sh",
+    "context:report": "node scripts/context-report.ts"
   },
   "dependencies": {
     "phaser": "~4.2.1"
