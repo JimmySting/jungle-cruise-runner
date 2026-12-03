@@ -36,6 +36,7 @@ import {
 } from './stub-planners';
 import { VIEW_WIDTH } from './view';
 import { CAUSES } from './copy';
+import { DEALT_ZONES, OPENER, ZONE_BLEND_LENGTH, type Zone } from './zones';
 
 /** A run with no rocks in the way unless the test brings its own planner, so random rocks never knock a test's launch about. */
 const createRun = (options: RunOptions = {}): Run =>
@@ -54,6 +55,10 @@ const DOWN: Steer = { x: 0, y: -1 };
 
 /** Tuning for a river that scrolls at `speed` px/s all run: the difficulty curve starts at its cap. */
 const steady = (speed: number): Partial<Tuning> => ({ startSpeed: speed, speedCap: speed });
+
+/** The last step's events but zone entries, which every run has whatever its obstacles. */
+const obstacleEvents = (run: Run): RunEvent[] =>
+  run.events.filter(({ type }) => type !== 'zoneEntry');
 
 /** Steps until the first hit, then returns the run with that step's events still readable. */
 const untilHit = (run: Run, steer: Steer = NONE): Run => {
@@ -405,7 +410,7 @@ const collect = (run: Run, ticks: number, steer: Steer = NONE): RunEvent[] => {
   const events: RunEvent[] = [];
   for (let i = 0; i < ticks; i++) {
     run.step(steer);
-    events.push(...run.events);
+    events.push(...obstacleEvents(run));
   }
   return events;
 };
@@ -976,7 +981,7 @@ describe('whirlpools', () => {
     for (let i = 0; i < 1200 && !(seen && run.obstacles.length === 0); i++) {
       run.step();
       seen ||= run.obstacles.length > 0;
-      events.push(...run.events);
+      events.push(...obstacleEvents(run));
     }
     return { run, events };
   };
@@ -1068,7 +1073,7 @@ describe('reeds', () => {
     const events: RunEvent[] = [];
     for (let i = 0; i < 300; i++) {
       run.step();
-      events.push(...run.events);
+      events.push(...obstacleEvents(run));
     }
     expect(run.hull).toBe(3);
     expect(events).toEqual([]);
@@ -1154,7 +1159,7 @@ describe('eddies', () => {
     for (let i = 0; i < 1200 && !(seen && run.obstacles.length === 0); i++) {
       run.step();
       seen ||= run.obstacles.length > 0;
-      events.push(...run.events);
+      events.push(...obstacleEvents(run));
     }
     return { run, events };
   };
@@ -1247,6 +1252,82 @@ describe('warm-up', () => {
     const run = createRun({ tuning: { ...steady(60), warmupDuration: 0 } });
     run.step();
     expect(run.scroll).toBeCloseTo(1);
+  });
+});
+
+describe('zones', () => {
+  /** 100 m zones on a river scrolling one metre (8 px) a tick from the start. */
+  const ZONES: Partial<Tuning> = { ...steady(480), warmupDuration: 0, zoneLength: 100 };
+
+  /** Every zone-entry over the first `metres` of a run from `seed`, with the distance it came at. */
+  const entries = (seed: number, metres = 700) => {
+    const run = createRun({ seed, tuning: ZONES });
+    const seen: { zone: Zone; distance: number }[] = [];
+    while (run.distance < metres) {
+      run.step();
+      for (const event of run.events) {
+        if (event.type === 'zoneEntry') seen.push({ zone: event.zone, distance: run.distance });
+      }
+    }
+    return seen;
+  };
+
+  it('enters the opener on the first step, then a zone every zone length', () => {
+    const seen = entries(1);
+    expect(seen[0]).toEqual({ zone: OPENER, distance: 1 });
+    expect(seen.length).toBeGreaterThanOrEqual(7);
+    for (let i = 2; i < seen.length; i++) {
+      expect(seen[i]!.distance - seen[i - 1]!.distance).toBe(100);
+    }
+  });
+
+  it.each([1, 2, 3, 4, 5])(
+    'deals each zone after the opener once before any repeats, seed %i',
+    (seed) => {
+      const dealt = entries(seed)
+        .slice(1, 5)
+        .map(({ zone }) => zone.name);
+      const names = DEALT_ZONES.map(({ name }) => name).sort();
+      expect(dealt.slice(0, 2).sort()).toEqual(names);
+      expect(dealt.slice(2, 4).sort()).toEqual(names);
+    },
+  );
+
+  it.each([1, 2, 3, 4, 5, 6, 7, 8])(
+    'never enters the same zone twice in a row, seed %i',
+    (seed) => {
+      const names = entries(seed, 1500).map(({ zone }) => zone.name);
+      for (let i = 1; i < names.length; i++) expect(names[i]).not.toBe(names[i - 1]);
+    },
+  );
+
+  it('deals the same order for the same seed, and different orders across seeds', () => {
+    const order = (seed: number) => entries(seed).map(({ zone }) => zone.name);
+    expect(order(7)).toEqual(order(7));
+    const firsts = new Set([1, 2, 3, 4, 5, 6, 7, 8].map((seed) => order(seed)[1]));
+    expect(firsts.size).toBe(DEALT_ZONES.length);
+  });
+
+  it('shows the zone it entered, blending into it over the blend length', () => {
+    const run = createRun({ seed: 1, tuning: ZONES });
+    expect(run.zone).toBe(OPENER);
+    expect(run.zoneBlend).toBe(1);
+    let entered: Zone | undefined;
+    while (!entered) {
+      run.step();
+      for (const event of run.events) {
+        if (event.type === 'zoneEntry' && event.zone !== OPENER) entered = event.zone;
+      }
+    }
+    expect(run.zone).toBe(entered);
+    expect(run.zoneBlend).toBe(0);
+    // 8 px a tick.
+    hold(run, NONE, ZONE_BLEND_LENGTH / 16);
+    expect(run.zoneBlend).toBeCloseTo(0.5);
+    hold(run, NONE, ZONE_BLEND_LENGTH / 16);
+    expect(run.zoneBlend).toBeCloseTo(1);
+    hold(run, NONE, 10);
+    expect(run.zoneBlend).toBe(1);
   });
 });
 

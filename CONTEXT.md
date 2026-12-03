@@ -30,7 +30,7 @@ Decided in [What is the game's tone, identity, and how does wit show up?](https:
   - **Title tagline**: a rotating deadpan line under the title on the title screen. No loading-screen jokes.
   - **Zone names** and **gag obstacle behaviors**: content decided in the zones and obstacle-catalog work, under these tone rules. Every gag must still read instantly as a hazard.
 - **Freshness: shuffle-bag pools with cross-run memory.** Each pool (per obstacle type, per zone, taglines, signs) deals lines without repeats until exhausted, and lines already seen in earlier runs (remembered in localStorage) are dealt after unseen ones.
-- **Hard rule: wit never blocks play.** No joke text covers the river during a run, and no joke carries information needed to survive.
+- **Hard rule: wit never blocks play.** No joke carries information needed to survive. Text may cross the river, but always see-through, so it never hides the water or anything on it and plainly reads as something to pass through (e.g. the zone name at each zone entry).
 - **Rejected:** a visible skipper with quip bubbles and an unseen narrator (deferred, not ruled out forever; a skipper could return after the MVP), second-person copy, newspaper-headline and tombstone game-over formats, pure-random line selection.
 
 Actual line content, rank names, and thresholds are written during the build, not here.
@@ -162,7 +162,7 @@ Decided in [Which zones does the river pass through, and how does difficulty ram
 
   Runs end because the player makes mistakes, never because the game becomes impossible.
 
-- **Rotation.** Every run starts in the **opener**. After that, the remaining zones are dealt from a shuffle-bag, so none repeats until all have been seen. Every zone lasts the same fixed distance, so bank signs can count down to the next one.
+- **Rotation.** Every run starts in the **opener**. After that, the remaining zones are dealt from a shuffle-bag, so none repeats until all have been seen, and a refilled bag never starts with the zone just dealt, so every boundary changes the zone. Every zone lasts the same fixed distance, so bank signs can count down to the next one.
 - **Placement: set pieces plus filler.** Each zone has a pool of hand-made **set pieces**, short arrangements such as a whirlpool beside a rock, or a gap between snags with a log coming down. The difficulty curve sets how often they appear. Lone **filler** obstacles go between them. Hard rules for both:
   - **There is always a way through.** At all times at least one gap is wide enough for the launch to pass, allowing for its drift.
   - **Nuisances may push the launch toward a hazard, never so the hit can't be avoided.** The player can always steer out before contact.

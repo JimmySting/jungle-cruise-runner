@@ -19,7 +19,9 @@ import {
   SNAG_WIDTH,
   type Tuning,
 } from './run';
+import { mulberry32 } from './random';
 import { MAX_VIEW_HEIGHT, VIEW_WIDTH } from './view';
+import { zoneLength, zoneOrder } from './zones';
 
 /** What can be placed on the river. */
 export type ObstacleType =
@@ -54,10 +56,12 @@ export interface Placement {
 }
 
 /**
- * What a stretch is for: the obstacle-free breather, filler obstacles from the
- * mix around a way through, or a lone moving hazard with the stretch to itself.
+ * What a stretch is for: the obstacle-free breather that opens a zone, filler
+ * obstacles from the mix around a way through, a lone moving hazard with the
+ * stretch to itself, or the leftover empty water before a zone boundary that
+ * the next stretch didn't fit in.
  */
-export type StretchKind = 'breather' | 'filler' | 'loneMovingHazard';
+export type StretchKind = 'breather' | 'filler' | 'loneMovingHazard' | 'leftover';
 
 /** A length of river laid out as one unit; everything in it sits wholly inside it. */
 export interface Stretch {
@@ -71,7 +75,7 @@ export interface Stretch {
 
 /** Lays out the river one stretch at a time; the run asks for the next one each time the river ahead needs it. */
 export interface Planner {
-  /** The stretch after the last one, starting `distance` m down the river, laid out with the current `tuning` and the difficulty curve there. */
+  /** The stretch after the last one, starting `distance` m down the river, laid out with the current `tuning`, the difficulty curve there and the zone it's in. */
   next(tuning: Tuning, distance: number): Stretch;
 }
 
@@ -81,21 +85,12 @@ const PITCH_SPREAD = 0.5;
 /** A fresh random seed, for a run that wasn't given one. */
 export const randomSeed = (): number => Math.floor(Math.random() * 2 ** 32);
 
-/** Mulberry32: a small, fast 32-bit PRNG giving floats in [0, 1). */
-const mulberry32 = (seed: number): (() => number) => {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
-  };
-};
-
 /**
- * A planner that opens with the opener's breather, then lays filler forever:
- * one obstacle per row, drawn from the curve's mix, the rows spaced for the
+ * A planner that opens every zone (in the zone order dealt from `seed`) with
+ * a breather and fills the rest of it with filler; no stretch crosses a zone
+ * boundary, and one that would is dropped for leftover empty water up to it;
+ * a breather longer than its zone is cut short at the boundary. Filler is one
+ * obstacle per row, drawn from the curve's mix times the zone's emphasis, the rows spaced for the
  * curve's density on average but never closer than the tuned minimum gap,
  * every obstacle clear of one way through chosen per stretch. A row that
  * draws a moving type ends its filler there, and that obstacle comes next
@@ -106,6 +101,9 @@ const mulberry32 = (seed: number): (() => number) => {
 export const createPlanner = (seed: number): Planner => {
   const random = mulberry32(seed);
   const between = (min: number, max: number) => min + random() * Math.max(0, max - min);
+  const zones = zoneOrder(seed);
+  /** Index of the zone being laid out, and whether its breather is laid yet. */
+  let zone = 0;
   let opened = false;
   /** The moving type a filler row drew, due next as a lone moving hazard. */
   let lone: ObstacleType | undefined;
@@ -179,7 +177,10 @@ export const createPlanner = (seed: number): Planner => {
   const filler = (tuning: Tuning, distance: number): Stretch => {
     const { rowGapMin, wayThroughMargin, fillerLength } = tuning;
     const { density, mix } = difficultyAt(distance, tuning);
-    const types = Object.entries(mix) as [ObstacleType, number][];
+    const { emphasis } = zones(zone);
+    const types = (Object.entries(mix) as [ObstacleType, number][]).map(
+      ([type, weight]): [ObstacleType, number] => [type, weight * (emphasis[type] ?? 1)],
+    );
     const totalWeight = types.reduce((sum, [, weight]) => sum + weight, 0);
     // No density: the stretch stays empty water.
     if (density <= 0) {
@@ -240,8 +241,8 @@ export const createPlanner = (seed: number): Planner => {
     return { kind: 'filler', length, placements };
   };
 
-  /** Lays out the next stretch, then measures the last obstacle from the bottom of the one after. */
-  const nextStretch = (tuning: Tuning, distance: number): Stretch => {
+  /** Lays out the next stretch inside the current zone, opening it with its breather. */
+  const zoneStretch = (tuning: Tuning, distance: number): Stretch => {
     if (!opened) {
       opened = true;
       return {
@@ -258,6 +259,30 @@ export const createPlanner = (seed: number): Planner => {
     const type = lone;
     lone = undefined;
     return loneStretch(type, tuning, distance);
+  };
+
+  /** Lays out the next stretch, or the leftover water up to the zone boundary when it doesn't fit before it. */
+  const nextStretch = (tuning: Tuning, distance: number): Stretch => {
+    const start = distance * PX_PER_METRE;
+    // A taller view skips river ahead, maybe past a boundary.
+    while (start >= (zone + 1) * zoneLength(tuning)) {
+      zone++;
+      opened = false;
+    }
+    const boundary = (zone + 1) * zoneLength(tuning);
+    const lastBefore = last && { ...last };
+    const stretch = zoneStretch(tuning, distance);
+    // A breather always opens its zone, even one tuned longer than the zone.
+    if (stretch.kind === 'breather')
+      return { ...stretch, length: Math.min(stretch.length, boundary - start) };
+    // Float noise from summing stretch lengths never counts as crossing.
+    if (start + stretch.length <= boundary + 1e-6) return stretch;
+    // Dropped: the next obstacle is measured from the last one actually laid, and a pending lone one is dropped too.
+    last = lastBefore;
+    lone = undefined;
+    zone++;
+    opened = false;
+    return { kind: 'leftover', length: Math.max(0, boundary - start), placements: [] };
   };
 
   return {

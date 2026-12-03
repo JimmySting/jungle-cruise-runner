@@ -3,7 +3,7 @@
 // knows about the DOM; the scene feeds it input and draws what it reports.
 
 import { CAUSES, HINTS, RANKS, REMARK } from './copy';
-import { createPlanner, type Planner, randomSeed } from './planner';
+import { type Planner, randomSeed } from './planner';
 import {
   createRun,
   DEFAULT_TUNING,
@@ -164,9 +164,9 @@ export interface Session {
 export interface SessionOptions {
   viewHeight?: number;
   tuning?: Partial<Tuning>;
-  /** A seed every run lays out its river from (`?seed=N`); without one each run gets a fresh seed. */
+  /** A seed every run lays out its river and deals its zones from (`?seed=N`); without one each run gets a fresh seed. */
   seed?: number;
-  /** Makes each run's placement planner; wins over `seed`. */
+  /** Makes each run's placement planner, which then lays out the river in place of one from `seed`; the zones are still dealt from `seed`. */
   planner?: () => Planner;
   /** Where the high score is kept; in memory if left out. Blocked storage still plays. */
   storage?: GameStorage;
@@ -186,7 +186,7 @@ export const createSession = ({
   viewHeight = MIN_VIEW_HEIGHT,
   tuning = {},
   seed,
-  planner = () => createPlanner(seed ?? randomSeed()),
+  planner,
   storage = createMemoryStorage(),
 }: SessionOptions = {}): Session => {
   const saved = forgiving(storage);
@@ -206,7 +206,14 @@ export const createSession = ({
   };
   let feel: Tuning = { ...DEFAULT_TUNING, ...tuning };
   let height = viewHeight;
-  const newRun = () => createRun({ viewHeight: height, tuning: feel, planner: planner() });
+  // Without a planner option the run lays out its river from its seed.
+  const newRun = () =>
+    createRun({
+      viewHeight: height,
+      tuning: feel,
+      seed: seed ?? randomSeed(),
+      planner: planner?.(),
+    });
   let run = newRun();
   let phase: Phase = 'title';
   let startedWith: Gesture | undefined;
