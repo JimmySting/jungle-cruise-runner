@@ -37,6 +37,8 @@ export const PALETTE = {
   patchSeam: 0x6e4c30,
   /** `t`, tan: the splinters bursting off a collected repair crate. */
   splinter: 0xce9248,
+  /** `l`, lime: the heal glow on collecting a repair crate, pulsing on the launch and haloing the restored pip. */
+  heal: 0x9de64e,
   /** `m`, mint: the bubbles as the launch sinks. */
   bubble: 0xd3eed3,
   /** `W`, off-white: the incident report's paper. */

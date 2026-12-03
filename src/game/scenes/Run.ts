@@ -128,8 +128,11 @@ const SPLINTER_COUNT = 8;
 /** A popped pip: its fall, in native px/s², and how long it takes to fade out, in seconds. */
 const PIP_GRAVITY = 160;
 const PIP_LIFE_S = 1;
-/** A pip popping back on collecting a crate: how long it shows a pixel bigger than the rest, in ms. */
-const PIP_RESTORE_MS = 250;
+/** The heal glow on collecting a crate: how long the launch pulses and the restored pip's halo fades, and the pulse's half-period, in ms. */
+const HEAL_MS = 600;
+const HEAL_PULSE_MS = 100;
+/** How far the restored pip's halo reaches past it, in native px. */
+const HEAL_HALO_PX = 2;
 /** The lean at 1 hull, in radians. */
 const LEAN = 0.12;
 /** Where the stack puffs come from, from the launch's centre, in native px (up is negative). */
@@ -246,8 +249,8 @@ export class Run extends Scene {
   private poppedPips: PoppedPip[] = [];
   /** Hull after the last hit or crate, so a hit at 0 hull pops no pip. */
   private lastHitHull = START_HULL;
-  /** The pip a crate just popped back, and the scene-clock time it settles at. */
-  private restoredPip = { index: -1, until: 0 };
+  /** The pip a crate just popped back, and the scene-clock time its heal glow ends at. */
+  private healed = { pip: -1, until: 0 };
   /** Distance in the right-bank slot of the HUD strip. */
   private distanceText!: GameObjects.BitmapText;
   /** Whole metres last shown, so the HUD and `data-distance` change only when it does. */
@@ -291,7 +294,7 @@ export class Run extends Scene {
     this.recordUntil = 0;
     this.poppedPips = [];
     this.lastHitHull = START_HULL;
-    this.restoredPip = { index: -1, until: 0 };
+    this.healed = { pip: -1, until: 0 };
     if (!this.textures.exists(PIXEL)) {
       this.make
         .graphics({}, false)
@@ -630,7 +633,7 @@ export class Run extends Scene {
     this.touch = undefined;
     this.poppedPips = [];
     this.lastHitHull = START_HULL;
-    this.restoredPip = { index: -1, until: 0 };
+    this.healed = { pip: -1, until: 0 };
     this.shakeUntil = 0;
     this.flashUntil = 0;
     this.recordUntil = 0;
@@ -713,12 +716,12 @@ export class Run extends Scene {
     this.lastHitHull = hull;
   }
 
-  /** A crate collected: a splinter burst at the launch and the lost pip popping back onto the HUD. The damage state steps back by itself, drawn from hull. */
+  /** A crate collected: a splinter burst at the launch, the launch pulsing with the heal glow, and the lost pip popping back onto the HUD in a fading halo. The damage state steps back by itself, drawn from hull. */
   private showCollect({ hull }: Extract<RunEvent, { type: 'collect' }>): void {
     const { x, y } = this.run.launch;
     this.splinters.explode(SPLINTER_COUNT, x, this.view.viewHeight - y);
     if (hull > this.lastHitHull) {
-      this.restoredPip = { index: hull - 1, until: this.time.now + PIP_RESTORE_MS };
+      this.healed = { pip: hull - 1, until: this.time.now + HEAL_MS };
     }
     this.lastHitHull = hull;
   }
@@ -813,7 +816,10 @@ export class Run extends Scene {
       .setRotation(lean)
       .setAlpha(1 - sinking)
       .setVisible(visible);
+    const healing = now < this.healed.until && Math.floor(now / HEAL_PULSE_MS) % 2 === 0;
     if (now < this.flashUntil) this.launch.setTint(PALETTE.hitWhite).setTintMode(TintModes.FILL);
+    // Added, not filled, so the launch glows lime rather than turning into a lime silhouette.
+    else if (healing) this.launch.setTint(PALETTE.heal).setTintMode(TintModes.ADD);
     else this.launch.setTint(NO_TINT).setTintMode(TintModes.MULTIPLY);
 
     // Damage state (GLOSSARY.md), grey-box: a patch at 2 hull, dents and the lean at 1.
@@ -988,10 +994,17 @@ export class Run extends Scene {
   private drawHull(): void {
     const g = this.hud.clear();
     const radius = PIP_SIZE / 2;
+    // The restored pip's heal glow, from 1 down to 0.
+    const glow = Math.max(0, this.healed.until - this.time.now) / HEAL_MS;
     for (let i = 0; i < START_HULL; i++) {
+      const healing = i === this.healed.pip && glow > 0;
+      if (healing) {
+        g.fillStyle(PALETTE.heal, glow);
+        g.fillCircle(pipX(i), HUD_TOP + radius, radius + HEAL_HALO_PX);
+      }
       g.fillStyle(i < this.run.hull ? PALETTE.hullPip : PALETTE.hullPipLost);
-      const popping = i === this.restoredPip.index && this.time.now < this.restoredPip.until;
-      g.fillCircle(pipX(i), HUD_TOP + radius, popping ? radius + 1 : radius);
+      // A pixel bigger for the first half of the glow: the pop.
+      g.fillCircle(pipX(i), HUD_TOP + radius, healing && glow > 0.5 ? radius + 1 : radius);
     }
     for (const { x, y, life } of this.poppedPips) {
       g.fillStyle(PALETTE.hullPip, life / PIP_LIFE_S);
