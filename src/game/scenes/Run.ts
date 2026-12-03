@@ -3,6 +3,7 @@ import {
   BANK_WIDTH,
   type Drag,
   ROW_HEIGHT,
+  CRATE_SIZE,
   OBSTACLE_TYPES,
   type Obstacle,
   START_HULL,
@@ -52,6 +53,9 @@ const HIPPO_SPENT_FRAME = 'hippo/3';
 const CROC_WAITING_FRAMES = ['croc/0', 'croc/1'];
 const CROC_CROSSING_FRAMES = ['croc/2', 'croc/3', 'croc/4', 'croc/5'];
 const CROC_SPENT_FRAME = 'croc/6';
+/** The repair crate's float loop in the atlas, and how long each frame shows, in ms: 2 fps, as `anim float` in `art/crate.grid`. */
+const CRATE_FRAMES = ['crate/0', 'crate/1', 'crate/2', 'crate/3'];
+const CRATE_FRAME_MS = 500;
 /** Each nuisance's frames in the atlas: the whirlpool's swirl, turning; the reeds' tips, swaying; the eddy's streaks, flowing right. */
 const NUISANCE_FRAMES: Partial<Record<ObstacleType, readonly string[]>> = {
   whirlpool: ['whirlpool/0', 'whirlpool/1'],
@@ -119,9 +123,13 @@ const FLASH_MS = 120;
 const BLINK_MS = 70;
 /** Spray at a hit: how many specks. */
 const SPRAY_COUNT = 6;
+/** Splinters bursting off a collected crate: how many. */
+const SPLINTER_COUNT = 8;
 /** A popped pip: its fall, in native px/s², and how long it takes to fade out, in seconds. */
 const PIP_GRAVITY = 160;
 const PIP_LIFE_S = 1;
+/** A pip popping back on collecting a crate: how long it shows a pixel bigger than the rest, in ms. */
+const PIP_RESTORE_MS = 250;
 /** The lean at 1 hull, in radians. */
 const LEAN = 0.12;
 /** Where the stack puffs come from, from the launch's centre, in native px (up is negative). */
@@ -213,7 +221,7 @@ export class Run extends Scene {
   private zoneTo!: Zone;
   /** Rocks and the HUD's hull pips, both grey-box rects drawn each frame. */
   private obstacles!: GameObjects.Graphics;
-  /** Snag, hippo, crocodile, whirlpool, reeds and eddy sprites, kept under the launch; one image per such obstacle on the river, reused frame to frame. */
+  /** Snag, hippo, crocodile, whirlpool, reeds, eddy and repair crate sprites, kept under the launch; one image per such thing on the river, reused frame to frame. */
   private spriteLayer!: GameObjects.Layer;
   private sprites: GameObjects.Image[] = [];
   /** The drifting obstacles' sprites (logs, the duck), above the rocks, snags, hippos and crocodiles and below the launch. */
@@ -226,6 +234,8 @@ export class Run extends Scene {
   private damage!: GameObjects.Graphics;
   /** Spray at a hit's contact point, and the stack's grey puffs (2 hull) and black smoke (1 hull). */
   private spray!: GameObjects.Particles.ParticleEmitter;
+  /** Splinters off a collected repair crate, at the launch. */
+  private splinters!: GameObjects.Particles.ParticleEmitter;
   private puffs!: GameObjects.Particles.ParticleEmitter;
   private smoke!: GameObjects.Particles.ParticleEmitter;
   /** Bubbles rising off the launch through the sinking beat. */
@@ -234,8 +244,10 @@ export class Run extends Scene {
   private shakeUntil = 0;
   private flashUntil = 0;
   private poppedPips: PoppedPip[] = [];
-  /** Hull after the last hit, so a hit at 0 hull pops no pip. */
+  /** Hull after the last hit or crate, so a hit at 0 hull pops no pip. */
   private lastHitHull = START_HULL;
+  /** The pip a crate just popped back, and the scene-clock time it settles at. */
+  private restoredPip = { index: -1, until: 0 };
   /** Distance in the right-bank slot of the HUD strip. */
   private distanceText!: GameObjects.BitmapText;
   /** Whole metres last shown, so the HUD and `data-distance` change only when it does. */
@@ -279,6 +291,7 @@ export class Run extends Scene {
     this.recordUntil = 0;
     this.poppedPips = [];
     this.lastHitHull = START_HULL;
+    this.restoredPip = { index: -1, until: 0 };
     if (!this.textures.exists(PIXEL)) {
       this.make
         .graphics({}, false)
@@ -340,6 +353,13 @@ export class Run extends Scene {
       speed: { min: 10, max: 30 },
       lifespan: 350,
       tint: PALETTE.hitWhite,
+      alpha: { start: 1, end: 0 },
+    });
+    this.splinters = this.add.particles(0, 0, PIXEL, {
+      emitting: false,
+      speed: { min: 15, max: 40 },
+      lifespan: 300,
+      tint: PALETTE.splinter,
       alpha: { start: 1, end: 0 },
     });
     this.hud = this.add.graphics();
@@ -502,7 +522,8 @@ export class Run extends Scene {
       if (event.type === 'hit') {
         this.showHit(event);
         playSfx('hit');
-      } else if (event.type === 'bump') playSfx('bump');
+      } else if (event.type === 'collect') this.showCollect(event);
+      else if (event.type === 'bump') playSfx('bump');
       else if (event.type === 'zoneEntry') this.enterZone(event.zone);
       else if (event.type === 'newRecord') this.recordUntil = this.time.now + RECORD_FLASH_MS;
       else if (event.type === 'phase') this.enter(event.from, event.to);
@@ -609,6 +630,7 @@ export class Run extends Scene {
     this.touch = undefined;
     this.poppedPips = [];
     this.lastHitHull = START_HULL;
+    this.restoredPip = { index: -1, until: 0 };
     this.shakeUntil = 0;
     this.flashUntil = 0;
     this.recordUntil = 0;
@@ -687,6 +709,16 @@ export class Run extends Scene {
         vy: -50,
         life: PIP_LIFE_S,
       });
+    }
+    this.lastHitHull = hull;
+  }
+
+  /** A crate collected: a splinter burst at the launch and the lost pip popping back onto the HUD. The damage state steps back by itself, drawn from hull. */
+  private showCollect({ hull }: Extract<RunEvent, { type: 'collect' }>): void {
+    const { x, y } = this.run.launch;
+    this.splinters.explode(SPLINTER_COUNT, x, this.view.viewHeight - y);
+    if (hull > this.lastHitHull) {
+      this.restoredPip = { index: hull - 1, until: this.time.now + PIP_RESTORE_MS };
     }
     this.lastHitHull = hull;
   }
@@ -879,12 +911,18 @@ export class Run extends Scene {
         for (let i = 3; i < width - 3; i++) g.fillRect(left + i, top + i, 1, 1);
       }
     }
+    // Crates on top of the static obstacles they drift past.
+    for (const { x, y } of this.run.crates) {
+      const left = Math.round(x - CRATE_SIZE / 2);
+      const top = viewHeight - Math.round(y + CRATE_SIZE / 2);
+      this.sprite(sprites++, this.loopFrame(CRATE_FRAMES, CRATE_FRAME_MS), left, top);
+    }
     for (const image of this.sprites.slice(sprites)) image.setVisible(false);
   }
 
-  /** The frame of an obstacle's 4 fps loop showing now. */
-  private loopFrame(frames: readonly string[]): string {
-    return frames[Math.floor(this.time.now / LOOP_FRAME_MS) % frames.length]!;
+  /** The frame of a loop showing now, each frame `frameMs` long: an obstacle's 4 fps unless given. */
+  private loopFrame(frames: readonly string[], frameMs = LOOP_FRAME_MS): string {
+    return frames[Math.floor(this.time.now / frameMs) % frames.length]!;
   }
 
   /** The `index`th sprite on the river, showing atlas `frame` with its top-left corner at (`left`, `top`) in native px, unflipped, untinted and uncropped. */
@@ -952,7 +990,8 @@ export class Run extends Scene {
     const radius = PIP_SIZE / 2;
     for (let i = 0; i < START_HULL; i++) {
       g.fillStyle(i < this.run.hull ? PALETTE.hullPip : PALETTE.hullPipLost);
-      g.fillCircle(pipX(i), HUD_TOP + radius, radius);
+      const popping = i === this.restoredPip.index && this.time.now < this.restoredPip.until;
+      g.fillCircle(pipX(i), HUD_TOP + radius, popping ? radius + 1 : radius);
     }
     for (const { x, y, life } of this.poppedPips) {
       g.fillStyle(PALETTE.hullPip, life / PIP_LIFE_S);

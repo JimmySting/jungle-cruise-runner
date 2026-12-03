@@ -240,6 +240,8 @@ Decided in [Do pickups or power-ups join the game, and what do they do?](https:/
 - **Voice.** The wit lives in the stencil and an occasional bank sign (e.g. "SPARES DISPENSED: 1. PAPERWORK PENDING."). The incident report is unchanged.
 - **Rejected:** score collectibles (they would make the score mean two things and reopen the HUD and report), timed power-ups such as a shield, slow-mo, magnet or boost (they clash with the game setting scroll speed and the HUD has no room for timers), repairs on a fixed schedule (no choice involved), crates that spawn at full hull (wasted). A floating lifebuoy was liked as an alternative look and may be revisited; the crate comes first.
 
+- **Grey-box exceptions (M3, [#121](https://github.com/JimmySting/jungle-cruise-runner/issues/121)):** the chime waits for the MVP SFX ([#28](https://github.com/JimmySting/jungle-cruise-runner/issues/28)); the glint is drawn into the crate's sprite frames rather than in code; the pip "pops back" by showing a pixel bigger for a moment, not yet as the reverse of the pop-off's fall. Revisit with the art and audio passes.
+
 Rarity, spacing, glint timing and the accent colour are tuned during the build, not here.
 
 ## MVP cut

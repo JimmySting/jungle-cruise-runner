@@ -35,6 +35,8 @@ export const PALETTE = {
   patch: 0xa26d3f,
   /** `d`, dark brown: the seam across the patch. */
   patchSeam: 0x6e4c30,
+  /** `t`, tan: the splinters bursting off a collected repair crate. */
+  splinter: 0xce9248,
   /** `m`, mint: the bubbles as the launch sinks. */
   bubble: 0xd3eed3,
   /** `W`, off-white: the incident report's paper. */

@@ -3,6 +3,7 @@ import {
   createRun as createAnyRun,
   DEFAULT_TUNING,
   type Drag,
+  CRATE_SIZE,
   CROC_HEIGHT,
   EDDY_HEIGHT,
   HIPPO_HEIGHT,
@@ -23,6 +24,7 @@ import {
 } from './run';
 import { type Bank, createPlanner, crocX, type Planner } from './planner';
 import {
+  crateRows,
   crocRows,
   duckRows,
   eddyRows,
@@ -1458,6 +1460,94 @@ describe('grace period', () => {
     }
     expect(ticks).toEqual([150]);
     expect(run.hull).toBe(1);
+  });
+});
+
+describe('repair crate', () => {
+  /** A steady river with no warm-up or hitstop, laid out by `planner`. */
+  const crateRun = (planner: Planner, tuning: Partial<Tuning> = {}) =>
+    createRun({
+      viewHeight: 320,
+      tuning: { ...NO_WARMUP, ...steady(60), hitstopDuration: 0, knockbackSpeed: 0, ...tuning },
+      planner,
+    });
+
+  it('never spawns at full hull: the slot stays empty water', () => {
+    // Straight at the launch, every 200 px, for 20 s.
+    const run = crateRun(crateRows(90, 100));
+    for (let i = 0; i < 1200; i++) {
+      run.step();
+      expect(run.crates).toEqual([]);
+    }
+    expect(run.hull).toBe(3);
+  });
+
+  it('restores one hull on collecting, with a collect event, and is gone', () => {
+    // A rock straight at the launch, then a crate 400 px above it, at the spawn line 2.5 s after the hit; grace over long before then.
+    const run = untilHit(crateRun(crateRows(90, 400, 90), { graceDuration: 0.1 }));
+    expect(run.hull).toBe(2);
+    const events = collect(run, 600);
+    expect(events).toEqual([{ type: 'collect', hull: 3 }]);
+    expect(run.hull).toBe(3);
+    expect(run.crates).toEqual([]);
+  });
+
+  it('works during the grace period', () => {
+    const run = untilHit(crateRun(crateRows(90, 400, 90), { graceDuration: 10 }));
+    for (let i = 0; i < 600 && run.hull < 3; i++) run.step();
+    expect(run.events).toContainEqual({ type: 'collect', hull: 3 });
+    expect(run.graceRemaining).toBeGreaterThan(0);
+  });
+
+  it('drifts down a little faster than the scroll', () => {
+    const run = untilHit(crateRun(crateRows(40, 400, 90), { crateDrift: 30 }));
+    while (run.crates.length === 0) run.step();
+    const [before] = run.crates;
+    const scroll = run.scroll;
+    hold(run, NONE, 60);
+    // One second at 60 px/s scroll plus 30 px/s drift.
+    expect(before!.y - run.crates[0]!.y).toBeCloseTo(run.scroll - scroll + 30);
+  });
+
+  it('is gone once missed, drifted fully below the view, and costs nothing', () => {
+    // Launch hitbox x 84–96, crate x 32–48: it drifts past.
+    const run = untilHit(crateRun(crateRows(40, 400, 90)));
+    const events: RunEvent[] = [];
+    let seen = false;
+    for (let i = 0; i < 600; i++) {
+      run.step();
+      events.push(...obstacleEvents(run));
+      seen ||= run.crates.length > 0;
+    }
+    expect(seen).toBe(true);
+    expect(run.crates).toEqual([]);
+    expect(events).toEqual([]);
+    expect(run.hull).toBe(2);
+  });
+
+  it('can’t be collected once sunk', () => {
+    // Three rocks 20 px apart straight at the launch, then a crate that reaches it in the sinking beat.
+    const rock = (y: number) => ({ type: 'rock' as const, x: 90, y });
+    const planner: Planner = {
+      next: () => ({
+        kind: 'filler',
+        length: 100_000,
+        placements: [rock(8), rock(28), rock(48)],
+        crate: { x: 90, y: 300 },
+      }),
+    };
+    const run = crateRun(planner, { graceDuration: 0, sinkingBeatDuration: 10 });
+    while (!run.sunk) run.step();
+    let overLaunch = false;
+    const events: RunEvent[] = [];
+    for (let i = 0; i < 600; i++) {
+      run.step();
+      events.push(...obstacleEvents(run));
+      overLaunch ||= run.crates.some(({ y }) => Math.abs(y - run.launch.y) < CRATE_SIZE / 2);
+    }
+    expect(overLaunch).toBe(true);
+    expect(events).toEqual([]);
+    expect(run.hull).toBe(0);
   });
 });
 

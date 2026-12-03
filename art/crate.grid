@@ -1,0 +1,77 @@
+# Repair crate: the one pickup, a floating "SPARES (ASSORTED)" crate. Top-down
+# 3/4 view: the lid in tan planks with a brown seam, the darker front face
+# below it, a dark outline so it reads as solid, and the crate's reserved
+# lavender accent stencilled across the lid (no other sprite may use it).
+# Grey-box placeholder at the real size; M4 draws it.
+# float: its signature, a slow bob down a pixel and back in the ripple at its
+# waterline, with a glint on the lid's corner as it rises.
+size 16 16
+anim float 4 2
+
+................
+................
+..kkkkkkkkkkkk..
+..kttttttttttk..
+..ktaaaaaaaatk..
+..kttttttttttk..
+..kbbbbbbbbbbk..
+..kttttttttttk..
+..ktaaaaaaaatk..
+..kttttttttttk..
+..kddddddddddk..
+..kDDDDDDDDDDk..
+..kkkkkkkkkkkk..
+.mm..........mm.
+...mmmmmmmmmm...
+................
+
+................
+................
+..kkkkkkkkkkkk..
+..kwwttttttttk..
+..kwaaaaaaaatk..
+..kttttttttttk..
+..kbbbbbbbbbbk..
+..kttttttttttk..
+..ktaaaaaaaatk..
+..kttttttttttk..
+..kddddddddddk..
+..kDDDDDDDDDDk..
+..kkkkkkkkkkkk..
+.mm..........mm.
+...mmmmmmmmmm...
+................
+
+................
+................
+................
+..kkkkkkkkkkkk..
+..kttttttttttk..
+..ktaaaaaaaatk..
+..kttttttttttk..
+..kbbbbbbbbbbk..
+..kttttttttttk..
+..ktaaaaaaaatk..
+..kttttttttttk..
+..kddddddddddk..
+..kDDDDDDDDDDk..
+.mkkkkkkkkkkkkm.
+...mmmmmmmmmm...
+................
+
+................
+................
+................
+..kkkkkkkkkkkk..
+..kttttttttttk..
+..ktaaaaaaaatk..
+..kttttttttttk..
+..kbbbbbbbbbbk..
+..kttttttttttk..
+..ktaaaaaaaatk..
+..kttttttttttk..
+..kddddddddddk..
+..kDDDDDDDDDDk..
+.mkkkkkkkkkkkkm.
+...mmmmmmmmmm...
+................

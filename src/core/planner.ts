@@ -7,6 +7,7 @@
 import { difficultyAt } from './difficulty';
 import {
   BANK_WIDTH,
+  CRATE_SIZE,
   isMoving,
   CROC_WATER_OVERLAP,
   CROC_WIDTH,
@@ -20,7 +21,7 @@ import {
   type Tuning,
 } from './run';
 import { mulberry32 } from './random';
-import { MAX_VIEW_HEIGHT, VIEW_WIDTH } from './view';
+import { MAX_VIEW_HEIGHT, type Point, VIEW_WIDTH } from './view';
 import { zoneLength, zoneOrder } from './zones';
 
 /** What can be placed on the river. */
@@ -71,6 +72,8 @@ export interface Stretch {
   readonly length: number;
   /** Lowest first. */
   readonly placements: readonly Placement[];
+  /** A crate slot, for a filler stretch only: where the repair crate's centre goes, `y` in px up from the stretch's bottom edge, if the run spawns one there. */
+  readonly crate?: Point;
 }
 
 /** Lays out the river one stretch at a time; the run asks for the next one each time the river ahead needs it. */
@@ -81,6 +84,20 @@ export interface Planner {
 
 /** Most a filler row's pitch (one obstacle to the next, centre to centre, in px) strays either side of the density's average, as a share of it. */
 const PITCH_SPREAD = 0.5;
+
+/**
+ * How far something `height` px tall drifting at `speed` px/s comes down the
+ * river while in view, in px: from the tallest view's spawn line until fully
+ * below it, at the curve's scroll speed when a stretch starting `distance` m
+ * down the river reaches that spawn line, or faster later.
+ * shortcut: ignores the warm-up's slower scroll, safe while the opener's breather outlasts it.
+ */
+const driftInView = (speed: number, height: number, tuning: Tuning, distance: number): number => {
+  if (speed <= 0) return 0;
+  const spawnLine = MAX_VIEW_HEIGHT + ROW_HEIGHT;
+  const scrolled = Math.max(0, distance - spawnLine / PX_PER_METRE);
+  return (speed * (spawnLine + height / 2)) / (difficultyAt(scrolled, tuning).scrollSpeed + speed);
+};
 
 /** A fresh random seed, for a run that wasn't given one. */
 export const randomSeed = (): number => Math.floor(Math.random() * 2 ** 32);
@@ -107,6 +124,8 @@ export const createPlanner = (seed: number): Planner => {
   let opened = false;
   /** The moving type a filler row drew, due next as a lone moving hazard. */
   let lone: ObstacleType | undefined;
+  /** Where the last crate slot went, in px down the river from its start. */
+  let lastCrate = -Infinity;
   /** The last obstacle placed: its kind, and its sprite's top in px up from the bottom of the stretch being laid out (negative once behind it). */
   let last: { kind: ObstacleKind; top: number } | undefined;
   /** Lowest a sprite of `type` may start, in px up from the stretch's bottom: the nuisance gap above the last obstacle when that one is of the other kind. */
@@ -142,26 +161,19 @@ export const createPlanner = (seed: number): Planner => {
    * A lone drifting hazard: `type` alone at the stretch's top, with clear water
    * below it for all it drifts down the river while in view (on top of the
    * nuisance gap above the last obstacle, if that one is a nuisance), and a slide that
-   * keeps it on the water that long. Both take the tallest view, and the
-   * curve's speed at the distance scrolled when the stretch's bottom edge
-   * reaches that view's spawn line: the log spawns later, at that speed or faster.
-   * shortcut: ignores the warm-up's slower scroll, safe while the opener's breather outlasts it.
+   * keeps it on the water that long (`driftInView`).
    */
   const loneStretch = (type: ObstacleType, tuning: Tuning, distance: number): Stretch => {
     const { width, height, drift, patrol } = OBSTACLE_TYPES[type];
     if (patrol) return patrolStretch(type, tuning);
     const speed = drift ? Math.max(0, tuning[drift.speed]) : 0;
     const slideMax = drift ? Math.max(0, tuning[drift.slide]) : 0;
-    // From the spawn line until fully below the view, in seconds.
-    const spawnLine = MAX_VIEW_HEIGHT + ROW_HEIGHT;
-    const pathLength = spawnLine + height / 2;
-    const scrolled = Math.max(0, distance - spawnLine / PX_PER_METRE);
-    const inView =
-      speed > 0 ? pathLength / (difficultyAt(scrolled, tuning).scrollSpeed + speed) : 0;
+    const drifted = driftInView(speed, height, tuning, distance);
     // On top of the nuisance gap, so drifting down the river never brings it closer than that.
-    const clearWater = speed * inView + Math.max(0, lowestFor(type, tuning));
+    const clearWater = drifted + Math.max(0, lowestFor(type, tuning));
     const slide = between(-slideMax, slideMax);
-    const sideways = slide * inView;
+    // Seconds in view, times the slide.
+    const sideways = speed > 0 ? (slide * drifted) / speed : 0;
     const x = between(
       BANK_WIDTH + width / 2 + Math.max(0, -sideways),
       VIEW_WIDTH - BANK_WIDTH - width / 2 - Math.max(0, sideways),
@@ -172,6 +184,34 @@ export const createPlanner = (seed: number): Planner => {
       length: clearWater + height,
       placements: [{ type, x, y: clearWater + height / 2, slide }],
     };
+  };
+
+  /**
+   * A crate slot for a filler stretch `length` px long starting `distance` m
+   * down the river, centred on its way through at `x`, placed from `draw` in
+   * [0, 1): high enough that the crate never drifts out of the stretch while
+   * in view, so it stays in the way through, clear of every obstacle and
+   * nuisance; and the crate gap past the last slot. None where it doesn't fit.
+   */
+  const crateSlot = (
+    tuning: Tuning,
+    distance: number,
+    length: number,
+    x: number,
+    draw: number,
+  ): Point | undefined => {
+    const start = distance * PX_PER_METRE;
+    const half = CRATE_SIZE / 2;
+    const drifted = driftInView(Math.max(0, tuning.crateDrift), CRATE_SIZE, tuning, distance);
+    const lowest = Math.max(
+      drifted + half,
+      lastCrate + Math.max(0, tuning.crateGap) * PX_PER_METRE - start,
+    );
+    const highest = length - half;
+    if (lowest > highest) return undefined;
+    const y = lowest + draw * (highest - lowest);
+    lastCrate = start + y;
+    return { x, y };
   };
 
   const filler = (tuning: Tuning, distance: number): Stretch => {
@@ -238,7 +278,9 @@ export const createPlanner = (seed: number): Planner => {
       }
       length += pitch;
     } while (length + minPitch <= fillerLength * PX_PER_METRE);
-    return { kind: 'filler', length, placements };
+    // Drawn whether or not a slot fits, so crate tuning never changes the river around it.
+    const crate = crateSlot(tuning, distance, length, wayLeft + wayThrough / 2, random());
+    return { kind: 'filler', length, placements, ...(crate && { crate }) };
   };
 
   /** Lays out the next stretch inside the current zone, opening it with its breather. */
@@ -271,6 +313,7 @@ export const createPlanner = (seed: number): Planner => {
     }
     const boundary = (zone + 1) * zoneLength(tuning);
     const lastBefore = last && { ...last };
+    const lastCrateBefore = lastCrate;
     const stretch = zoneStretch(tuning, distance);
     // A breather always opens its zone, even one tuned longer than the zone.
     if (stretch.kind === 'breather')
@@ -279,6 +322,7 @@ export const createPlanner = (seed: number): Planner => {
     if (start + stretch.length <= boundary + 1e-6) return stretch;
     // Dropped: the next obstacle is measured from the last one actually laid, and a pending lone one is dropped too.
     last = lastBefore;
+    lastCrate = lastCrateBefore;
     lone = undefined;
     zone++;
     opened = false;

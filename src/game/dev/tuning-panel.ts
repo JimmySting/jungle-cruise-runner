@@ -67,6 +67,8 @@ const SLIDERS: readonly Slider[] = [
   { key: 'eddyWeight', label: 'Eddy weight', min: 0, max: 10, step: 0.1 },
   { key: 'eddyShove', label: 'Eddy shove (px/s²)', min: 0, max: 400, step: 5 },
   { key: 'nuisanceGap', label: 'Nuisance gap to hazards (px)', min: 0, max: 300, step: 2 },
+  { key: 'crateDrift', label: 'Crate drift speed (px/s)', min: 0, max: 150, step: 1 },
+  { key: 'crateGap', label: 'Crate gap, least (m)', min: 0, max: 2000, step: 10 },
   { key: 'bankBounce', label: 'Bank bounce (×)', min: 0, max: 1, step: 0.05 },
   { key: 'launchHitboxInset', label: 'Launch hitbox inset (px)', min: 0, max: 8, step: 0.5 },
   { key: 'rockHitboxInset', label: 'Rock hitbox inset (px)', min: 0, max: 8, step: 0.5 },

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createPlanner, crocX, type ObstacleType, snagX, type Stretch } from './planner';
 import {
   BANK_WIDTH,
+  CRATE_SIZE,
   DEFAULT_TUNING,
   LAUNCH_WIDTH,
   LOG_SIZE,
@@ -498,6 +499,69 @@ describe('planner', () => {
           distance += stretch.length / PX_PER_METRE;
         }
       }
+    });
+  });
+
+  describe('crate slots', () => {
+    /** Each seed's river, every stretch with where it starts down the river in px, end to end. */
+    const rivers = SEEDS.map((seed) => {
+      let start = 0;
+      return river(seed, 60).map((stretch) => {
+        const at = start;
+        start += stretch.length;
+        return { stretch, start: at };
+      });
+    });
+    const slotted = rivers.flat().filter(({ stretch }) => stretch.crate);
+
+    it('come up, only in filler stretches: never in a breather or a lone moving hazard’s stretch', () => {
+      expect(slotted.length).toBeGreaterThan(100);
+      for (const { stretch } of slotted) expect(stretch.kind).toBe('filler');
+    });
+
+    it('sit in the way through: no obstacle or nuisance sprite reaches the crate’s column', () => {
+      for (const { stretch } of slotted) {
+        const { x } = stretch.crate!;
+        for (const { type, x: at } of stretch.placements) {
+          const reach = (OBSTACLE_TYPES[type].width + CRATE_SIZE) / 2;
+          expect(Math.abs(at - x)).toBeGreaterThanOrEqual(reach);
+        }
+      }
+    });
+
+    it('keep the crate inside its stretch for all it drifts down the river while in view', () => {
+      // A steady 100 px/s scroll plus 20 px/s drift, from the spawn line until fully below the tallest view.
+      const steady: Tuning = { ...DEFAULT_TUNING, speedCap: DEFAULT_TUNING.startSpeed };
+      const drifted =
+        (steady.crateDrift * (MAX_VIEW_HEIGHT + ROW_HEIGHT + CRATE_SIZE / 2)) /
+        (steady.startSpeed + steady.crateDrift);
+      const slots = SEEDS.flatMap((seed) => river(seed, 60, steady)).filter(({ crate }) => crate);
+      expect(slots.length).toBeGreaterThan(100);
+      for (const { crate, length } of slots) {
+        expect(crate!.y - CRATE_SIZE / 2).toBeGreaterThanOrEqual(drifted - 1e-9);
+        expect(crate!.y + CRATE_SIZE / 2).toBeLessThanOrEqual(length);
+      }
+    });
+
+    it('are at least the crate gap apart', () => {
+      for (const laid of rivers) {
+        const slots = laid.flatMap(({ stretch, start }) =>
+          stretch.crate ? [start + stretch.crate.y] : [],
+        );
+        for (let i = 1; i < slots.length; i++) {
+          expect(slots[i]! - slots[i - 1]!).toBeGreaterThanOrEqual(
+            DEFAULT_TUNING.crateGap * PX_PER_METRE - 1e-6,
+          );
+        }
+      }
+    });
+
+    it('come back closer together with a shorter crate gap', () => {
+      const count = (crateGap: number) =>
+        SEEDS.flatMap((seed) => river(seed, 60, { ...DEFAULT_TUNING, crateGap })).filter(
+          ({ crate }) => crate,
+        ).length;
+      expect(count(50)).toBeGreaterThan(count(DEFAULT_TUNING.crateGap));
     });
   });
 
