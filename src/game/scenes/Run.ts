@@ -59,8 +59,10 @@ const CRATE_FRAME_MS = 1000;
 /** The crate's glint: a sparkle on its lid's top-right corner, `CRATE_GLINT_X`, `CRATE_GLINT_Y` px into its sprite, showing for `CRATE_GLINT_MS` every `CRATE_GLINT_PERIOD_MS`. */
 const CRATE_GLINT_X = 11;
 const CRATE_GLINT_Y = 3;
-const CRATE_GLINT_MS = 180;
-const CRATE_GLINT_PERIOD_MS = 1400;
+const CRATE_GLINT_MS = 300;
+const CRATE_GLINT_PERIOD_MS = 800;
+/** The glint's arm length, in px, through each fifth of it: a dot growing to a five-pixel star and back. */
+const CRATE_GLINT_ARMS = [0, 1, 2, 1, 0];
 /** Each nuisance's frames in the atlas: the whirlpool's swirl, turning; the reeds' tips, swaying; the eddy's streaks, flowing right. */
 const NUISANCE_FRAMES: Partial<Record<ObstacleType, readonly string[]>> = {
   whirlpool: ['whirlpool/0', 'whirlpool/1'],
@@ -938,11 +940,8 @@ export class Run extends Scene {
       // The frame's index is how far it has bobbed down.
       const gx = left + CRATE_GLINT_X;
       const gy = top + bob + CRATE_GLINT_Y;
-      glints.fillRect(gx, gy, 1, 1);
-      // A dot, then a four-point star at its middle third, then a dot again.
-      if (glint >= CRATE_GLINT_MS / 3 && glint < (2 * CRATE_GLINT_MS) / 3) {
-        glints.fillRect(gx - 1, gy, 3, 1).fillRect(gx, gy - 1, 1, 3);
-      }
+      const arm = CRATE_GLINT_ARMS[Math.floor((glint / CRATE_GLINT_MS) * CRATE_GLINT_ARMS.length)]!;
+      glints.fillRect(gx - arm, gy, 2 * arm + 1, 1).fillRect(gx, gy - arm, 1, 2 * arm + 1);
     }
     for (const image of this.sprites.slice(sprites)) image.setVisible(false);
   }
