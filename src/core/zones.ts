@@ -10,6 +10,8 @@ import { PX_PER_METRE, type Tuning } from './run';
 export interface Zone {
   /** Its name, as the River Authority signs it, shown over the water at its entry. */
   readonly name: string;
+  /** The River Authority's deadpan line shown under the name. shortcut: one fixed placeholder, until the sign pools ticket deals them from a pool. */
+  readonly tagline: string;
   /** Flat grey-box water colour, from the palette (`art/palette.txt`), as 0xRRGGBB. */
   readonly water: number;
   /** Flat grey-box bank colour, from the palette, as 0xRRGGBB. */
@@ -23,6 +25,7 @@ export interface Zone {
 /** The opener: every run starts here, and only here. Calm, and leaning on rocks and logs. */
 export const OPENER: Zone = {
   name: 'Brochure Waters',
+  tagline: 'Exactly as pictured. Mostly.',
   water: 0x3859b3, // U
   bank: 0x26854c, // G
   bankTick: 0x5ab552, // g
@@ -33,6 +36,7 @@ export const OPENER: Zone = {
 export const DEALT_ZONES: readonly Zone[] = [
   {
     name: 'The Amazingly Damp',
+    tagline: 'Hippos not native. Present anyway.',
     water: 0x008b8b, // e
     bank: 0x006554, // j
     bankTick: 0x62a477, // S
@@ -40,6 +44,7 @@ export const DEALT_ZONES: readonly Zone[] = [
   },
   {
     name: 'The Nil',
+    tagline: 'Not to be confused with.',
     water: 0x3388de, // u
     bank: 0xce9248, // t
     bankTick: 0xdab163, // Y

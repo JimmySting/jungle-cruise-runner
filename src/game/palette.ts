@@ -7,6 +7,8 @@ export const PALETTE = {
   darkest: 0x10121c,
   /** `b`, brown: a grey-box bank sign's board. */
   signBoard: 0xa26d3f,
+  /** `h`, pale heather: the tagline under a zone's name, dimmer than the name's cream. */
+  zoneTagline: 0xdeceed,
   /** `d`, dark brown: a grey-box bank sign's post. */
   signPost: 0x6e4c30,
   /** `c`, cream: HUD text. */
