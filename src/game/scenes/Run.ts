@@ -2,6 +2,7 @@ import { type GameObjects, type Input, Scene, TintModes } from 'phaser';
 import {
   BANK_WIDTH,
   type Drag,
+  ROW_HEIGHT,
   OBSTACLE_TYPES,
   type Obstacle,
   START_HULL,
@@ -17,11 +18,12 @@ import { hudDistance } from '../../core/hud';
 import { createSession, type Phase, type Session, type Target } from '../../core/session';
 import { formatToggle } from '../../core/storage';
 import { clientToView, type Point, sizeView, VIEW_WIDTH, type ViewSize } from '../../core/view';
+import type { Zone } from '../../core/zones';
 import fontImage from '../../assets/fonts/galmuri7/galmuri7.png?url';
 import fontData from '../../assets/fonts/galmuri7/galmuri7.xml?url';
 import { fadeMusic, playMusic, playSfx, setMix, stopMusic } from '../audio';
 import type { AudioControls } from '../audio-toggles';
-import { PALETTE } from '../palette';
+import { blendColour, PALETTE } from '../palette';
 import { browserStorage } from '../storage';
 import type { HoldSceneData } from './Hold';
 import type { Report, ReportSceneData } from './Report';
@@ -66,6 +68,14 @@ const TILE = 16;
 /** Bank tick mark size in native px, drawn against the water's edge. */
 const BANK_MARK_WIDTH = 4;
 const BANK_MARK_HEIGHT = 2;
+/** A grey-box zone-entry bank sign: its board on the left bank and the post under it, in native px. */
+const SIGN_BOARD_LEFT = 3;
+const SIGN_BOARD_WIDTH = 20;
+const SIGN_BOARD_HEIGHT = 10;
+const SIGN_POST_WIDTH = 2;
+const SIGN_POST_HEIGHT = 6;
+/** Gap between the sign's line, on the water beside the board, and either bank, in native px. */
+const SIGN_TEXT_GAP = 3;
 /** Gap between the top of the view and the HUD text, in native px. */
 const HUD_TOP = 1;
 /** Gap between the bottom of the view and the first-run hint, in native px: inside the thumb margin below the Reach. */
@@ -186,6 +196,14 @@ export class Run extends Scene {
   /** Seconds of real time not yet stepped. */
   private pending = 0;
   private river!: GameObjects.Graphics;
+  /** The zone-entry bank sign's board and post, and its line beside it, scrolling with the river. */
+  private signBoard!: GameObjects.Graphics;
+  private signText!: GameObjects.BitmapText;
+  /** Where the bottom of the sign is, in native px of river (comparable with the run's scroll); none while no sign is up. */
+  private signAt: number | undefined;
+  /** The zone whose colours the river is blending from, and the one it is blending into. */
+  private zoneFrom!: Zone;
+  private zoneTo!: Zone;
   /** Rocks and the HUD's hull pips, both grey-box rects drawn each frame. */
   private obstacles!: GameObjects.Graphics;
   /** Snag, hippo, crocodile, whirlpool, reeds and eddy sprites, kept under the launch; one image per such obstacle on the river, reused frame to frame. */
@@ -263,6 +281,12 @@ export class Run extends Scene {
         .destroy();
     }
     this.river = this.add.graphics();
+    this.signBoard = this.add.graphics();
+    this.signText = this.add
+      .bitmapText(0, 0, FONT, '')
+      .setOrigin(0, 1)
+      .setMaxWidth(VIEW_WIDTH - 2 * BANK_WIDTH - 2 * SIGN_TEXT_GAP)
+      .setTint(PALETTE.hudText);
     this.obstacles = this.add.graphics();
     this.spriteLayer = this.add.layer();
     this.sprites = [];
@@ -333,6 +357,7 @@ export class Run extends Scene {
       seed: SEED,
       storage: browserStorage(),
     });
+    this.showZone();
     this.enter(undefined, this.session.phase);
     this.shownMix = '';
     this.showMix();
@@ -464,6 +489,7 @@ export class Run extends Scene {
         this.showHit(event);
         playSfx('hit');
       } else if (event.type === 'bump') playSfx('bump');
+      else if (event.type === 'zoneEntry') this.enterZone(event.zone);
       else if (event.type === 'newRecord') this.recordUntil = this.time.now + RECORD_FLASH_MS;
       else if (event.type === 'phase') this.enter(event.from, event.to);
       else if (event.type === 'toggled') {
@@ -477,6 +503,7 @@ export class Run extends Scene {
     this.movePoppedPips(Math.min(delta / 1000, MAX_FRAME_S));
     this.shake();
     this.drawRiver();
+    this.drawSign();
     this.drawObstacles();
     this.drawDrifting(Math.min(delta / 1000, MAX_FRAME_S));
     this.placeLaunch();
@@ -575,8 +602,53 @@ export class Run extends Scene {
     this.bubbles.killAll();
     this.puffs.killAll();
     this.smoke.killAll();
+    this.showZone();
     this.showDistance();
     this.placeLaunch();
+  }
+
+  /** Shows the run's zone at once, with no blend and no sign: at the start, and for a new run. */
+  private showZone(): void {
+    this.zoneFrom = this.zoneTo = this.run.zone;
+    this.signAt = undefined;
+  }
+
+  /**
+   * A zone entry: the colours start blending from the zone shown into
+   * `zone`, and its bank sign goes up at the boundary, which has just reached
+   * the spawn line (`ROW_HEIGHT` above the view's top edge), out of sight until the river brings it down.
+   */
+  private enterZone(zone: Zone): void {
+    this.zoneFrom = this.zoneTo;
+    this.zoneTo = zone;
+    this.signAt = this.run.scroll + this.view.viewHeight + ROW_HEIGHT;
+    this.signText.setText(zone.sign);
+  }
+
+  /** The zone-entry bank sign where the river has brought it, until it is fully below the view. */
+  private drawSign(): void {
+    const g = this.signBoard.clear();
+    // Up from the view's bottom edge.
+    const bottom = Math.round((this.signAt ?? -Infinity) - this.run.scroll);
+    if (bottom + this.signText.height < 0) {
+      this.signAt = undefined;
+      this.signText.setVisible(false);
+      return;
+    }
+    const y = this.view.viewHeight - bottom;
+    g.fillStyle(PALETTE.signPost).fillRect(
+      SIGN_BOARD_LEFT + (SIGN_BOARD_WIDTH - SIGN_POST_WIDTH) / 2,
+      y - SIGN_POST_HEIGHT,
+      SIGN_POST_WIDTH,
+      SIGN_POST_HEIGHT,
+    );
+    g.fillStyle(PALETTE.signBoard).fillRect(
+      SIGN_BOARD_LEFT,
+      y - SIGN_POST_HEIGHT - SIGN_BOARD_HEIGHT,
+      SIGN_BOARD_WIDTH,
+      SIGN_BOARD_HEIGHT,
+    );
+    this.signText.setPosition(BANK_WIDTH + SIGN_TEXT_GAP, y).setVisible(true);
   }
 
   /** The Slap's looks for one hit: shake, flash, spray at the contact and the lost pip popping off. */
@@ -870,17 +942,21 @@ export class Run extends Scene {
     const { viewHeight } = this.view;
     const rightBank = VIEW_WIDTH - BANK_WIDTH;
     const g = this.river.clear();
+    // Flat grey-box colours from the zone's palette subset, blending in from the last zone's.
+    const share = this.run.zoneBlend;
+    const colour = (key: 'water' | 'bank' | 'bankTick') =>
+      blendColour(this.zoneFrom[key], this.zoneTo[key], share);
 
-    g.fillStyle(PALETTE.water);
+    g.fillStyle(colour('water'));
     g.fillRect(BANK_WIDTH, 0, rightBank - BANK_WIDTH, viewHeight);
-    g.fillStyle(PALETTE.bank);
+    g.fillStyle(colour('bank'));
     g.fillRect(0, 0, BANK_WIDTH, viewHeight);
     g.fillRect(rightBank, 0, BANK_WIDTH, viewHeight);
 
     // Ticks ride the river down-screen, snapped to whole native pixels and
     // anchored to the bottom, so a resize adds or removes river at the top.
     const offset = (viewHeight + Math.round(this.run.scroll)) % TILE;
-    g.fillStyle(PALETTE.bankTick);
+    g.fillStyle(colour('bankTick'));
     for (let y = offset - TILE; y < viewHeight; y += TILE) {
       g.fillRect(BANK_WIDTH - BANK_MARK_WIDTH, y, BANK_MARK_WIDTH, BANK_MARK_HEIGHT);
       g.fillRect(rightBank, y, BANK_MARK_WIDTH, BANK_MARK_HEIGHT);

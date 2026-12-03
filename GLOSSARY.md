@@ -40,7 +40,7 @@
 - **Difficulty curve**: the single global ramp, driven by distance, that raises scroll speed, then obstacle density, then obstacle mix, each to a cap.
 - **Density**: how many obstacles the river holds per 100 m. Set by the difficulty curve; the same on every phone.
 - **Mix**: which obstacle types the difficulty curve lets appear, and how often each one does.
-- **Stretch**: a length of river laid out as one unit: a set piece, filler, a lone moving hazard, or a breather. A stretch owns its water; nothing from another stretch is placed in it.
+- **Stretch**: a length of river laid out as one unit: a set piece, filler, a lone moving hazard, a breather, or leftover (the empty water before a zone boundary that the next stretch didn't fit in). A stretch owns its water; nothing from another stretch is placed in it.
 - **Set piece**: a short hand-authored arrangement of obstacles, drawn from a zone's pool, that always leaves a way through.
 - **Filler**: lone obstacles placed between set pieces.
 - **Breather**: the obstacle-free stretch at each zone entry.

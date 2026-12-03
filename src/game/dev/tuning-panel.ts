@@ -6,6 +6,7 @@
 import type { Game } from 'phaser';
 import { DEFAULT_TUNING, type Tuning } from '../../core/run';
 import { formatTuning, parseStoredTuning } from '../../core/tuning';
+import { OPENER } from '../../core/zones';
 import { cssColour, PALETTE } from '../palette';
 import { NO_STEER_ATTRIBUTE, TUNING_KEY } from '../scenes/Run';
 
@@ -81,7 +82,8 @@ const SLIDERS: readonly Slider[] = [
   { key: 'eddyHitboxInset', label: 'Eddy hitbox inset (px)', min: 0, max: 8, step: 0.5 },
   { key: 'rowGapMin', label: 'Row gap min (px)', min: 0, max: 300, step: 2 },
   { key: 'warmupDuration', label: 'Warm-up duration (s)', min: 0, max: 6, step: 0.1 },
-  { key: 'breatherLength', label: 'Opener breather (m)', min: 0, max: 200, step: 1 },
+  { key: 'breatherLength', label: 'Zone breather (m)', min: 0, max: 200, step: 1 },
+  { key: 'zoneLength', label: 'Zone length (m)', min: 50, max: 2000, step: 10 },
   { key: 'fillerLength', label: 'Filler stretch (m)', min: 0, max: 200, step: 1 },
   { key: 'wayThroughMargin', label: 'Filler way-through margin (px)', min: 0, max: 100, step: 1 },
   { key: 'hitstopDuration', label: 'Hitstop (s)', min: 0, max: 0.3, step: 0.01 },
@@ -101,7 +103,7 @@ const STYLE = `
 #tuning-panel button {
   font: inherit;
   color: inherit;
-  background: ${cssColour(PALETTE.bank)};
+  background: ${cssColour(OPENER.bank)};
   border: 0;
   border-radius: 4px;
   padding: 6px 8px;

@@ -162,7 +162,7 @@ Decided in [Which zones does the river pass through, and how does difficulty ram
 
   Runs end because the player makes mistakes, never because the game becomes impossible.
 
-- **Rotation.** Every run starts in the **opener**. After that, the remaining zones are dealt from a shuffle-bag, so none repeats until all have been seen. Every zone lasts the same fixed distance, so bank signs can count down to the next one.
+- **Rotation.** Every run starts in the **opener**. After that, the remaining zones are dealt from a shuffle-bag, so none repeats until all have been seen, and a refilled bag never starts with the zone just dealt, so every boundary changes the zone. Every zone lasts the same fixed distance, so bank signs can count down to the next one.
 - **Placement: set pieces plus filler.** Each zone has a pool of hand-made **set pieces**, short arrangements such as a whirlpool beside a rock, or a gap between snags with a log coming down. The difficulty curve sets how often they appear. Lone **filler** obstacles go between them. Hard rules for both:
   - **There is always a way through.** At all times at least one gap is wide enough for the launch to pass, allowing for its drift.
   - **Nuisances may push the launch toward a hazard, never so the hit can't be avoided.** The player can always steer out before contact.
@@ -205,6 +205,7 @@ Decided in [What are the game flow screens and HUD?](https://github.com/JimmySti
   - **Right bank:** current distance in whole metres, no space ("1240m"), right-aligned in Galmuri7.
   - **Past 9,999 m** the "m" is dropped ("12400"), so the 26 px right-bank slot fits up to 99,999. The incident report always shows the unit.
   - No high score during the run; a one-time "NEW RECORD" flash shows when it is passed. The bottom of the screen stays clear for the thumb.
+  - **Zone-entry sign exception (provisional, M3 grey-box):** the zone-entry bank sign's line is too wide for a 26 px bank, so it scrolls past on the water beside its board, over the obstacle-free breather that opens the zone. Revisit with the real sign art (M4).
   - **NEW RECORD exception:** the flash is too wide for a 26 px bank slot (46 px in Galmuri7), so it blinks for about 1.5 s centred in the top strip, over the water above the Reach, where the launch can never be. Playtesting at the M2 scroll speed found it not distracting. Revisit once scroll speed and obstacle density ramp up ([#88](https://github.com/JimmySting/jungle-cruise-runner/issues/88)).
 - **Rejected:** a pause feature (with its overlay, countdown resume and pause button), resuming instantly after the tab returns, ending the run when the tab is hidden, playing letterboxed in landscape, a separate tap-to-enable-sound step, a countdown before each run, a high score in the in-run HUD, a bottom HUD strip, extra stats on the report, joke distance units.
 

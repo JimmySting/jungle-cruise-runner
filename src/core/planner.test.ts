@@ -11,6 +11,7 @@ import {
   type Tuning,
 } from './run';
 import { MAX_VIEW_HEIGHT, VIEW_WIDTH } from './view';
+import { DEALT_ZONES, OPENER, zoneOrder } from './zones';
 
 /** Seeds every many-seed test runs over. */
 const SEEDS = Array.from({ length: 200 }, (_, i) => i);
@@ -99,7 +100,8 @@ describe('planner', () => {
   it('follows the breather with filler, each leaving a way through wider than the launch', () => {
     const wayThrough = LAUNCH_WIDTH + DEFAULT_TUNING.wayThroughMargin;
     for (const seed of SEEDS) {
-      const [, ...rest] = river(seed, 30, STATIC_ONLY);
+      // One zone longer than the 30 stretches, so no boundary interrupts the filler.
+      const [, ...rest] = river(seed, 30, { ...STATIC_ONLY, zoneLength: 10_000 });
       for (const stretch of rest) {
         expect(stretch.kind).toBe('filler');
         expect(stretch.placements.length).toBeGreaterThan(0);
@@ -496,6 +498,66 @@ describe('planner', () => {
           distance += stretch.length / PX_PER_METRE;
         }
       }
+    });
+  });
+
+  describe('zones', () => {
+    /** Short zones, so a few dozen stretches cross several boundaries; hippos in the mix from the start. */
+    const tuning: Tuning = { ...DEFAULT_TUNING, zoneLength: 200, hippoUnlock: 0 };
+    const ZONE_PX = tuning.zoneLength * PX_PER_METRE;
+    /** Every stretch over many seeds, with where it starts and ends in px of river, and the index of the zone it starts in. */
+    const laid = SEEDS.flatMap((seed) => {
+      let start = 0;
+      return river(seed, 60, tuning).map((stretch) => {
+        const at = start;
+        start += stretch.length;
+        return { seed, stretch, start: at, end: start, zone: Math.floor(at / ZONE_PX + 1e-9) };
+      });
+    });
+
+    it('lay out several zones', () => {
+      expect(Math.max(...laid.map(({ zone }) => zone))).toBeGreaterThanOrEqual(3);
+    });
+
+    it('never let a stretch cross a zone boundary', () => {
+      for (const { start, end, zone } of laid) {
+        expect(start).toBeGreaterThanOrEqual(zone * ZONE_PX - 1e-6);
+        expect(end).toBeLessThanOrEqual((zone + 1) * ZONE_PX + 1e-6);
+      }
+    });
+
+    it('open every zone with a breather', () => {
+      const openers = laid.filter(({ start, zone }) => Math.abs(start - zone * ZONE_PX) < 1e-6);
+      expect(openers.length).toBeGreaterThan(SEEDS.length * 3);
+      for (const { stretch } of openers) {
+        expect(stretch).toEqual({
+          kind: 'breather',
+          length: DEFAULT_TUNING.breatherLength * PX_PER_METRE,
+          placements: [],
+        });
+      }
+    });
+
+    it('cut a breather longer than its zone short at the boundary', () => {
+      const long = { ...tuning, breatherLength: 2 * tuning.zoneLength };
+      for (const seed of SEEDS.slice(0, 20)) {
+        // Every zone is all breather.
+        for (const stretch of river(seed, 4, long)) {
+          expect(stretch).toEqual({ kind: 'breather', length: ZONE_PX, placements: [] });
+        }
+      }
+    });
+
+    it('lean each zone on its own obstacles: the emphasis multiplies the mix', () => {
+      /** Hippos as a share of every obstacle placed in zones named `name`. */
+      const hippoShare = (name: string) => {
+        const types = laid
+          .filter(({ seed, zone }) => zoneOrder(seed)(zone).name === name)
+          .flatMap(({ stretch }) => stretch.placements.map(({ type }) => type));
+        return types.filter((type) => type === 'hippo').length / types.length;
+      };
+      const damp = DEALT_ZONES.find(({ emphasis }) => (emphasis.hippo ?? 1) > 1)!;
+      expect(hippoShare(damp.name)).toBeGreaterThan(2 * hippoShare(OPENER.name));
     });
   });
 });

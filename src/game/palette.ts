@@ -1,15 +1,14 @@
 // Palette colours the game draws in code, by role. Each is a colour from
-// `art/palette.txt` (character in the comment), never a new one.
+// `art/palette.txt` (character in the comment), never a new one. Water and
+// bank colours are each zone's (src/core/zones.ts).
 
 export const PALETTE = {
   /** `k`, the darkest colour: page background and bars. */
   darkest: 0x10121c,
-  /** `U`, the water tile's base colour. */
-  water: 0x3859b3,
-  /** `G`, dark green: both banks. */
-  bank: 0x26854c,
-  /** `g`, green: the bank tick marks that show the scroll speed. */
-  bankTick: 0x5ab552,
+  /** `b`, brown: a grey-box bank sign's board. */
+  signBoard: 0xa26d3f,
+  /** `d`, dark brown: a grey-box bank sign's post. */
+  signPost: 0x6e4c30,
   /** `c`, cream: HUD text. */
   hudText: 0xf7f3b7,
   /** `H`, heather: grey-box rocks. */
@@ -49,6 +48,17 @@ export const PALETTE = {
   /** `y`, yellow: the outline round the focused action on the incident report. */
   focus: 0xf3a833,
 } as const;
+
+/**
+ * The colour `share` of the way from `from` to `to`, channel by channel: 0 is
+ * `from`, 1 is `to`. Between the two it is no palette colour, so only for a blend.
+ */
+export const blendColour = (from: number, to: number, share: number): number =>
+  [16, 8, 0].reduce((colour, shift) => {
+    const a = (from >> shift) & 0xff;
+    const b = (to >> shift) & 0xff;
+    return colour | (Math.round(a + (b - a) * share) << shift);
+  }, 0);
 
 /** A palette colour as a CSS hex string. */
 export const cssColour = (colour: number): string => `#${colour.toString(16).padStart(6, '0')}`;

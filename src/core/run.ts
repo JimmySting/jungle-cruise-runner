@@ -12,6 +12,7 @@ import {
   randomSeed,
 } from './planner';
 import { MIN_VIEW_HEIGHT, type Point, VIEW_WIDTH } from './view';
+import { type Zone, ZONE_BLEND_LENGTH, zoneLength, zoneOrder } from './zones';
 
 /** Length of one fixed step, in seconds. */
 export const TICK = 1 / 60;
@@ -344,8 +345,10 @@ export interface Tuning {
   rowGapMin: number;
   /** Seconds the warm-up takes to bring the scroll from 0 up to the curve's scroll speed. */
   warmupDuration: number;
-  /** Length of the opener's breather, in metres: obstacle-free river from the spawn line (`ROW_HEIGHT` above the view's top edge) at the start. */
+  /** Length of the breather that opens every zone, in metres: obstacle-free river from the zone's start (the opener's from the spawn line, `ROW_HEIGHT` above the view's top edge, at the start). */
   breatherLength: number;
+  /** Length of every zone, in metres; at least 1. */
+  zoneLength: number;
   /** A filler stretch adds rows until another would take it past this many metres. */
   fillerLength: number;
   /** Clear water beyond the launch's width that a filler stretch's way through keeps, in px. */
@@ -425,6 +428,7 @@ export const DEFAULT_TUNING: Readonly<Tuning> = {
   rowGapMin: 40,
   warmupDuration: 1.5,
   breatherLength: 30,
+  zoneLength: 400,
   fillerLength: 50,
   wayThroughMargin: 16,
   hitstopDuration: 0.06,
@@ -506,7 +510,9 @@ export type RunEvent =
   /** The third hit, straight after its `hit` event: the run is sunk. `hazard` dealt it, so it is the Cause. */
   | { readonly type: 'sunk'; readonly hazard: HazardType }
   /** The launch met a bank at `BUMP_MIN_SPEED` or more. Harmless; it only bounces. */
-  | { readonly type: 'bump' };
+  | { readonly type: 'bump' }
+  /** The river entered `zone`: the opener on the first step, then each zone boundary as it reaches the spawn line. */
+  | { readonly type: 'zoneEntry'; readonly zone: Zone };
 
 export interface Run {
   /** Total river scrolled since the start, in native px. */
@@ -526,6 +532,10 @@ export interface Run {
   readonly obstacles: readonly Obstacle[];
   /** What happened during the last step. */
   readonly events: readonly RunEvent[];
+  /** The zone the river last entered (see the `zoneEntry` event); the opener until then. */
+  readonly zone: Zone;
+  /** How far the water and bank colours have blended from the last zone's into `zone`'s, from 0 at its entry to 1 once `ZONE_BLEND_LENGTH` px have scrolled; 1 for the opener. */
+  readonly zoneBlend: number;
   /** Seconds of hitstop left; while above 0 a step does nothing but count it down. */
   readonly hitstopRemaining: number;
   /** Seconds of grace period left; while above 0 no obstacle can hit the launch. */
@@ -542,7 +552,9 @@ export interface RunOptions {
   /** Height of the view in native px; sets the top of the Reach. */
   viewHeight?: number;
   tuning?: Partial<Tuning>;
-  /** Lays out the river; a planner with a fresh random seed if left out. */
+  /** Deals the zone order, and lays out the river unless `planner` is given; a fresh random seed if left out. */
+  seed?: number;
+  /** Lays out the river; a planner from `seed` if left out. */
   planner?: Planner;
 }
 
@@ -636,8 +648,13 @@ const countDown = (seconds: number) => (seconds - TICK > 1e-9 ? seconds - TICK :
 export const createRun = ({
   viewHeight = MIN_VIEW_HEIGHT,
   tuning = {},
-  planner = createPlanner(randomSeed()),
+  seed = randomSeed(),
+  planner = createPlanner(seed),
 }: RunOptions = {}): Run => {
+  const zones = zoneOrder(seed);
+  /** Index of the zone the river last entered, -1 before the first step; and the scroll, in px, it entered at. */
+  let zoneIndex = -1;
+  let zoneEnteredAt = 0;
   let feel: Tuning = { ...DEFAULT_TUNING, ...tuning };
   // The Reach, as limits on the launch's centre.
   const left = BANK_WIDTH + LAUNCH_WIDTH / 2;
@@ -684,8 +701,14 @@ export const createRun = ({
   /** The box around the launch's sprite, or its hitbox with the inset. */
   const launchBox = (inset = 0) =>
     boxAround(launch.x, launch.y, LAUNCH_WIDTH, LAUNCH_HEIGHT, inset);
-  /** Plans stretches until the river reaches the spawn line, then adds every planned obstacle that has reached it. */
+  /** Enters each zone whose boundary has reached the spawn line, plans stretches until the river reaches it, then adds every planned obstacle that has reached it. */
   const spawnObstacles = () => {
+    // The opener on the first step, then each boundary as it reaches the spawn line, like the obstacles.
+    while (zoneIndex < 0 || (zoneIndex + 1) * zoneLength(feel) - scroll <= spawnLine) {
+      zoneIndex++;
+      zoneEnteredAt = scroll;
+      events.push({ type: 'zoneEntry', zone: zones(zoneIndex) });
+    }
     while (nextStretch - scroll <= spawnLine) {
       const { length, placements } = planner.next(feel, nextStretch / PX_PER_METRE);
       for (const placement of placements) {
@@ -903,6 +926,12 @@ export const createRun = ({
     },
     get events() {
       return events;
+    },
+    get zone() {
+      return zones(Math.max(0, zoneIndex));
+    },
+    get zoneBlend() {
+      return zoneIndex <= 0 ? 1 : Math.min(1, (scroll - zoneEnteredAt) / ZONE_BLEND_LENGTH);
     },
     get hitstopRemaining() {
       return hitstop;
